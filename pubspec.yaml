@@ -2,7 +2,7 @@ name: flutter_app
 description: Private local-first application.
 publish_to: "none"
 version: 0.0.1+260
-# beta-260: single lazy scroll surface for the order queue
+# beta-260: retry with offscreen scroll checks and overview card sizing
 
 environment:
   sdk: ">=3.10.0 <4.0.0"

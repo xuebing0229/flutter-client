@@ -76,14 +76,24 @@ void main() {
       final scroll = find.byType(CustomScrollView);
       expect(scroll, findsOneWidget);
       final panel = find.byType(OrderDashboardPanel);
+      final controller = tester.widget<CustomScrollView>(scroll).controller!;
       final before = tester.getTopLeft(panel).dy;
-      await tester.drag(find.text('近期截稿'), const Offset(0, -350));
+      expect(panel.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.timedDrag(
+        find.text('近期截稿'),
+        const Offset(0, -350),
+        const Duration(milliseconds: 500),
+      );
       await tester.pumpAndSettle();
-      expect(tester.getTopLeft(panel).dy, lessThan(before - 100));
+      expect(controller.offset, greaterThan(100));
+      // A fully scrolled-out sliver can be absent from the active widget tree.
+      expect(panel.hitTestable(), findsNothing);
       expect(tester.takeException(), isNull);
 
-      await tester.drag(scroll, const Offset(0, 1200));
+      controller.jumpTo(0);
       await tester.pumpAndSettle();
+      expect(panel.hitTestable(), findsOneWidget);
       expect(tester.getTopLeft(panel).dy, closeTo(before, 1));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

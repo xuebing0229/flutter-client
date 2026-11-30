@@ -53,14 +53,20 @@ class OrderOverviewSummaryCard extends StatelessWidget {
 
     return FittedBox(
       fit: BoxFit.fill,
-      child: SizedBox(
-        width: designWidth,
-        height: designHeight,
+      child: ConstrainedBox(
+        // Keep the original grid ratio, but let the fitted design grow to
+        // its natural height when font metrics or theme padding need it.
+        constraints: const BoxConstraints(
+          minWidth: designWidth,
+          maxWidth: designWidth,
+          minHeight: designHeight,
+        ),
         child: SummaryCardSurface(
           compact: true,
           onTap: onTap,
           onLongPress: onLongPress,
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
