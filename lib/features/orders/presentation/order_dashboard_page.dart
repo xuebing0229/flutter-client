@@ -241,7 +241,7 @@ class _OrderDashboardPageState extends State<OrderDashboardPage> {
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        data.days[i].day.toString() + '日',
+                        '${data.days[i].day}日',
                         style: Theme.of(context).textTheme.labelSmall,
                       ),
                     ],
@@ -275,7 +275,7 @@ class _OrderDashboardPageState extends State<OrderDashboardPage> {
             Row(
               children: [
                 Expanded(child: Text(row.$1)),
-                Text(row.$2.toString() + ' 单'),
+                Text('${row.$2} 单'),
               ],
             ),
             const SizedBox(height: 5),
