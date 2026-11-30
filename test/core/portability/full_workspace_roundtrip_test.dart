@@ -18,6 +18,7 @@ void main() {
     'nodePresetSnapshot',
     'currentNodeId',
     'currentNodeProgress',
+    'workStarted',
     'price',
     'feeEnabled',
     'huajiaLoveLevel',
@@ -99,6 +100,7 @@ void main() {
     nodePresetSnapshot: preset,
     currentNodeId: nodeB.id,
     currentNodeProgress: 70,
+    workStarted: true,
     price: 1234.5,
     feeEnabled: true,
     huajiaLoveLevel: HuajiaLoveLevel.level2,
@@ -255,6 +257,7 @@ void main() {
     expect(restoredOrder.nodePresetId, order.nodePresetId);
     expect(restoredOrder.currentNodeId, order.currentNodeId);
     expect(restoredOrder.currentNodeProgress, order.currentNodeProgress);
+    expect(restoredOrder.workStarted, isTrue);
     expect(restoredOrder.price, order.price);
     expect(restoredOrder.feeEnabled, order.feeEnabled);
     expect(restoredOrder.huajiaLoveLevel, order.huajiaLoveLevel);
@@ -355,6 +358,7 @@ void main() {
     final restoredOrder = SyncEntityCodec.orderFromFields(orderFields);
     final restoredProduct = SyncEntityCodec.productFromFields(productFields);
 
+    expect(restoredOrder.workStarted, isTrue);
     expect(SyncEntityCodec.orderToFields(restoredOrder), orderFields);
     expect(SyncEntityCodec.productToFields(restoredProduct), productFields);
   });
@@ -381,6 +385,8 @@ void main() {
     final productFields = SyncEntityCodec.productToFields(legacyProduct);
 
     expect(orderFields.containsKey('defaultOrder'), isFalse);
+    expect(orderFields.containsKey('workStarted'), isFalse);
+    expect(SyncEntityCodec.orderFromFields(orderFields).hasStarted, isFalse);
     expect(productFields.containsKey('defaultOrder'), isFalse);
     expect(
       SyncEntityCodec.orderFromFields(orderFields).effectiveDefaultOrder,
