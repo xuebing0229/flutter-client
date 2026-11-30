@@ -345,7 +345,10 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
       (order.id == _jumpOrderId ? _jumpOrderKey : null);
 
   Future<void> _jumpToOrder(QueueOrder order) async {
-    if (!widget.store.contains(order.id) || widget.store.byId(order.id).isArchived) return;
+    if (!widget.store.contains(order.id) ||
+        widget.store.byId(order.id).isArchived) {
+      return;
+    }
     FocusManager.instance.primaryFocus?.unfocus();
     final generation = ++_jumpGeneration;
     setState(() {
@@ -359,7 +362,9 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
     });
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted || generation != _jumpGeneration ||
-        !_orderScrollController.hasClients) return;
+        !_orderScrollController.hasClients) {
+      return;
+    }
     // Existing collection grids are lazy and use different row heights.
     // Walk the viewport until the actual card is built, then reveal that card.
     final target = widget.guideKeyFor(order) ?? _jumpOrderKey;
@@ -370,7 +375,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
     while (mounted && generation == _jumpGeneration &&
         _orderScrollController.hasClients) {
       final targetContext = target.currentContext;
-      if (targetContext != null) {
+      if (targetContext != null && targetContext.mounted) {
         await Scrollable.ensureVisible(
           targetContext,
           alignment: .05,
@@ -1147,12 +1152,13 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
 
         return Column(
           children: [
-            OrderDashboardPanel(
-              store: widget.store,
-              rangeHours: widget.deadlineOverviewHours,
-              onRangeChanged: widget.onDeadlineOverviewHoursChanged,
-              onOrderTap: _jumpToOrder,
-            ),
+            if (widget.featureStore.orderDashboard)
+              OrderDashboardPanel(
+                store: widget.store,
+                rangeHours: widget.deadlineOverviewHours,
+                onRangeChanged: widget.onDeadlineOverviewHoursChanged,
+                onOrderTap: _jumpToOrder,
+              ),
             if (widget.featureStore.search)
               SpotlightTarget(
                 targetKey: widget.guideTargets?.searchKey,

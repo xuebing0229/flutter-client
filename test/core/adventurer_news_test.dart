@@ -394,4 +394,13 @@ void main() {
     );
   });
 
+  test('242–257 missed news is backfilled once on upgrade to 259', () {
+    final picked = newsForUpgrade(257, 259);
+    expect(picked.map((e) => e.introducedBuild),
+        [242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 255, 256, 257, 259]);
+    expect(newsForUpgrade(259, 259), isEmpty);
+    expect(newsForUpgrade(259, 260), isEmpty);
+    expect(newsBetweenBuilds(257, 259).single.introducedBuild, 259);
+  });
+
 }

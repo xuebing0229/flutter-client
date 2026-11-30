@@ -515,6 +515,86 @@ const adventurerNewsCatalog = <AdventurerNewsEntry>[
     title: '排单标签筛选显示优化',
     description: '“加急”继续作为新增和编辑排单时的内置快捷标签；标签筛选只显示当前未归档排单实际使用过的标签，没有加急单时不再固定显示“加急”。',
   ),
+  AdventurerNewsEntry(
+    introducedBuild: 242,
+    title: '长截图导入优化',
+    description: '长截图中的排单识别更完整；图名暂时识别不出时，只要其他订单信息足够，仍可保留并手动补填。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 243,
+    title: '界面说明精简',
+    description: '部分辅助说明收进可点击的问号，减少页面上常驻的小字。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 244,
+    title: '专注记录排版优化',
+    description: '按订单合并时的累计时长排序和其他排序控件在同一行显示。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 245,
+    title: '截图导入平台选择',
+    description: '导入截图前可选择对应平台，减少不同平台使用相似状态文字导致的误判；安卓测试版安装包也更轻量。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 246,
+    title: '自定义图片背景与同名稿价',
+    description: '新增独立的图片背景主题，可选择全图覆盖或玻璃透明，并自定义字体颜色；切回彩色主题时保留原设置。截图导入会记住同名图最近一次手动设置的稿价，截图识别出金额时仍优先采用识别结果。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 247,
+    title: '自定义背景适配',
+    description: '改善图片背景与屏幕比例的适配，并保留全图覆盖模式的凸起控件轮廓；连续确认节点和设备间订单状态也更稳定。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 248,
+    title: '背景图片裁剪',
+    description: '导入背景时可按当前屏幕比例辅助裁剪。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 249,
+    title: '全图覆盖显示优化',
+    description: '搜索框、卡片和底部导航更好地融入图片背景。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 250,
+    title: '图片主题显示完善',
+    description: '优化排单、成品、归档、统计、附加功能和桌宠等页面的图片背景显示。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 251,
+    title: '图片主题透明度优化',
+    description: '改善玻璃透明模式及弹窗、底部菜单的背景显示，并优化手机状态栏和导航栏。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 252,
+    title: '图片主题系统栏适配',
+    description: '改善图片背景与手机状态栏、导航栏的衔接，切回普通主题时恢复原有显示。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 253,
+    title: '全图覆盖阴影优化',
+    description: '减少全图覆盖模式中遮挡背景图的额外阴影和色块。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 255,
+    title: '玻璃透明模式优化',
+    description: '改善滑动页面时玻璃效果异常，以及部分按钮文字不清楚的问题，使预览与应用效果更加一致。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 256,
+    title: '安卓玻璃滑动显示修复',
+    description: '修复滑到页面边缘时玻璃效果突然消失的问题。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 257,
+    title: '排单概况',
+    description: '新增订单数量、交稿时间及工作状态的集中查看功能。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 259,
+    title: '排单概况布局与开关',
+    description: '概况整合到排单搜索框上方，以紧凑的一行显示总订单、未开始、进行中和逾期。近期截稿可设置24小时、7天、30天或自定义范围，点击图名定位对应排单。可在附加功能开关中隐藏概况，保留原有订单和统计范围设置。',
+  ),
 ];
 
 List<AdventurerNewsEntry> newsBetweenBuilds(
@@ -530,6 +610,18 @@ List<AdventurerNewsEntry> newsBetweenBuilds(
       .toList()
     ..sort((a, b) => a.introducedBuild.compareTo(b.introducedBuild));
   return List.unmodifiable(found);
+}
+
+/// Builds 242–257 shipped without their catalog entries. On the first upgrade
+/// to a build containing the backfill, include those missed entries even if the
+/// installation already acknowledged an empty update notice.
+List<AdventurerNewsEntry> newsForUpgrade(int previousBuild, int currentBuild) {
+  final effectivePrevious = currentBuild >= 259 &&
+          previousBuild > 241 &&
+          previousBuild < 259
+      ? 241
+      : previousBuild;
+  return newsBetweenBuilds(effectivePrevious, currentBuild);
 }
 
 class AdventurerNewsNotice {
@@ -583,7 +675,7 @@ class AdventurerNewsStore {
     return AdventurerNewsNotice(
       previousBuild: previousBuild,
       currentBuild: currentBuild,
-      entries: newsBetweenBuilds(previousBuild, currentBuild),
+      entries: newsForUpgrade(previousBuild, currentBuild),
     );
   }
 

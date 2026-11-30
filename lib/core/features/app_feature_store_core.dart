@@ -16,6 +16,7 @@ enum AppFeature {
   abstractEffects,
   desktopPet,
   focus,
+  orderDashboard,
 }
 
 abstract class AppFeatureStoreCore extends ChangeNotifier {
@@ -44,6 +45,7 @@ abstract class AppFeatureStoreCore extends ChangeNotifier {
       _unsupported.contains(feature) ? false : (_values[feature] ?? _defaultValue(feature));
 
   bool get clientInfo => enabled(AppFeature.clientInfo);
+  bool get orderDashboard => enabled(AppFeature.orderDashboard);
   bool get nodeProgress => enabled(AppFeature.nodeProgress);
   bool get customTags => enabled(AppFeature.customTags);
   bool get referenceImages => enabled(AppFeature.referenceImages);

@@ -11,6 +11,7 @@ void main() {
       productOverviewView: true,
       productOverviewColumns: 4,
       orderSortMode: 'deadline',
+      orderDeadlineOverviewHours: 720,
       productSortMode: 'soldCount',
     );
 

@@ -1,8 +1,8 @@
 name: flutter_app
 description: Private local-first application.
 publish_to: "none"
-version: 0.0.1+258
-# beta-258: compact dashboard embedded in order queue
+version: 0.0.1+259
+# beta-259: compact dashboard toggle and missing Adventurer News
 
 environment:
   sdk: ">=3.10.0 <4.0.0"

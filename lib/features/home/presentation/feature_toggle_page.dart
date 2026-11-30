@@ -97,6 +97,13 @@ class FeatureTogglePage extends StatelessWidget {
                 children: [
                   _FeatureSwitch(
                     store: store,
+                    feature: AppFeature.orderDashboard,
+                    icon: Icons.dashboard_outlined,
+                    title: '排单概况',
+                    subtitle: '显示排单顶部的订单数量和近期截稿。',
+                  ),
+                  _FeatureSwitch(
+                    store: store,
                     feature: AppFeature.clientInfo,
                     icon: Icons.person_outline_rounded,
                     title: '单主信息',
