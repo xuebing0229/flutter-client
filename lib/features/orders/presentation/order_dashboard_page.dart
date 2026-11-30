@@ -117,10 +117,17 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
     return days ? value * 24 : value;
   }
 
-  Widget _deadlineRow(BuildContext context, QueueOrder order, DateTime now) {
+  Widget _deadlineRow(
+    BuildContext context,
+    QueueOrder order,
+    DateTime now, {
+    required TextStyle? titleStyle,
+    required TextStyle? remainingStyle,
+    required double rowHeight,
+  }) {
     final status = orderDeadlineStatus(order, now);
     return SizedBox(
-      height: 28,
+      height: rowHeight,
       child: InkWell(
         onTap: () => widget.onOrderTap(order),
         child: Row(
@@ -129,10 +136,10 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
               child: Text(order.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall),
+                style: titleStyle),
             ),
             const SizedBox(width: 8),
-            Text(status.label, style: Theme.of(context).textTheme.labelSmall),
+            Text(status.label, style: remainingStyle),
           ],
         ),
       ),
@@ -143,7 +150,27 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final data = OrderDashboard(widget.store.orders, now, rangeHours: _hours);
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final typography = theme.textTheme;
+    final desktop = switch (theme.platform) {
+      TargetPlatform.windows || TargetPlatform.macOS || TargetPlatform.linux =>
+        true,
+      _ => MediaQuery.sizeOf(context).width >= 900,
+    };
+    final metricLabelStyle =
+        desktop ? typography.labelLarge : typography.labelSmall;
+    final metricValueStyle =
+        desktop ? typography.titleLarge : typography.titleMedium;
+    final headingStyle =
+        desktop ? typography.titleSmall : typography.labelMedium;
+    final deadlineTitleStyle =
+        desktop ? typography.bodyMedium : typography.bodySmall;
+    final remainingStyle =
+        desktop ? typography.labelLarge : typography.labelSmall;
+    final controlStyle =
+        desktop ? typography.labelMedium : typography.labelSmall;
+    final rowHeight = desktop ? 34.0 : 28.0;
     final deadlinePages = (data.upcoming.length + 1) ~/ 2;
     final metrics = <(String, int)>[
       ('总订单', data.total),
@@ -171,12 +198,12 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
                         children: [
                           Text(metrics[i].$1,
                             maxLines: 1,
-                            style: Theme.of(context).textTheme.labelSmall),
+                            style: metricLabelStyle),
                           Text(
                             metrics[i].$2.toString(),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            style: metricValueStyle?.copyWith(
                               fontWeight: FontWeight.w700,
                               color: i == 3 && data.overdue > 0
                                   ? colors.error : colors.onSurface,
@@ -193,12 +220,12 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
                 children: [
                   Expanded(
                     child: Text('近期截稿',
-                      style: Theme.of(context).textTheme.labelMedium),
+                      style: headingStyle),
                   ),
                   if (deadlinePages > 1)
                     Text(
                       '${_deadlinePage.clamp(0, deadlinePages - 1) + 1}/$deadlinePages',
-                      style: Theme.of(context).textTheme.labelSmall,
+                      style: controlStyle,
                     ),
                   PopupMenuButton<int>(
                     tooltip: '设置截稿统计范围',
@@ -216,7 +243,7 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(_rangeLabel(_hours),
-                              style: Theme.of(context).textTheme.labelSmall),
+                              style: controlStyle),
                           const Icon(Icons.expand_more_rounded, size: 14),
                         ],
                       ),
@@ -228,18 +255,23 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
                   child: Text('范围内暂无待交稿',
-                    style: Theme.of(context).textTheme.bodySmall),
+                    style: deadlineTitleStyle),
                 )
               else if (deadlinePages == 1)
                 Column(
                   children: [
                     for (final order in data.upcoming)
-                      _deadlineRow(context, order, now),
+                      _deadlineRow(
+                        context, order, now,
+                        titleStyle: deadlineTitleStyle,
+                        remainingStyle: remainingStyle,
+                        rowHeight: rowHeight,
+                      ),
                   ],
                 )
               else
                 SizedBox(
-                  height: 56,
+                  height: rowHeight * 2,
                   child: PageView.builder(
                     itemCount: deadlinePages,
                     onPageChanged: (page) =>
@@ -247,7 +279,12 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
                     itemBuilder: (context, page) => Column(
                       children: [
                         for (final order in data.upcoming.skip(page * 2).take(2))
-                          _deadlineRow(context, order, now),
+                          _deadlineRow(
+                        context, order, now,
+                        titleStyle: deadlineTitleStyle,
+                        remainingStyle: remainingStyle,
+                        rowHeight: rowHeight,
+                      ),
                       ],
                     ),
                   ),

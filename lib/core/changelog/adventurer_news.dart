@@ -600,6 +600,11 @@ const adventurerNewsCatalog = <AdventurerNewsEntry>[
     title: '排单整页滚动',
     description: '排单概况、搜索、筛选和订单卡片现在随页面一起滑动，三种排单视图均适用。近期截稿超过两条时可以左右翻阅，避免影响页面上下滑动。',
   ),
+  AdventurerNewsEntry(
+    introducedBuild: 261,
+    title: '电脑端排单概况文字优化',
+    description: '适当放大电脑端排单概况的统计数字、标签和近期截稿文字，使其与其他排单内容更加协调；手机端继续保持紧凑布局。',
+  ),
 ];
 
 List<AdventurerNewsEntry> newsBetweenBuilds(
