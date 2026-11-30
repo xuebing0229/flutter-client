@@ -44,7 +44,7 @@ void main() {
       Text text(String value) => tester.widget<Text>(find.text(value));
       expect(text('总订单').style?.fontSize,
           (desktop ? labels.labelLarge : labels.labelSmall)?.fontSize);
-      expect(text('3').style?.fontSize,
+      expect(tester.widget<Text>(find.text('3').first).style?.fontSize,
           (desktop ? labels.titleLarge : labels.titleMedium)?.fontSize);
       expect(text('近期截稿').style?.fontSize,
           (desktop ? labels.titleSmall : labels.labelMedium)?.fontSize);
