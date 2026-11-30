@@ -95,7 +95,7 @@ class OrderQueuePage extends StatefulWidget {
 
 class _OrderQueuePageState extends State<OrderQueuePage> {
   final ScrollController _orderScrollController = ScrollController();
-  final GlobalKey _jumpOrderKey = GlobalKey();
+  GlobalKey _jumpOrderKey = GlobalKey();
   String? _jumpOrderId;
   int _jumpGeneration = 0;
   final TextEditingController _searchController = TextEditingController();
@@ -349,6 +349,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
     FocusManager.instance.primaryFocus?.unfocus();
     final generation = ++_jumpGeneration;
     setState(() {
+      _jumpOrderKey = GlobalKey();
       _jumpOrderId = order.id;
       if (!_visibleOrders().any((item) => item.id == order.id)) {
         _searchController.clear();

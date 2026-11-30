@@ -54,9 +54,8 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
   Future<void> _setRange(int value) async {
     var next = value;
     if (value == -1) {
-      final controller = TextEditingController(
-        text: (_hours % 24 == 0 ? _hours ~/ 24 : _hours).toString(),
-      );
+      var input = (_hours % 24 == 0 ? _hours ~/ 24 : _hours).toString();
+      final initialInput = input;
       var days = _hours % 24 == 0;
       final result = await showDialog<int>(
         context: context,
@@ -66,10 +65,10 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
             content: Row(
               children: [
                 Expanded(
-                  child: TextField(
-                    controller: controller,
+                  child: TextFormField(
+                    initialValue: initialInput,
                     keyboardType: TextInputType.number,
-                    onChanged: (_) => setDialogState(() {}),
+                    onChanged: (value) => setDialogState(() => input = value),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -89,18 +88,16 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
                 child: const Text('取消'),
               ),
               FilledButton(
-                onPressed: _validHours(controller.text, days) == null
+                onPressed: _validHours(input, days) == null
                     ? null
                     : () => Navigator.pop(dialogContext,
-                        _validHours(controller.text, days)),
+                        _validHours(input, days)),
                 child: const Text('确定'),
               ),
             ],
           ),
         ),
       );
-      // Wait until the dialog route has detached its text field.
-      WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
       if (!mounted || result == null) return;
       next = result;
     }
@@ -125,7 +122,6 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
     final now = DateTime.now();
     final data = OrderDashboard(widget.store.orders, now, rangeHours: _hours);
     final colors = Theme.of(context).colorScheme;
-    final style = GuildStyleTheme.of(context);
     final metrics = <(String, int)>[
       ('总订单', data.total),
       ('未开始', data.notStarted),
@@ -134,10 +130,8 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
     ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
-      child: GuildStyledSurface(
-        role: GuildSurfaceRole.content,
-        borderRadius: style.cardBorderRadius,
-        backdropAvailable: style.isGlass,
+      child: GuildContentPanel(
+        classicRadius: 12,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           child: Column(
