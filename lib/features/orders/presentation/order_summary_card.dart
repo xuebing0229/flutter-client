@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../shared/presentation/summary_card_widgets.dart';
 import '../../shared/presentation/spotlight_guide.dart';
 import '../domain/queue_order.dart';
+import '../domain/order_deadline_status.dart';
 
 class OrderSummaryCardCompactLayout {
   const OrderSummaryCardCompactLayout({
@@ -87,7 +88,7 @@ class OrderOverviewSummaryCard extends StatelessWidget {
               const SizedBox(height: 7),
               Align(
                 alignment: Alignment.centerLeft,
-                child: _DeadlineStatusBadge(
+                child: OrderDeadlineStatusBadge(
                   order: order,
                   compact: true,
                   neverEllipsize: true,
@@ -211,7 +212,7 @@ class OrderSummaryCard extends StatelessWidget {
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
-                    child: _DeadlineStatusBadge(
+                    child: OrderDeadlineStatusBadge(
                       order: order,
                       compact: true,
                       neverEllipsize: true,
@@ -257,7 +258,7 @@ class OrderSummaryCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 7),
                     ],
-                    _DeadlineStatusBadge(order: order),
+                    OrderDeadlineStatusBadge(order: order),
                   ],
                 ),
                 const SizedBox(height: 9),
@@ -705,11 +706,12 @@ String _formatDateTime(DateTime value) {
       '${two(value.hour)}:${two(value.minute)}';
 }
 
-class _DeadlineStatusBadge extends StatefulWidget {
-  const _DeadlineStatusBadge({
+class OrderDeadlineStatusBadge extends StatefulWidget {
+  const OrderDeadlineStatusBadge({
     required this.order,
     this.compact = false,
     this.neverEllipsize = false,
+    super.key,
   });
 
   final QueueOrder order;
@@ -717,10 +719,10 @@ class _DeadlineStatusBadge extends StatefulWidget {
   final bool neverEllipsize;
 
   @override
-  State<_DeadlineStatusBadge> createState() => _DeadlineStatusBadgeState();
+  State<OrderDeadlineStatusBadge> createState() => _OrderDeadlineStatusBadgeState();
 }
 
-class _DeadlineStatusBadgeState extends State<_DeadlineStatusBadge> {
+class _OrderDeadlineStatusBadgeState extends State<OrderDeadlineStatusBadge> {
   Timer? _timer;
 
   @override
@@ -743,7 +745,7 @@ class _DeadlineStatusBadgeState extends State<_DeadlineStatusBadge> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final status = _deadlineStatus(widget.order, DateTime.now());
+    final status = orderDeadlineStatus(widget.order, DateTime.now());
 
     final Color background;
     final Color foreground;
@@ -794,66 +796,6 @@ class _DeadlineStatusBadgeState extends State<_DeadlineStatusBadge> {
       ),
     );
   }
-}
-
-_DeadlineStatus _deadlineStatus(QueueOrder order, DateTime now) {
-  if (order.isCompleted) {
-    return const _DeadlineStatus(
-      label: '已交稿',
-      overdue: false,
-      within24Hours: false,
-    );
-  }
-
-  final deadline = order.deadline;
-  if (deadline == null) {
-    return const _DeadlineStatus(
-      label: '未定稿期',
-      overdue: false,
-      within24Hours: false,
-    );
-  }
-
-  final raw = deadline.difference(now);
-  final overdue = raw.isNegative;
-  final duration = raw.abs();
-
-  return _DeadlineStatus(
-    label: overdue
-        ? '已逾期 ${_formatRemaining(duration)}'
-        : '剩余 ${_formatRemaining(duration)}',
-    overdue: overdue,
-    within24Hours: !overdue && duration <= const Duration(hours: 24),
-  );
-}
-
-String _formatRemaining(Duration duration) {
-  if (duration > const Duration(hours: 24)) {
-    final days = duration.inDays;
-    final hours = duration.inHours.remainder(24);
-    return '$days天$hours小时';
-  }
-
-  if (duration >= const Duration(hours: 1)) {
-    final hours = duration.inHours;
-    final minutes = duration.inMinutes.remainder(60);
-    return '$hours小时$minutes分';
-  }
-
-  final minutes = (duration.inSeconds / 60).ceil().clamp(1, 59);
-  return '$minutes分';
-}
-
-class _DeadlineStatus {
-  const _DeadlineStatus({
-    required this.label,
-    required this.overdue,
-    required this.within24Hours,
-  });
-
-  final String label;
-  final bool overdue;
-  final bool within24Hours;
 }
 
 String _formatMoney(double value) {

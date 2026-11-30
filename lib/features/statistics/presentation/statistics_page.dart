@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/guild_visual_theme.dart';
+import '../../shared/presentation/workspace_stats_card.dart';
 
 import '../../shared/presentation/help_tooltip.dart';
 import '../../shared/presentation/layout_spacing.dart';
@@ -282,7 +282,7 @@ class _PeriodOverviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _StatsCard(
+    return WorkspaceStatsCard(
       child: _PeriodMetric(
         label: '$year 年度收入',
         value: yearIncome,
@@ -395,7 +395,7 @@ class _SummaryCard extends StatelessWidget {
       );
     }
 
-    return _StatsCard(
+    return WorkspaceStatsCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -440,7 +440,7 @@ class _PlatformCategoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _StatsCard(
+    return WorkspaceStatsCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -576,7 +576,7 @@ class _DistributionCard extends StatelessWidget {
       }
     }
 
-    return _StatsCard(
+    return WorkspaceStatsCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -699,7 +699,7 @@ class _MonthlyChangeCard extends StatelessWidget {
       (max, value) => value > max ? value : max,
     );
 
-    return _StatsCard(
+    return WorkspaceStatsCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -778,36 +778,6 @@ class _MonthBar extends StatelessWidget {
           style: Theme.of(context).textTheme.labelSmall,
         ),
       ],
-    );
-  }
-}
-
-class _StatsCard extends StatelessWidget {
-  const _StatsCard({
-    required this.child,
-  });
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = GuildStyleTheme.of(context);
-    final radius =
-        style.isClassic ? BorderRadius.circular(18) : style.cardBorderRadius;
-    return GuildStyledSurface(
-      role: GuildSurfaceRole.content,
-      borderRadius: radius,
-      backdropAvailable: style.isGlass,
-      child: Material(
-        color: style.isClassic
-            ? Theme.of(context).colorScheme.surface
-            : Colors.transparent,
-        borderRadius: radius,
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: child,
-        ),
-      ),
     );
   }
 }

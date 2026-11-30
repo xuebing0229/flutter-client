@@ -46,6 +46,12 @@ List<WorkspaceTabSpec> workspaceTabSpecs(AppFeatureStore features) => <Workspace
           icon: Icons.bar_chart_outlined,
           selectedIcon: Icons.bar_chart_rounded,
         ),
+      const WorkspaceTabSpec(
+        id: 'orderDashboard',
+        label: '概况',
+        icon: Icons.dashboard_outlined,
+        selectedIcon: Icons.dashboard_rounded,
+      ),
     ];
 
 String workspaceToolTitle(String tool, {required String fallback}) {

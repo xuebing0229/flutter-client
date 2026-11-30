@@ -5,6 +5,8 @@ import '../../../core/finance/pricing_preset_store.dart';
 import '../../../core/sync/sync_coordinator_view.dart';
 import '../../orders/data/node_presets.dart';
 import '../../orders/presentation/order_queue_page.dart';
+import '../../orders/presentation/order_dashboard_page.dart';
+import '../../orders/presentation/order_detail_page.dart';
 import '../../orders/state/order_store.dart';
 import '../../products/presentation/product_page.dart';
 import '../../products/state/product_store.dart';
@@ -43,6 +45,26 @@ Widget buildWorkspaceMainPage({
   String? guideOrderId,
 }) {
   return switch (id) {
+    'orderDashboard' => OrderDashboardPage(
+        store: orderStore,
+        showClient: featureStore.clientInfo,
+        openOrder: (context, orderId) {
+          if (!orderStore.contains(orderId)) return;
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => OrderDetailPage(
+                accountId: accountId,
+                store: orderStore,
+                orderId: orderId,
+                nodePresetStore: nodePresetStore,
+                pricingPresetStore: pricingPresetStore,
+                receiptStyleStore: receiptStyleStore,
+                featureStore: featureStore,
+              ),
+            ),
+          );
+        },
+      ),
     'products' => ProductPage(
         accountId: accountId,
         store: productStore,

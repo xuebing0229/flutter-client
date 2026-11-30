@@ -1595,7 +1595,7 @@ class _WebWorkspaceState extends State<_WebWorkspace> {
     final floatingAction = _busy || _desktopToolSelection != null
         ? null
         : switch (current.id) {
-            'orders' => FloatingActionButton.extended(
+            'orders' || 'orderDashboard' => FloatingActionButton.extended(
                 key: _quickStartGuideTargets.addOrderKey,
                 onPressed: () => unawaited(
                     _chooseAddMethod(products: false),

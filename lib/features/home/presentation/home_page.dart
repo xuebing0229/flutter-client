@@ -1876,7 +1876,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     _desktopRootRefreshPending))
         ? null
         : switch (current.id) {
-            'orders' => FloatingActionButton.extended(
+            'orders' || 'orderDashboard' => FloatingActionButton.extended(
                 key: _quickStartGuideTargets.addOrderKey,
                 onPressed: () =>
                       unawaited(_chooseAddMethod(products: false)),

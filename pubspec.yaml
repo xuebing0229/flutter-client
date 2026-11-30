@@ -1,8 +1,8 @@
 name: flutter_app
 description: Private local-first application.
 publish_to: "none"
-version: 0.0.1+256
-# beta-256: fix Android image-glass overscroll stretching that suppresses backdrop blur
+version: 0.0.1+257
+# beta-257: shared order dashboard
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
