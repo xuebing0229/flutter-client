@@ -40,7 +40,11 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      final labels = theme.textTheme;
+      final labels = Theme.of(
+        tester.element(find.byType(OrderDashboardPanel)),
+      ).textTheme;
+      expect(labels.labelSmall?.fontSize, isNotNull);
+      expect(labels.labelLarge?.fontSize, isNotNull);
       Text text(String value) => tester.widget<Text>(find.text(value));
       expect(text('总订单').style?.fontSize,
           (desktop ? labels.labelLarge : labels.labelSmall)?.fontSize);
