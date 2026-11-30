@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -30,6 +29,7 @@ class OrderDashboardPanel extends StatefulWidget {
 class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
   Timer? _timer;
   int? _localHours;
+  int _deadlinePage = 0;
   int get _hours => widget.onRangeChanged == null
       ? _localHours ?? widget.rangeHours
       : widget.rangeHours;
@@ -117,11 +117,34 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
     return days ? value * 24 : value;
   }
 
+  Widget _deadlineRow(BuildContext context, QueueOrder order, DateTime now) {
+    final status = orderDeadlineStatus(order, now);
+    return SizedBox(
+      height: 28,
+      child: InkWell(
+        onTap: () => widget.onOrderTap(order),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(order.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall),
+            ),
+            const SizedBox(width: 8),
+            Text(status.label, style: Theme.of(context).textTheme.labelSmall),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final data = OrderDashboard(widget.store.orders, now, rangeHours: _hours);
     final colors = Theme.of(context).colorScheme;
+    final deadlinePages = (data.upcoming.length + 1) ~/ 2;
     final metrics = <(String, int)>[
       ('总订单', data.total),
       ('未开始', data.notStarted),
@@ -172,6 +195,11 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
                     child: Text('近期截稿',
                       style: Theme.of(context).textTheme.labelMedium),
                   ),
+                  if (deadlinePages > 1)
+                    Text(
+                      '${_deadlinePage.clamp(0, deadlinePages - 1) + 1}/$deadlinePages',
+                      style: Theme.of(context).textTheme.labelSmall,
+                    ),
                   PopupMenuButton<int>(
                     tooltip: '设置截稿统计范围',
                     padding: EdgeInsets.zero,
@@ -202,34 +230,26 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
                   child: Text('范围内暂无待交稿',
                     style: Theme.of(context).textTheme.bodySmall),
                 )
+              else if (deadlinePages == 1)
+                Column(
+                  children: [
+                    for (final order in data.upcoming)
+                      _deadlineRow(context, order, now),
+                  ],
+                )
               else
                 SizedBox(
-                  height: math.min(2, data.upcoming.length) * 28.0,
-                  child: ListView.builder(
-                    primary: false,
-                    padding: EdgeInsets.zero,
-                    itemExtent: 28,
-                    itemCount: data.upcoming.length,
-                    itemBuilder: (context, index) {
-                      final order = data.upcoming[index];
-                      final status = orderDeadlineStatus(order, now);
-                      return InkWell(
-                        onTap: () => widget.onOrderTap(order),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(order.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(status.label,
-                              style: Theme.of(context).textTheme.labelSmall),
-                          ],
-                        ),
-                      );
-                    },
+                  height: 56,
+                  child: PageView.builder(
+                    itemCount: deadlinePages,
+                    onPageChanged: (page) =>
+                        setState(() => _deadlinePage = page),
+                    itemBuilder: (context, page) => Column(
+                      children: [
+                        for (final order in data.upcoming.skip(page * 2).take(2))
+                          _deadlineRow(context, order, now),
+                      ],
+                    ),
                   ),
                 ),
             ],

@@ -595,6 +595,11 @@ const adventurerNewsCatalog = <AdventurerNewsEntry>[
     title: '排单概况布局与开关',
     description: '概况整合到排单搜索框上方，以紧凑的一行显示总订单、未开始、进行中和逾期。近期截稿可设置24小时、7天、30天或自定义范围，点击图名定位对应排单。可在附加功能开关中隐藏概况，保留原有订单和统计范围设置。',
   ),
+  AdventurerNewsEntry(
+    introducedBuild: 260,
+    title: '排单整页滚动',
+    description: '排单概况、搜索、筛选和订单卡片现在随页面一起滑动，三种排单视图均适用。近期截稿超过两条时可以左右翻阅，避免影响页面上下滑动。',
+  ),
 ];
 
 List<AdventurerNewsEntry> newsBetweenBuilds(

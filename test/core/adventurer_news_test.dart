@@ -399,7 +399,7 @@ void main() {
     expect(picked.map((e) => e.introducedBuild),
         [242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 255, 256, 257, 259]);
     expect(newsForUpgrade(259, 259), isEmpty);
-    expect(newsForUpgrade(259, 260), isEmpty);
+    expect(newsForUpgrade(259, 260).single.introducedBuild, 260);
     expect(newsBetweenBuilds(257, 259).single.introducedBuild, 259);
   });
 

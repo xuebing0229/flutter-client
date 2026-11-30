@@ -1150,7 +1150,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
         final useCardView =
             widget.featureStore.viewSwitch && widget.cardView && !useOverviewView;
 
-        return Column(
+        final header = Column(
           children: [
             if (widget.featureStore.orderDashboard)
               OrderDashboardPanel(
@@ -1370,18 +1370,31 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                   ],
                 ),
               ),
-            Expanded(
-              child: orders.isEmpty
-                  ? Center(
-                      child: Text(
+          ],
+        );
+
+        return orders.isEmpty
+                  ? CollectionScrollView(
+                      header: header,
+                      controller: _orderScrollController,
+                      padding: AppLayoutSpacing.tabScrollPaddingWithFab(
+                        left: 14,
+                        top: 0,
+                        right: 14,
+                      ),
+                      sliver: SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(child: Text(
                         (widget.featureStore.search && _query.trim().isNotEmpty) ||
                                 (widget.featureStore.customTags && _selectedTags.isNotEmpty)
                             ? '没有找到匹配的排单'
                             : '还没有排单，点右下角「新增排单」开始记录',
+                        )),
                       ),
                     )
                   : useOverviewView
                   ? CollectionOverviewGrid(
+                      header: header,
                       controller: _orderScrollController,
                       itemCount: orders.length,
                       columns: widget.overviewColumns,
@@ -1405,6 +1418,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                     )
                   : useCardView
                   ? CollectionCardGrid(
+                      header: header,
                       controller: _orderScrollController,
                       itemCount: orders.length,
                        minimumCardWidth:
@@ -1473,13 +1487,15 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                         );
                       },
                     )
-                  : ListView.separated(
+                  : CollectionScrollView(
+                      header: header,
                       controller: _orderScrollController,
                       padding: AppLayoutSpacing.tabScrollPaddingWithFab(
                         left: 14,
                         top: 0,
                         right: 14,
                       ),
+                      sliver: SliverList.separated(
                       itemCount: orders.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 10),
                       itemBuilder: (context, index) {
@@ -1525,10 +1541,8 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                           ),
                         );
                       },
-                    ),
-            ),
-          ],
-        );
+                      ),
+                    );
       },
     );
   }

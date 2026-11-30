@@ -12,6 +12,34 @@ typedef CollectionCardGridRowItemBuilder = Widget Function(
   double cardWidth,
 );
 
+/// Shared lazy scroll surface for collection headers and items. A supplied
+/// header is ordinary scroll content, never a pinned or nested viewport.
+class CollectionScrollView extends StatelessWidget {
+  const CollectionScrollView({
+    required this.sliver,
+    required this.padding,
+    this.header,
+    this.controller,
+    super.key,
+  });
+
+  final Widget sliver;
+  final EdgeInsets padding;
+  final Widget? header;
+  final ScrollController? controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomScrollView(
+      controller: controller,
+      slivers: [
+        if (header != null) SliverToBoxAdapter(child: header),
+        SliverPadding(padding: padding, sliver: sliver),
+      ],
+    );
+  }
+}
+
 /// A lazy card grid that respects the desktop navigation pane.
 ///
 /// By default cards keep their natural content height. Callers can opt into
@@ -29,6 +57,7 @@ class CollectionCardGrid extends StatelessWidget {
     this.minimumCardWidth = 0,
     this.equalizeRowHeights = false,
     this.controller,
+    this.header,
     super.key,
   }) : assert(itemBuilder != null || rowItemBuilder != null);
 
@@ -44,6 +73,7 @@ class CollectionCardGrid extends StatelessWidget {
   final double minimumCardWidth;
   final bool equalizeRowHeights;
   final ScrollController? controller;
+  final Widget? header;
 
   @override
   Widget build(BuildContext context) {
@@ -69,15 +99,17 @@ class CollectionCardGrid extends StatelessWidget {
         final cardWidth =
             (availableWidth - spacing * (columns - 1)) / columns;
 
-        return ListView.builder(
+        return CollectionScrollView(
+          header: header,
           controller: controller,
           padding: AppLayoutSpacing.tabScrollPaddingWithFab(
             left: 12,
             top: 0,
             right: 12,
           ),
-          itemCount: rows,
-          itemBuilder: (context, row) {
+          sliver: SliverList.builder(
+            itemCount: rows,
+            itemBuilder: (context, row) {
             final first = row * columns;
             final count = math.min(columns, itemCount - first);
             final rowIndices = List<int>.generate(
@@ -124,7 +156,8 @@ class CollectionCardGrid extends StatelessWidget {
               ),
               child: rowContent,
             );
-          },
+            },
+          ),
         );
       },
     );
@@ -143,6 +176,7 @@ class CollectionOverviewGrid extends StatelessWidget {
     required this.childAspectRatio,
     required this.itemBuilder,
     this.controller,
+    this.header,
     super.key,
   });
 
@@ -151,24 +185,28 @@ class CollectionOverviewGrid extends StatelessWidget {
   final double childAspectRatio;
   final IndexedWidgetBuilder itemBuilder;
   final ScrollController? controller;
+  final Widget? header;
 
   @override
   Widget build(BuildContext context) {
-    return GridView.builder(
+    return CollectionScrollView(
+      header: header,
       controller: controller,
       padding: AppLayoutSpacing.tabScrollPaddingWithFab(
         left: 12,
         top: 0,
         right: 12,
       ),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+      sliver: SliverGrid.builder(
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: columns < 1 ? 1 : columns,
         crossAxisSpacing: 8,
         mainAxisSpacing: 8,
         childAspectRatio: childAspectRatio,
       ),
-      itemCount: itemCount,
-      itemBuilder: itemBuilder,
+        itemCount: itemCount,
+        itemBuilder: itemBuilder,
+      ),
     );
   }
 }
