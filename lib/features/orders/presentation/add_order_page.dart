@@ -58,6 +58,7 @@ class _AddOrderPageState extends State<AddOrderPage> {
   double _onlinePercent = 100;
   String _presetId = defaultNodePreset.id;
   late String _currentNodeId;
+  bool _nodeTouched = false;
   DateTime? _deadline;
   late final String _draftOrderId;
   bool _saved = false;
@@ -263,6 +264,7 @@ class _AddOrderPageState extends State<AddOrderPage> {
       nodePresetId: _presetId,
       nodePresetSnapshot: preset,
       currentNodeId: currentNodeId,
+      workStarted: _nodeTouched,
       price: price,
       feeEnabled: _feeEnabled,
       huajiaLoveLevel: _huajiaLoveLevel,
@@ -436,7 +438,10 @@ class _AddOrderPageState extends State<AddOrderPage> {
             preset: preset,
             currentNodeId: _currentNodeId,
             onChanged: (nodeId) {
-              setState(() => _currentNodeId = nodeId);
+              setState(() {
+                _currentNodeId = nodeId;
+                _nodeTouched = true;
+              });
             },
           ),
           if (widget.featureStore.referenceImages) ...[

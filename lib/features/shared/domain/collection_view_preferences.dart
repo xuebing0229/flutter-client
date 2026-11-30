@@ -6,6 +6,7 @@ class CollectionViewPreferences {
     this.productCardView = false,
     this.productOverviewView = false,
     this.productOverviewColumns = 3,
+    this.orderDeadlineOverviewHours = 168,
     this.orderSortMode = 'defaultOrder',
     this.productSortMode = 'defaultOrder',
   });
@@ -16,6 +17,7 @@ class CollectionViewPreferences {
   static const productCardViewKey = 'productCardView';
   static const productOverviewViewKey = 'productOverviewView';
   static const productOverviewColumnsKey = 'productOverviewColumns';
+  static const orderDeadlineOverviewHoursKey = 'orderDeadlineOverviewHours';
   static const orderSortModeKey = 'orderSortMode';
   static const productSortModeKey = 'productSortMode';
 
@@ -25,6 +27,7 @@ class CollectionViewPreferences {
   final bool productCardView;
   final bool productOverviewView;
   final int productOverviewColumns;
+  final int orderDeadlineOverviewHours;
   final String orderSortMode;
   final String productSortMode;
 
@@ -35,6 +38,7 @@ class CollectionViewPreferences {
         productCardViewKey: productCardView,
         productOverviewViewKey: productOverviewView,
         productOverviewColumnsKey: productOverviewColumns,
+        orderDeadlineOverviewHoursKey: orderDeadlineOverviewHours,
         orderSortModeKey: orderSortMode,
         productSortModeKey: productSortMode,
       };
@@ -73,6 +77,10 @@ class CollectionViewPreferences {
         productOverviewColumns,
         '同步成品总概览列数格式无效。',
       ),
+      orderDeadlineOverviewHours: _hoursValue(
+        settings[orderDeadlineOverviewHoursKey],
+        orderDeadlineOverviewHours,
+      ),
       orderSortMode: _orderSortValue(
         settings[orderSortModeKey],
         orderSortMode,
@@ -91,6 +99,7 @@ class CollectionViewPreferences {
     bool? productCardView,
     bool? productOverviewView,
     int? productOverviewColumns,
+    int? orderDeadlineOverviewHours,
     String? orderSortMode,
     String? productSortMode,
   }) {
@@ -103,6 +112,10 @@ class CollectionViewPreferences {
       productOverviewView: productOverviewView ?? this.productOverviewView,
       productOverviewColumns: _normalizeColumns(
         productOverviewColumns ?? this.productOverviewColumns,
+      ),
+      orderDeadlineOverviewHours: _hoursValue(
+        orderDeadlineOverviewHours,
+        this.orderDeadlineOverviewHours,
       ),
       orderSortMode: _orderSortValue(
         orderSortMode,
@@ -141,6 +154,9 @@ class CollectionViewPreferences {
 
   static int _normalizeColumns(int value) => value < 1 ? 1 : value;
 
+  static int _hoursValue(Object? raw, int fallback) =>
+      raw is int && raw >= 1 && raw <= 87600 ? raw : fallback;
+
   static String _orderSortValue(Object? raw, String fallback) {
     return switch (raw) {
       'defaultOrder' => 'defaultOrder',
@@ -169,6 +185,7 @@ class CollectionViewPreferences {
         other.productCardView == productCardView &&
         other.productOverviewView == productOverviewView &&
         other.productOverviewColumns == productOverviewColumns &&
+        other.orderDeadlineOverviewHours == orderDeadlineOverviewHours &&
         other.orderSortMode == orderSortMode &&
         other.productSortMode == productSortMode;
   }
@@ -181,6 +198,7 @@ class CollectionViewPreferences {
         productCardView,
         productOverviewView,
         productOverviewColumns,
+        orderDeadlineOverviewHours,
         orderSortMode,
         productSortMode,
       );

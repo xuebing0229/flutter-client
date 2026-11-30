@@ -28,6 +28,7 @@ class CollectionCardGrid extends StatelessWidget {
     this.desktopAspectRatio = 1,
     this.minimumCardWidth = 0,
     this.equalizeRowHeights = false,
+    this.controller,
     super.key,
   }) : assert(itemBuilder != null || rowItemBuilder != null);
 
@@ -42,6 +43,7 @@ class CollectionCardGrid extends StatelessWidget {
   final double desktopAspectRatio;
   final double minimumCardWidth;
   final bool equalizeRowHeights;
+  final ScrollController? controller;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +70,7 @@ class CollectionCardGrid extends StatelessWidget {
             (availableWidth - spacing * (columns - 1)) / columns;
 
         return ListView.builder(
+          controller: controller,
           padding: AppLayoutSpacing.tabScrollPaddingWithFab(
             left: 12,
             top: 0,
@@ -139,6 +142,7 @@ class CollectionOverviewGrid extends StatelessWidget {
     required this.columns,
     required this.childAspectRatio,
     required this.itemBuilder,
+    this.controller,
     super.key,
   });
 
@@ -146,10 +150,12 @@ class CollectionOverviewGrid extends StatelessWidget {
   final int columns;
   final double childAspectRatio;
   final IndexedWidgetBuilder itemBuilder;
+  final ScrollController? controller;
 
   @override
   Widget build(BuildContext context) {
     return GridView.builder(
+      controller: controller,
       padding: AppLayoutSpacing.tabScrollPaddingWithFab(
         left: 12,
         top: 0,

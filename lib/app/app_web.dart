@@ -903,6 +903,13 @@ class _WebWorkspaceState extends State<_WebWorkspace> {
         });
         _scheduleSave();
       },
+      orderDeadlineOverviewHours: _collectionViews.orderDeadlineOverviewHours,
+      onOrderDeadlineOverviewHoursChanged: (value) {
+        setState(() {
+          _collectionViews = _collectionViews.copyWith(orderDeadlineOverviewHours: value);
+        });
+        _scheduleSave();
+      },
       orderSortMode: _orderSortMode,
       onOrderSortModeChanged: (value) {
         setState(() {
@@ -1595,7 +1602,7 @@ class _WebWorkspaceState extends State<_WebWorkspace> {
     final floatingAction = _busy || _desktopToolSelection != null
         ? null
         : switch (current.id) {
-            'orders' || 'orderDashboard' => FloatingActionButton.extended(
+            'orders' => FloatingActionButton.extended(
                 key: _quickStartGuideTargets.addOrderKey,
                 onPressed: () => unawaited(
                     _chooseAddMethod(products: false),

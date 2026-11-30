@@ -342,6 +342,7 @@ Map<String, dynamic> _orderToJson(QueueOrder order) {
     'nodePresetSnapshot': _presetToJson(order.nodePresetSnapshot),
     'currentNodeId': order.currentNodeId,
     'currentNodeProgress': order.currentNodeProgress,
+    if (order.hasStarted) 'workStarted': true,
     'price': order.price,
     'feeEnabled': order.feeEnabled,
     'huajiaLoveLevel': order.huajiaLoveLevel.name,
@@ -408,6 +409,7 @@ QueueOrder _orderFromJson(Map<String, dynamic> json) {
     ),
     currentNodeId: _asString(json['currentNodeId'], 'order.currentNodeId'),
     currentNodeProgress: currentNodeProgress,
+    workStarted: json['workStarted'] == true,
     price: _asDouble(json['price'], 'order.price'),
     feeEnabled: _asBool(json['feeEnabled'], 'order.feeEnabled'),
     huajiaLoveLevel: _enumByName(

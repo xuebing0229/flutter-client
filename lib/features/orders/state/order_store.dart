@@ -74,7 +74,12 @@ class OrderStore extends ChangeNotifier {
     if (index == -1) {
       return;
     }
-    _orders[index] = updated;
+    final previous = _orders[index];
+    _orders[index] = updated.copyWith(workStarted: previous.hasStarted ||
+        updated.hasStarted || (!previous.isArchived && !updated.isArchived &&
+        (previous.currentNodeProgress != updated.currentNodeProgress ||
+        (previous.nodePresetId == updated.nodePresetId &&
+        previous.currentNodeId != updated.currentNodeId))));
     notifyListeners();
   }
 
@@ -285,7 +290,7 @@ class OrderStore extends ChangeNotifier {
     final next = (order.currentNodeProgress + delta).clamp(0, 100).toInt();
     if (next == order.currentNodeProgress) return;
 
-    _orders[index] = order.copyWith(currentNodeProgress: next);
+    _orders[index] = order.copyWith(currentNodeProgress: next, workStarted: true);
     notifyListeners();
   }
 
@@ -301,6 +306,7 @@ class OrderStore extends ChangeNotifier {
 
     if (order.currentNodeId == notStartedNodeId) {
       _orders[index] = order.copyWith(
+        workStarted: true,
         currentNodeId: nodes.first.id,
         currentNodeProgress: 0,
       );
@@ -314,16 +320,19 @@ class OrderStore extends ChangeNotifier {
 
     if (currentIndex == -1) {
       _orders[index] = order.copyWith(
+        workStarted: true,
         currentNodeId: nodes.first.id,
         currentNodeProgress: 0,
       );
     } else if (currentIndex < nodes.length - 1) {
       _orders[index] = order.copyWith(
+        workStarted: true,
         currentNodeId: nodes[currentIndex + 1].id,
         currentNodeProgress: 0,
       );
     } else {
       _orders[index] = order.copyWith(
+        workStarted: true,
         currentNodeProgress: 0,
         completedAt: DateTime.now(),
         clearSettledIncome: true,

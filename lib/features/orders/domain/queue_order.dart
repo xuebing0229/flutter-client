@@ -154,6 +154,7 @@ class QueueOrder {
     required this.nodePresetSnapshot,
     required this.currentNodeId,
     this.currentNodeProgress = 0,
+    this.workStarted = false,
     this.price = 0,
     this.feeEnabled = false,
     this.huajiaLoveLevel = HuajiaLoveLevel.none,
@@ -189,6 +190,13 @@ class QueueOrder {
 
   /// Progress inside the current node, in 10% steps from 0 to 100.
   final int currentNodeProgress;
+  final bool workStarted;
+
+  /// Older records lack explicit interaction history; infer from surviving progress.
+  bool get hasStarted => workStarted || isCompleted || currentNodeProgress > 0 ||
+      (currentNodeId != notStartedNodeId &&
+          nodePresetSnapshot.nodes.isNotEmpty &&
+          currentNodeId != nodePresetSnapshot.nodes.first.id);
 
   /// 原始稿价，仅详情页展示。
   final double price;
@@ -330,6 +338,7 @@ class QueueOrder {
     NodePreset? nodePresetSnapshot,
     String? currentNodeId,
     int? currentNodeProgress,
+    bool? workStarted,
     double? price,
     bool? feeEnabled,
     HuajiaLoveLevel? huajiaLoveLevel,
@@ -368,6 +377,7 @@ class QueueOrder {
       nodePresetId: nodePresetId ?? this.nodePresetId,
       nodePresetSnapshot: nodePresetSnapshot ?? this.nodePresetSnapshot,
       currentNodeId: currentNodeId ?? this.currentNodeId,
+      workStarted: workStarted ?? hasStarted,
       currentNodeProgress:
           (currentNodeProgress ?? this.currentNodeProgress).clamp(0, 100).toInt(),
       price: price ?? this.price,

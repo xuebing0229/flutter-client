@@ -14,6 +14,7 @@ import '../data/node_presets.dart';
 import '../domain/queue_order.dart';
 import '../state/order_store.dart';
 import 'order_detail_page.dart';
+import 'order_dashboard_page.dart';
 import 'order_summary_card.dart';
 
 enum _TerminationSettlementMode { node, customRefund }
@@ -46,6 +47,8 @@ class OrderQueuePage extends StatefulWidget {
     this.overviewColumns = 3,
     this.onOverviewColumnsChanged,
     required this.onSortModeChanged,
+    this.deadlineOverviewHours = 168,
+    this.onDeadlineOverviewHoursChanged,
     this.guideTargets,
     this.guideOrderId,
     super.key,
@@ -66,6 +69,8 @@ class OrderQueuePage extends StatefulWidget {
   final ValueChanged<int>? onOverviewColumnsChanged;
   final String sortModeName;
   final ValueChanged<String> onSortModeChanged;
+  final int deadlineOverviewHours;
+  final ValueChanged<int>? onDeadlineOverviewHoursChanged;
   final QuickStartGuideTargets? guideTargets;
   final String? guideOrderId;
 
@@ -89,6 +94,10 @@ class OrderQueuePage extends StatefulWidget {
 }
 
 class _OrderQueuePageState extends State<OrderQueuePage> {
+  final ScrollController _orderScrollController = ScrollController();
+  final GlobalKey _jumpOrderKey = GlobalKey();
+  String? _jumpOrderId;
+  int _jumpGeneration = 0;
   final TextEditingController _searchController = TextEditingController();
   late final TextEditingController _overviewColumnsController;
   late final FocusNode _overviewColumnsFocusNode;
@@ -130,6 +139,8 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
 
   @override
   void dispose() {
+    _jumpGeneration++;
+    _orderScrollController.dispose();
     _searchController.dispose();
     _overviewColumnsController.dispose();
     _overviewColumnsFocusNode.dispose();
@@ -327,6 +338,53 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
       reserveEditableProgress: hasEditableProgress,
       reserveAction: reserveAction,
     );
+  }
+
+  GlobalKey? _orderTargetKey(QueueOrder order) =>
+      widget.guideKeyFor(order) ??
+      (order.id == _jumpOrderId ? _jumpOrderKey : null);
+
+  Future<void> _jumpToOrder(QueueOrder order) async {
+    if (!widget.store.contains(order.id) || widget.store.byId(order.id).isArchived) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final generation = ++_jumpGeneration;
+    setState(() {
+      _jumpOrderId = order.id;
+      if (!_visibleOrders().any((item) => item.id == order.id)) {
+        _searchController.clear();
+        _query = '';
+        _selectedTags.clear();
+      }
+    });
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || generation != _jumpGeneration ||
+        !_orderScrollController.hasClients) return;
+    // Existing collection grids are lazy and use different row heights.
+    // Walk the viewport until the actual card is built, then reveal that card.
+    final target = widget.guideKeyFor(order) ?? _jumpOrderKey;
+    if (target.currentContext == null) {
+      _orderScrollController.jumpTo(0);
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    while (mounted && generation == _jumpGeneration &&
+        _orderScrollController.hasClients) {
+      final targetContext = target.currentContext;
+      if (targetContext != null) {
+        await Scrollable.ensureVisible(
+          targetContext,
+          alignment: .05,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+        return;
+      }
+      final position = _orderScrollController.position;
+      final next = (position.pixels + position.viewportDimension * .8)
+          .clamp(0.0, position.maxScrollExtent).toDouble();
+      if (next <= position.pixels || position.viewportDimension <= 0) return;
+      _orderScrollController.jumpTo(next);
+      await WidgetsBinding.instance.endOfFrame;
+    }
   }
 
   void _openOrder(QueueOrder order) {
@@ -1088,6 +1146,12 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
 
         return Column(
           children: [
+            OrderDashboardPanel(
+              store: widget.store,
+              rangeHours: widget.deadlineOverviewHours,
+              onRangeChanged: widget.onDeadlineOverviewHoursChanged,
+              onOrderTap: _jumpToOrder,
+            ),
             if (widget.featureStore.search)
               SpotlightTarget(
                 targetKey: widget.guideTargets?.searchKey,
@@ -1311,13 +1375,14 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                     )
                   : useOverviewView
                   ? CollectionOverviewGrid(
+                      controller: _orderScrollController,
                       itemCount: orders.length,
                       columns: widget.overviewColumns,
                       childAspectRatio: OrderOverviewSummaryCard.aspectRatio,
                       itemBuilder: (context, index) {
                         final order = orders[index];
                         return SpotlightTarget(
-                          targetKey: widget.guideKeyFor(order),
+                          targetKey: _orderTargetKey(order),
                           child: OrderOverviewSummaryCard(
                           order: order,
                           hasSyncConflict: widget
@@ -1333,6 +1398,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                     )
                   : useCardView
                   ? CollectionCardGrid(
+                      controller: _orderScrollController,
                       itemCount: orders.length,
                        minimumCardWidth:
                            ResponsiveCardActionButton.minimumCardWidth(
@@ -1357,7 +1423,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                           cardWidth: cardWidth,
                         );
                         return SpotlightTarget(
-                          targetKey: widget.guideKeyFor(order),
+                          targetKey: _orderTargetKey(order),
                           child: OrderSummaryCard(
                           nodeProgressKey: widget.guideProgressKeyFor(order),
                           confirmNodeKey: widget.guideConfirmNodeKeyFor(order),
@@ -1401,6 +1467,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                       },
                     )
                   : ListView.separated(
+                      controller: _orderScrollController,
                       padding: AppLayoutSpacing.tabScrollPaddingWithFab(
                         left: 14,
                         top: 0,
@@ -1411,7 +1478,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                       itemBuilder: (context, index) {
                         final order = orders[index];
                         return SpotlightTarget(
-                          targetKey: widget.guideKeyFor(order),
+                          targetKey: _orderTargetKey(order),
                           child: OrderSummaryCard(
                           nodeProgressKey: widget.guideProgressKeyFor(order),
                           confirmNodeKey: widget.guideConfirmNodeKeyFor(order),

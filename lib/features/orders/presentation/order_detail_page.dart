@@ -66,6 +66,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   late String _presetId;
   late NodePreset _presetSnapshot;
   late String _currentNodeId;
+  bool _nodeTouched = false;
   DateTime? _deadline;
   late QueueOrder _draftBaseline;
 
@@ -517,6 +518,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       nodePresetSnapshot: presetChanged && applyNode
           ? _presetSnapshot.snapshot()
           : currentForSave.nodePresetSnapshot,
+      workStarted: currentForSave.hasStarted ||
+          (_nodeTouched && !useSyncedConflictFields.contains('节点或交稿状态')),
       currentNodeId: applyNode
           ? _currentNodeId
           : currentForSave.currentNodeId,
@@ -944,7 +947,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                         label: Text('${item.name} ${item.progressPercent}%'),
                         selected: _currentNodeId == item.id,
                         onSelected: (_) {
-                          setState(() => _currentNodeId = item.id);
+                          setState(() {
+                            _currentNodeId = item.id;
+                            _nodeTouched = true;
+                          });
                         },
                       ),
                   ],

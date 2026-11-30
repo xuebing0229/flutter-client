@@ -1585,6 +1585,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _syncCoordinator.notifySettingsChanged();
   }
 
+  void _setOrderDeadlineOverviewHours(int value) {
+    final next = _collectionViews.copyWith(orderDeadlineOverviewHours: value);
+    if (next == _collectionViews) return;
+    setState(() {
+      _collectionViews = next;
+      _refreshDesktopCollectionRootIfNeeded();
+    });
+    _scheduleSave();
+    _syncCoordinator.notifySettingsChanged();
+  }
+
   void _setOrderSortMode(String value) {
     final next = _collectionViews.copyWith(orderSortMode: value);
     if (next == _collectionViews) return;
@@ -1776,6 +1787,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       onOrderOverviewViewChanged: _setOrderOverviewView,
       orderOverviewColumns: _orderOverviewColumns,
       onOrderOverviewColumnsChanged: _setOrderOverviewColumns,
+      orderDeadlineOverviewHours: _collectionViews.orderDeadlineOverviewHours,
+      onOrderDeadlineOverviewHoursChanged: _setOrderDeadlineOverviewHours,
       orderSortMode: _orderSortMode,
       onOrderSortModeChanged: _setOrderSortMode,
       productCardView: _productCardView,
@@ -1876,7 +1889,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     _desktopRootRefreshPending))
         ? null
         : switch (current.id) {
-            'orders' || 'orderDashboard' => FloatingActionButton.extended(
+            'orders' => FloatingActionButton.extended(
                 key: _quickStartGuideTargets.addOrderKey,
                 onPressed: () =>
                       unawaited(_chooseAddMethod(products: false)),
