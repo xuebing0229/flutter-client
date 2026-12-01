@@ -120,14 +120,21 @@ void main() {
         expect(native, contains(token));
       }
       expect(web, contains('if (!_ready || !_localDataHealthy) return;'));
-      expect(web, contains('confirmFullBackupRestore('));
-      expect(web, contains('PortableSyncWorkspaceValidator.validateBackup('));
+      final nativeSettings = source('lib/features/home/presentation/settings_page.dart');
+      for (final host in [web, nativeSettings]) {
+        expect(host, contains('confirmValidatedFullBackupRestore('));
+        expect(host, contains('fullBackupRestoreErrorMessage('));
+      }
+      final confirmation = source('lib/features/home/presentation/full_backup_confirmation.dart');
+      expect(confirmation, contains('validateBackupForCurrentAccount('));
+      expect(confirmation, contains('PortableSyncWorkspaceValidator.validateBackup('));
+      expect(confirmation, contains('parseScreenshotImportHistory('));
+      expect(confirmation, contains('confirmFullBackupRestore('));
       expect(source('lib/core/sync/portable_sync_workspace_validator.dart'),
           contains('decodePortableSyncRecords('));
       expect(source('lib/core/sync/sync_record_store.dart'),
           contains('decodePortableSyncRecords('));
-      expect(source('lib/features/home/presentation/settings_page.dart'),
-          contains('confirmFullBackupRestore('));
+
       expect(web, contains('SyncConflictSection('));
       expect(source('lib/features/sync/presentation/device_sync_page.dart'),
           contains('SyncConflictSection('));
