@@ -4,6 +4,9 @@ import 'dart:typed_data';
 import 'account_local_state.dart';
 import 'account_models.dart';
 
+bool isActiveLocalAccount(LocalAccountRecord? record) =>
+    record != null && !record.syncState.isRevoked(record.currentDeviceId);
+
 AccountStatus accountStatusForRecord(LocalAccountRecord? record) {
   if (record == null || !record.syncState.hasCredentials) {
     return AccountStatus.unactivated;
