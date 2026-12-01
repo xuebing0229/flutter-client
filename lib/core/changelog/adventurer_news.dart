@@ -620,6 +620,11 @@ const adventurerNewsCatalog = <AdventurerNewsEntry>[
     title: '网页设备记录与同步恢复优化',
     description: '网页恢复登录时刷新当前设备的最后使用时间；重新回到应用或主动同步时核对双方记录，补齐之前错过的同步内容，不反复发送完整数据。',
   ),
+  AdventurerNewsEntry(
+    introducedBuild: 265,
+    title: '设置与同步页面统一',
+    description: '网页版和客户端使用同一套设置与设备同步页面布局，完整备份统一保留在设置中，同步操作入口一致。',
+  ),
 ];
 
 List<AdventurerNewsEntry> newsBetweenBuilds(

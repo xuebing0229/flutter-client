@@ -2,6 +2,51 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/guild_visual_theme.dart';
 
+/// The same page shell and section order on native and browser clients.
+class GuildDeviceSyncPageLayout extends StatelessWidget {
+  const GuildDeviceSyncPageLayout({
+    required this.controls,
+    required this.action,
+    required this.status,
+    this.extraSections = const [],
+    this.activationError,
+    super.key,
+  });
+
+  final Widget controls;
+  final Widget action;
+  final Widget status;
+  final List<Widget> extraSections;
+  final Widget? activationError;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          '设备同步',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+      body: activationError ??
+          ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            children: [
+              controls,
+              const SizedBox(height: 14),
+              action,
+              const SizedBox(height: 14),
+              status,
+              for (final section in extraSections) ...[
+                const SizedBox(height: 14),
+                section,
+              ],
+            ],
+          ),
+    );
+  }
+}
+
 class SyncSectionCard extends StatelessWidget {
   const SyncSectionCard({
     required this.title,

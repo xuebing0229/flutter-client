@@ -48,7 +48,6 @@ import '../features/products/state/product_store.dart';
 import '../features/sync/presentation/sync_page_common.dart';
 import '../features/shared/domain/collection_view_preferences.dart';
 import '../features/shared/domain/receipt_style_store.dart';
-import '../features/shared/presentation/layout_spacing.dart';
 import '../features/shared/presentation/spotlight_guide.dart';
 
 class App extends StatefulWidget {
@@ -1255,9 +1254,6 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         ),
       AppToolMenu.syncTool => _WebDataPage(
           linkedAccountName: _accountState.accountName,
-          busy: () => _busy,
-          onExport: _exportBackup,
-          onImport: _importBackup,
           peerSync: _peerSync,
           guideTargets: _quickStartGuideTargets,
         ),
@@ -1908,35 +1904,16 @@ class _WebSettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          '设置',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
+    return GuildSettingsPageLayout(
+      themeStore: themeStore,
+      featureStore: featureStore,
+      backup: GuildSettingsDataCard(
+        exportBusy: busy(),
+        onExport: () => unawaited(onExport(context)),
+        onImport: () => unawaited(onImport(context)),
+        guideTargets: guideTargets,
       ),
-      body: SingleChildScrollView(
-        padding: AppLayoutSpacing.pageScrollPadding(
-          context,
-          left: 16,
-          top: 8,
-          right: 16,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            GuildSettingsAppearanceCard(
-              themeStore: themeStore,
-              featureStore: featureStore,
-            ),
-            const SizedBox(height: 14),
-            GuildSettingsDataCard(
-              exportBusy: busy(),
-              onExport: () => unawaited(onExport(context)),
-              onImport: () => unawaited(onImport(context)),
-              guideTargets: guideTargets,
-            ),
-            const SizedBox(height: 14),
+      platformCards: [
             GuildSettingsSectionCard(
               title: '网页版',
               icon: Icons.install_desktop_rounded,
@@ -1964,14 +1941,10 @@ class _WebSettingsPage extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 14),
-            GuildSettingsNewsCard(onOpen: onShowNews),
-            const SizedBox(height: 14),
-            GuildSettingsAboutCard(
-              onOpen: () => unawaited(_openAbout(context)),
-            ),
-          ],
-        ),
+      ],
+      onShowNews: onShowNews,
+      about: GuildSettingsAboutCard(
+        onOpen: () => unawaited(_openAbout(context)),
       ),
     );
   }
@@ -1980,17 +1953,11 @@ class _WebSettingsPage extends StatelessWidget {
 class _WebDataPage extends StatelessWidget {
   const _WebDataPage({
     required this.linkedAccountName,
-    required this.busy,
-    required this.onExport,
-    required this.onImport,
     required this.peerSync,
     this.guideTargets,
   });
 
   final String? linkedAccountName;
-  final bool Function() busy;
-  final Future<void> Function(BuildContext context) onExport;
-  final Future<void> Function(BuildContext context) onImport;
   final PublicPeerSyncService? peerSync;
   final QuickStartGuideTargets? guideTargets;
 
@@ -2011,96 +1978,50 @@ class _WebDataPage extends StatelessWidget {
     final connected = peerSync?.connected == true;
     final error = peerSync?.lastError;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          '设备同步',
-          style: TextStyle(fontWeight: FontWeight.w700),
+    return GuildDeviceSyncPageLayout(
+      controls: SpotlightTarget(
+        targetKey: guideTargets?.syncKey,
+        child: SyncSectionCard(
+          title: '同步控制',
+          icon: Icons.sync_rounded,
+          child: const Text('已绑定设备同时打开时自动同步数据。'),
         ),
       ),
-      body: ListView(
-        padding: AppLayoutSpacing.pageScrollPadding(
-          context,
-          left: 16,
-          top: 8,
-          right: 16,
-        ),
-        children: [
-          SpotlightTarget(
-            targetKey: guideTargets?.syncKey,
-            child: SyncSectionCard(
-              title: '同步控制',
-              icon: connected
-                  ? Icons.sync_rounded
-                  : Icons.sync_problem_rounded,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '网页版在已绑定设备同时打开时自动交换排单、成品、节点、设置和参考图。',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  SyncPrimaryAction(
-                    label: connected ? '立即同步' : '重新连接并同步',
-                    onPressed: peerSync == null
-                        ? null
-                        : () => peerSync!.requestReconciliation(),
-                  ),
-                ],
+      action: SyncPrimaryAction(
+        label: peerSync?.syncing == true ? '同步中…' : '同步',
+        busy: peerSync?.syncing == true,
+        onPressed: peerSync == null
+            ? null
+            : () => peerSync!.requestReconciliation(),
+      ),
+      status: SyncSectionCard(
+        title: '同步状态',
+        icon: Icons.sync_alt_rounded,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SyncStatusRow(
+              label: '账号关联',
+              value: linked ? linkedAccountName! : '尚未关联',
+              good: linked,
+            ),
+            const SizedBox(height: 8),
+            SyncStatusRow(
+              label: '在线连接',
+              value: connected ? '已连接' : '等待其他设备',
+              good: connected,
+            ),
+            if (error != null && error.trim().isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                error,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.error,
+                ),
               ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          SyncSectionCard(
-            title: '同步状态',
-            icon: Icons.sync_alt_rounded,
-            child: Column(
-              children: [
-                SyncStatusRow(
-                  label: '账号关联',
-                  value: linked ? linkedAccountName! : '尚未关联',
-                  good: linked,
-                ),
-                const SizedBox(height: 8),
-                SyncStatusRow(
-                  label: '在线连接',
-                  value: connected ? '已连接' : '等待其他设备',
-                  good: connected,
-                ),
-                if (error != null && error.trim().isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      error,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          GuildSettingsDataCard(
-            exportBusy: busy(),
-            onExport: () => unawaited(onExport(context)),
-            onImport: () => unawaited(onImport(context)),
-            guideTargets: guideTargets,
-          ),
-          const SizedBox(height: 14),
-          Text(
-            '在线同步只在设备打开时进行。若要更换浏览器、清理数据或迁移设备，建议先保留一份完整备份。',
-            style: TextStyle(
-              height: 1.5,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
+            ],
+          ],
+        ),
       ),
     );
   }

@@ -17,7 +17,6 @@ import '../../../core/portability/full_backup_bundle_service.dart';
 import '../../../core/portability/full_backup_logic.dart';
 import '../../focus/state/focus_store.dart';
 import '../../imports/data/screenshot_import_history.dart';
-import '../../shared/presentation/layout_spacing.dart';
 import '../../shared/presentation/spotlight_guide.dart';
 import '../../orders/data/node_presets.dart';
 import '../../orders/state/order_store.dart';
@@ -603,48 +602,30 @@ class _SettingsPageState extends State<SettingsPage>
   Widget build(BuildContext context) {
     final updater = _betaUpdater.supported ? _betaUpdater : null;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('设置', style: TextStyle(fontWeight: FontWeight.w700)),
+    return GuildSettingsPageLayout(
+      themeStore: widget.themeStore,
+      featureStore: widget.featureStore,
+      onOpenThemeColor: widget.onOpenThemeColor,
+      backup: GuildSettingsDataCard(
+        exportBusy: _backupBusy,
+        onExport: _exportBackup,
+        onImport: _importBackup,
+        guideTargets: widget.guideTargets,
+        exportSubtitle:
+            '包含工作数据、UI 设置、账号设备记录、完整同步历史、参考图、截图重复检测历史和桌宠自定义美术',
+        importSubtitle: '选择完整备份并覆盖当前本地数据；同时恢复参考图原文件',
       ),
-      body: ListView(
-        padding: AppLayoutSpacing.pageScrollPadding(
-          context,
-          left: 16,
-          top: 8,
-          right: 16,
-        ),
-        children: [
-          GuildSettingsAppearanceCard(
-            themeStore: widget.themeStore,
-            featureStore: widget.featureStore,
-            onOpenThemeColor: widget.onOpenThemeColor,
-          ),
-          const SizedBox(height: 14),
-          GuildSettingsDataCard(
-            exportBusy: _backupBusy,
-            onExport: _exportBackup,
-            onImport: _importBackup,
-            guideTargets: widget.guideTargets,
-            exportSubtitle:
-                '包含工作数据、UI 设置、账号设备记录、完整同步历史、参考图、截图重复检测历史和桌宠自定义美术',
-            importSubtitle: '选择完整备份并覆盖当前本地数据；同时恢复参考图原文件',
-          ),
-
-          if (Platform.isAndroid) ...[
-            const SizedBox(height: 14),
-            _buildReminderDiagnosticsCard(),
-          ],
-          const SizedBox(height: 14),
-          GuildSettingsNewsCard(onOpen: _showNewsHistory),
-          const SizedBox(height: 14),
-          GuildSettingsAboutCard(
-            version: _currentVersion,
-            buildNumber: _currentBuild,
-          ),
-          if (updater != null) ...[
-            const SizedBox(height: 14),
-            GuildSettingsSectionCard(
+      platformCards: [
+        if (Platform.isAndroid) _buildReminderDiagnosticsCard(),
+      ],
+      onShowNews: _showNewsHistory,
+      about: GuildSettingsAboutCard(
+        version: _currentVersion,
+        buildNumber: _currentBuild,
+      ),
+      updateCard: updater == null
+          ? null
+          : GuildSettingsSectionCard(
               title: '应用更新',
               icon: Icons.system_update_alt_rounded,
               child: Column(
@@ -736,9 +717,6 @@ class _SettingsPageState extends State<SettingsPage>
                 ],
               ),
             ),
-          ],
-        ],
-      ),
     );
   }
 }

@@ -1,8 +1,8 @@
 name: flutter_app
 description: Private local-first application.
 publish_to: "none"
-version: 0.0.1+264
-# beta-264: reconcile peer records after foreground resume
+version: 0.0.1+265
+# beta-265: shared settings and sync page layouts
 
 environment:
   sdk: ">=3.10.0 <4.0.0"

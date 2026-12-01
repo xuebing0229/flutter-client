@@ -5,11 +5,72 @@ import '../../../core/theme/app_theme_background.dart';
 import '../../../core/theme/app_theme_store.dart';
 import '../../../core/theme/app_ui_style.dart';
 import '../../../core/theme/guild_visual_theme.dart';
+import '../../shared/presentation/layout_spacing.dart';
 import '../../shared/presentation/spotlight_guide.dart';
 import '../../shared/presentation/help_tooltip.dart';
 import 'about_page.dart';
 import 'image_theme_page.dart';
 import 'theme_color_page.dart';
+
+/// The native settings page owns the shared section order. Platform-specific
+/// capabilities supply only their own cards and operation callbacks.
+class GuildSettingsPageLayout extends StatelessWidget {
+  const GuildSettingsPageLayout({
+    required this.themeStore,
+    required this.featureStore,
+    required this.backup,
+    required this.onShowNews,
+    required this.about,
+    this.onOpenThemeColor,
+    this.platformCards = const [],
+    this.updateCard,
+    super.key,
+  });
+
+  final AppThemeStore themeStore;
+  final AppFeatureStore featureStore;
+  final GuildSettingsDataCard backup;
+  final VoidCallback onShowNews;
+  final GuildSettingsAboutCard about;
+  final VoidCallback? onOpenThemeColor;
+  final List<Widget> platformCards;
+  final Widget? updateCard;
+
+  @override
+  Widget build(BuildContext context) {
+    final cards = <Widget>[
+      GuildSettingsAppearanceCard(
+        themeStore: themeStore,
+        featureStore: featureStore,
+        onOpenThemeColor: onOpenThemeColor,
+      ),
+      backup,
+      ...platformCards,
+      GuildSettingsNewsCard(onOpen: onShowNews),
+      about,
+      if (updateCard != null) updateCard!,
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('设置', style: TextStyle(fontWeight: FontWeight.w700)),
+      ),
+      body: ListView(
+        padding: AppLayoutSpacing.pageScrollPadding(
+          context,
+          left: 16,
+          top: 8,
+          right: 16,
+        ),
+        children: [
+          for (var i = 0; i < cards.length; i++) ...[
+            if (i != 0) const SizedBox(height: 14),
+            cards[i],
+          ],
+        ],
+      ),
+    );
+  }
+}
 
 class GuildSettingsAppearanceCard extends StatelessWidget {
   const GuildSettingsAppearanceCard({

@@ -51,14 +51,8 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
         final status = coordinator.transportStatus;
         final colors = Theme.of(context).colorScheme;
 
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text(
-              '设备同步',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-          body: _activationError != null
+        return GuildDeviceSyncPageLayout(
+          activationError: _activationError != null
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
@@ -85,10 +79,8 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                     ),
                   ),
                 )
-              : ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
-              SpotlightTarget(
+              : null,
+          controls: SpotlightTarget(
                 targetKey: widget.guideTargets?.syncKey,
                 child: SyncSectionCard(
                 title: '同步控制',
@@ -124,10 +116,8 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                 ),
                 ),
               ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
+          action: SyncPrimaryAction(
+                  busy: coordinator.syncBusy,
                   onPressed: coordinator.syncBusy || coordinator.syncPaused
                       ? null
                       : () async {
@@ -142,23 +132,13 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                             }
                           }
                         },
-                  icon: coordinator.syncBusy
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.sync_rounded),
-                  label: Text(
-                    coordinator.syncPaused
-                        ? '同步已暂停'
-                        : coordinator.syncBusy
-                            ? '同步中…'
-                            : '同步',
-                  ),
-                ),
+                  label: coordinator.syncPaused
+                      ? '同步已暂停'
+                      : coordinator.syncBusy
+                          ? '同步中…'
+                          : '同步',
               ),
-              const SizedBox(height: 14),
-              SyncSectionCard(
+          status: SyncSectionCard(
                 title: '同步状态',
                 icon: Icons.sync_alt_rounded,
                 child: Column(
@@ -223,8 +203,8 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                   ],
                 ),
               ),
-              if (coordinator.conflicts.isNotEmpty) ...[
-                const SizedBox(height: 14),
+          extraSections: [
+              if (coordinator.conflicts.isNotEmpty)
                 SyncSectionCard(
                   title: '同步冲突（${coordinator.conflictCount}）',
                   icon: Icons.rule_folder_outlined,
@@ -258,9 +238,7 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                     ],
                   ),
                 ),
-              ],
-            ],
-          ),
+          ],
         );
       },
     );
