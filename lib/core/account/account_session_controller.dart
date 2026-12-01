@@ -88,6 +88,77 @@ class AccountSessionController {
     notify();
   }
 
+  /// Native account adoption, with platform adapters for device identity
+  /// and persistence. Remote revocations remain authoritative.
+  Future<LocalAccountRecord> adoptAccount(
+    AccountSyncState incoming, {
+    required Future<({String deviceName, String platform,
+      String? installationId, String? installationDeviceId,
+      String? rememberedDeviceId})> Function(
+        AccountSyncState merged, LocalAccountRecord? existing,
+      ) resolveDevice,
+    required String Function() newDeviceId,
+    String? preferredDeviceId,
+    bool select = true,
+    bool stayLoggedIn = false,
+  }) async {
+    if (!incoming.hasCredentials) {
+      throw const FormatException('同步账号缺少登录信息，不能加入。');
+    }
+    requireValidAccountId(incoming.accountId);
+    final existing = accounts[incoming.accountId];
+    final previousSelected = getSelectedAccountId();
+    final previousStatus = getStatus();
+    final merged = existing == null ? incoming : existing.syncState.merge(incoming);
+    final LocalAccountRecord adopted;
+    if (existing != null && isActiveLocalAccount(existing)) {
+      // The native rejoin path retains the current device and its metadata.
+      adopted = existing.copyWith(
+        syncState: merged, stayLoggedIn: stayLoggedIn,
+      );
+    } else {
+      final identity = await resolveDevice(merged, existing);
+      final deviceId = selectAccountAdoptionDeviceId(
+        state: merged,
+        preferredDeviceId: preferredDeviceId,
+        installationDeviceId: identity.installationDeviceId,
+        rememberedDeviceId: identity.rememberedDeviceId,
+        newDeviceId: newDeviceId,
+      );
+      adopted = LocalAccountRecord(
+        syncState: touchAccountDeviceState(
+          merged, deviceId: deviceId, createIfMissing: true,
+          defaultName: identity.deviceName, platform: identity.platform,
+          installationId: identity.installationId,
+        ),
+        currentDeviceId: deviceId,
+        stayLoggedIn: stayLoggedIn,
+      );
+    }
+
+    accounts[incoming.accountId] = adopted;
+    if (select) {
+      setSelectedAccountId(incoming.accountId);
+      setStatus(accountStatusForRecord(adopted));
+    } else if (getSelectedAccountId() == incoming.accountId) {
+      setStatus(accountStatusForRecord(adopted));
+    }
+    try {
+      await persist();
+    } catch (_) {
+      if (existing == null) {
+        accounts.remove(incoming.accountId);
+      } else {
+        accounts[incoming.accountId] = existing;
+      }
+      setSelectedAccountId(previousSelected);
+      setStatus(previousStatus);
+      rethrow;
+    }
+    notify();
+    return adopted;
+  }
+
   Future<void> selectLocalAccount(String accountId) async {
     final record = accounts[accountId];
     if (record == null) {

@@ -29,6 +29,46 @@ void main() {
     ), 'fresh');
   });
 
+  test('shared adoption retains metadata, applies revocation and rolls back failed saves', () async {
+    final state = createActivatedAccountState(
+      accountId: 'account', accountName: 'test', password: 'password',
+      deviceId: 'existing-device-001', deviceName: 'custom name', platform: 'windows',
+    );
+    final record = LocalAccountRecord(
+      syncState: state, currentDeviceId: 'existing-device-001',
+      stayLoggedIn: true, activationSerial: 'serial',
+    );
+    final accounts = {'account': record};
+    String? selected = 'account';
+    var status = AccountStatus.unlocked;
+    var failSave = true;
+    final controller = AccountSessionController(
+      accounts: accounts, getSelectedAccountId: () => selected,
+      setSelectedAccountId: (value) => selected = value,
+      getStatus: () => status, setStatus: (value) => status = value,
+      persist: () async { if (failSave) throw StateError('save failed'); },
+      notify: () {}, touchForLogin: (record) async => record.syncState,
+    );
+    final remote = touchAccountDeviceState(
+      state, deviceId: 'other', createIfMissing: true,
+    );
+    final revoked = revokeAccountDeviceState(
+      remote, currentDeviceId: 'other', deviceId: record.currentDeviceId,
+    );
+    Future<LocalAccountRecord> adopt() => controller.adoptAccount(
+      revoked, newDeviceId: () => 'new-device',
+      resolveDevice: (_, _) async => throw StateError('must retain existing device'),
+    );
+    await expectLater(adopt(), throwsStateError);
+    expect(accounts['account'], same(record));
+    expect(status, AccountStatus.unlocked);
+    failSave = false;
+    final adopted = await adopt();
+    expect(adopted.activationSerial, 'serial');
+    expect(adopted.syncState.devices[record.currentDeviceId]!.name, 'custom name');
+    expect(status, AccountStatus.revoked);
+  });
+
   test('remote account merge does not echo identical browser state and applies revocation', () async {
     final state = createActivatedAccountState(
       accountId: 'account', accountName: 'test', password: 'password',

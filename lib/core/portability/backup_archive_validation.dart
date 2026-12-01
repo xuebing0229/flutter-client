@@ -181,3 +181,63 @@ Future<Map<String, T>> collectBackupExportReferenceAssets<T extends Object>({
   }
   return result;
 }
+
+
+/// Shared complete-backup export sequence. Native callers stream files from
+/// disk; browser callers supply bytes. Both write the same validated manifest
+/// and asset paths, without forcing native exports to buffer the entire ZIP.
+Future<void> writeFullBackupArchive<T extends Object>({
+  required AppBackupData backup,
+  required Future<T?> Function(String path) readReferenceAsset,
+  required Future<T?> Function(String path) readDesktopPetAsset,
+  required Future<int> Function(T asset) assetSize,
+  required Future<void> Function(String path, String source) writeManifest,
+  required Future<void> Function(String path, T asset) writeAsset,
+  Iterable<String> additionalDesktopPetPaths = const [],
+}) async {
+  final assets = await collectBackupExportReferenceAssets<T>(
+    backup: backup, readAsset: readReferenceAsset, assetSize: assetSize,
+  );
+  final petPaths = BackupAssetRules.desktopPetAssetPaths(
+    backup.settings['desktopPetBackup'], strict: true,
+  );
+  for (final path in additionalDesktopPetPaths) {
+    if (!BackupAssetRules.isDesktopPetAssetPath(path)) {
+      throw FormatException('完整备份包含不允许的本机文件路径：$path');
+    }
+  }
+  for (final path in {...petPaths, ...additionalDesktopPetPaths}) {
+    final asset = await readDesktopPetAsset(path);
+    if (asset == null) {
+      throw StateError('桌宠素材“$path”原文件缺失，无法生成完整备份。');
+    }
+    assets[path] = asset;
+  }
+  await writeManifest(BackupAssetRules.manifestFileName, backup.encode());
+  for (final entry in assets.entries) {
+    await writeAsset(entry.key, entry.value);
+  }
+}
+
+/// Common manifest and referenced-asset validation after platform extraction.
+Future<({AppBackupData backup, Set<String> assetPaths})> readValidatedBackupArchive({
+  required BackupArchiveIndex index,
+  required Future<String> Function() readManifest,
+  required Future<int?> Function(String path) assetSize,
+}) async {
+  final backup = AppBackupData.decode(await readManifest());
+  final petPaths = validateBackupDesktopPetAssets(
+    backup: backup, archivedFilePaths: index.files.keys.toSet(),
+  );
+  await validateBackupReferencedAssets(
+    backup: backup, archivedAssetPaths: index.referencePaths, assetSize: assetSize,
+  );
+  return (backup: backup, assetPaths: {...index.referencePaths, ...petPaths});
+}
+
+bool isLegacyJsonBackup(String name) {
+  final lower = name.toLowerCase();
+  if (lower.endsWith('.json')) return true;
+  if (lower.endsWith('.zip')) return false;
+  throw const FormatException('请选择 .zip 完整备份或旧版 .json 备份。');
+}

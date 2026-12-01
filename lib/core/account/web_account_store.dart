@@ -152,63 +152,20 @@ class WebAccountStore extends ChangeNotifier {
     bool stayLoggedIn = false,
     String? preferredDeviceId,
   }) async {
-    if (!incoming.hasCredentials) {
-      throw const FormatException('同步账号缺少登录信息，不能加入。');
-    }
-    final existing = _accounts[incoming.accountId];
-    final previousSelected = _selectedAccountId;
-    final previousStatus = status;
-    final merged = existing == null ? incoming : existing.syncState.merge(incoming);
-    String? adoptedDeviceId;
-    if (existing != null && isActiveLocalAccount(existing)) {
-      _accounts[incoming.accountId] = existing.copyWith(
-        syncState: touchAccountDeviceState(
-          merged,
-          deviceId: existing.currentDeviceId,
-          createIfMissing: true,
-          defaultName: '网页设备',
-          platform: 'web',
-        ),
-        stayLoggedIn: stayLoggedIn,
-      );
-    } else {
-      final deviceId = selectAccountAdoptionDeviceId(
-        state: merged, preferredDeviceId: preferredDeviceId,
+    final adopted = await _sessionController().adoptAccount(
+      incoming,
+      preferredDeviceId: preferredDeviceId,
+      newDeviceId: _randomDeviceId,
+      select: select,
+      stayLoggedIn: stayLoggedIn,
+      resolveDevice: (merged, existing) async => (
+        deviceName: '网页设备', platform: 'web',
+        installationId: null, installationDeviceId: null,
         rememberedDeviceId: existing == null
-            ? _rememberedDeviceIdForAccount(incoming.accountId) : null,
-        newDeviceId: _randomDeviceId,
-      );
-      adoptedDeviceId = deviceId;
-      _accounts[incoming.accountId] = LocalAccountRecord(
-        syncState: touchAccountDeviceState(
-          merged, deviceId: deviceId, createIfMissing: true,
-          defaultName: '网页设备', platform: 'web',
-        ),
-        currentDeviceId: deviceId,
-        stayLoggedIn: stayLoggedIn,
-      );
-    }
-
-    if (select) {
-      _selectedAccountId = incoming.accountId;
-      _restoreStatus();
-    }
-    try {
-      await _persist();
-    } catch (_) {
-      if (existing == null) {
-        _accounts.remove(incoming.accountId);
-      } else {
-        _accounts[incoming.accountId] = existing;
-      }
-      _selectedAccountId = previousSelected;
-      status = previousStatus;
-      rethrow;
-    }
-    if (adoptedDeviceId != null) {
-      _rememberDeviceId(incoming.accountId, adoptedDeviceId);
-    }
-    notifyListeners();
+            ? _rememberedDeviceIdForAccount(merged.accountId) : null,
+      ),
+    );
+    _rememberDeviceId(incoming.accountId, adopted.currentDeviceId);
   }
 
   Future<void> mergeCurrentAccountState(AccountSyncState incoming) =>

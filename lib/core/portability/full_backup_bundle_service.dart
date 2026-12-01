@@ -60,11 +60,6 @@ class FullBackupBundleService {
     Map<String, File> bundledLocalFiles = const <String, File>{},
   }) async {
     final syncRoot = await _syncRecordStore.rootDirectory(accountId);
-    final assets = await _validatedReferencedAssets(
-      backup: backup,
-      syncRoot: syncRoot,
-    );
-
     final temporary = await Directory.systemTemp.createTemp(
       'adventurers-guild-backup-',
     );
@@ -76,34 +71,30 @@ class FullBackupBundleService {
     );
 
     try {
-      await manifest.writeAsString(backup.encode(), flush: true);
-
       final encoder = ZipFileEncoder();
       encoder.create(archiveFile.path);
       try {
-        await encoder.addFile(manifest, manifestFileName);
-        for (final entry in assets.entries) {
-          // Images are already compressed in their source formats. Storing
-          // them avoids wasting CPU while still streaming them to the archive.
-          await encoder.addFile(
-            entry.value,
-            entry.key,
-            ZipFileEncoder.store,
-          );
-        }
-        for (final entry in bundledLocalFiles.entries) {
-          if (!BackupAssetRules.isDesktopPetAssetPath(entry.key)) {
-            throw FormatException('完整备份包含不允许的本机文件路径：${entry.key}');
-          }
-          if (!await entry.value.exists()) {
-            throw StateError('完整备份所需的本机文件已经丢失：${entry.key}');
-          }
-          await encoder.addFile(
-            entry.value,
-            entry.key,
-            ZipFileEncoder.store,
-          );
-        }
+        await writeFullBackupArchive<File>(
+          backup: backup,
+          readReferenceAsset: (path) async {
+            final file = File(_joinRelative(syncRoot.path, path));
+            return await file.exists() ? file : null;
+          },
+          readDesktopPetAsset: (path) async {
+            final file = bundledLocalFiles[path];
+            return file != null && await file.exists() ? file : null;
+          },
+          assetSize: (file) => file.length(),
+          additionalDesktopPetPaths: bundledLocalFiles.keys,
+          writeManifest: (path, source) async {
+            await manifest.writeAsString(source, flush: true);
+            await encoder.addFile(manifest, path);
+          },
+          writeAsset: (path, file) async {
+            // Keep streaming already-compressed images from disk.
+            await encoder.addFile(file, path, ZipFileEncoder.store);
+          },
+        );
       } finally {
         await encoder.close();
       }
@@ -152,16 +143,11 @@ class FullBackupBundleService {
       throw const FormatException('备份文件已经不可用，请重新选择。');
     }
 
-    final name = (displayName ?? file.path).toLowerCase();
-    if (name.endsWith('.json')) {
+    if (isLegacyJsonBackup(displayName ?? file.path)) {
       return ImportedBackupBundle(
         backup: AppBackupData.decode(await file.readAsString()),
         includesBundledAssets: false,
       );
-    }
-
-    if (!name.endsWith('.zip')) {
-      throw const FormatException('请选择 .zip 完整备份或旧版 .json 备份。');
     }
 
     final temporary = await Directory.systemTemp.createTemp(
@@ -185,13 +171,9 @@ class FullBackupBundleService {
         throw const FormatException('完整备份的数据清单无法读取。');
       }
 
-      final backup = AppBackupData.decode(await manifest.readAsString());
-      validateBackupDesktopPetAssets(
-        backup: backup, archivedFilePaths: indexed.files.keys.toSet(),
-      );
-      await validateBackupReferencedAssets(
-        backup: backup,
-        archivedAssetPaths: indexed.referencePaths,
+      final validated = await readValidatedBackupArchive(
+        index: indexed,
+        readManifest: manifest.readAsString,
         assetSize: (path) async {
           final file = File(_joinRelative(temporary.path, path));
           return await file.exists() ? await file.length() : null;
@@ -204,7 +186,7 @@ class FullBackupBundleService {
       archive = null;
 
       return ImportedBackupBundle(
-        backup: backup,
+        backup: validated.backup,
         includesBundledAssets: true,
         extractedDirectory: temporary,
       );
@@ -223,18 +205,6 @@ class FullBackupBundleService {
       rethrow;
     }
   }
-
-  Future<Map<String, File>> _validatedReferencedAssets({
-    required AppBackupData backup,
-    required Directory syncRoot,
-  }) => collectBackupExportReferenceAssets<File>(
-    backup: backup,
-    readAsset: (path) async {
-      final file = File(_joinRelative(syncRoot.path, path));
-      return await file.exists() ? file : null;
-    },
-    assetSize: (file) => file.length(),
-  );
 
   static String _joinRelative(String root, String relativePath) {
     return <String>[

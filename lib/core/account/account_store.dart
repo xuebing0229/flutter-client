@@ -700,70 +700,30 @@ class AccountStore extends ChangeNotifier {
     AccountSyncState incoming, {
     String? preferredDeviceId,
   }) async {
-    if (!incoming.hasCredentials) {
-      throw const FormatException('同步账号缺少登录信息，不能加入。');
-    }
-
-    final existing = _accounts[incoming.accountId];
-    if (existing != null &&
-        !existing.syncState.isRevoked(existing.currentDeviceId)) {
-      _accounts[incoming.accountId] = existing.copyWith(
-        syncState: existing.syncState.merge(incoming),
-        stayLoggedIn: false,
-      );
-      _selectedAccountId = incoming.accountId;
-      status = AccountStatus.locked;
-      await _save();
-      notifyListeners();
-      return;
-    }
-
-    final now = DateTime.now().toUtc();
-    final descriptor = await DeviceDescriptor.current();
-    final installationId = await _installationIdentity();
-    final rememberedDeviceId =
-        existing == null ? await _readDeviceIdentity(incoming) : null;
-    String? installationDeviceId;
-    for (final device in incoming.activeDevices) {
-      if (device.installationId?.trim() == installationId) {
-        installationDeviceId = device.id;
-        break;
-      }
-    }
-    // Keep locally known revocations even when an older package is adopted.
-    final baseState = existing == null
-        ? incoming
-        : existing.syncState.merge(incoming);
-    final newDeviceId = selectAccountAdoptionDeviceId(
-      state: baseState, preferredDeviceId: preferredDeviceId,
-      installationDeviceId: installationDeviceId,
-      rememberedDeviceId: rememberedDeviceId,
+    await _sessionController().adoptAccount(
+      incoming,
+      preferredDeviceId: preferredDeviceId,
       newDeviceId: _randomId,
+      resolveDevice: (merged, existing) async {
+        final descriptor = await DeviceDescriptor.current();
+        final installationId = await _installationIdentity();
+        final rememberedDeviceId =
+            existing == null ? await _readDeviceIdentity(merged) : null;
+        String? installationDeviceId;
+        for (final device in merged.activeDevices) {
+          if (device.installationId?.trim() == installationId) {
+            installationDeviceId = device.id;
+            break;
+          }
+        }
+        return (
+          deviceName: descriptor.name, platform: descriptor.platform,
+          installationId: installationId,
+          installationDeviceId: installationDeviceId,
+          rememberedDeviceId: rememberedDeviceId,
+        );
+      },
     );
-    final devices = <String, AccountDevice>{...baseState.devices};
-
-    devices[newDeviceId] = AccountDevice(
-      id: newDeviceId,
-      name: descriptor.name,
-      platform: descriptor.platform,
-      firstSeenAt: devices[newDeviceId]?.firstSeenAt ?? now,
-      lastSeenAt: now,
-      syncTransportId: devices[newDeviceId]?.syncTransportId,
-      installationId: installationId,
-    );
-
-    final state = baseState.copyWith(devices: devices);
-    _accounts[incoming.accountId] = LocalAccountRecord(
-      syncState: state,
-      currentDeviceId: newDeviceId,
-      activationSerial: null,
-      stayLoggedIn: false,
-    );
-    _selectedAccountId = incoming.accountId;
-    status = AccountStatus.locked;
-
-    await _save();
-    notifyListeners();
   }
 
   Future<void> mergeSyncedState(AccountSyncState incoming) =>

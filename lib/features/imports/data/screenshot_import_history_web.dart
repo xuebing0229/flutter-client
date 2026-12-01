@@ -19,23 +19,15 @@ class ScreenshotImportHistory {
   }
 
   Future<Set<String>> read({required String accountId}) async {
-    final source = webStorageGet(_key(accountId));
-    if (source == null || source.trim().isEmpty) return <String>{};
-    try {
-      final decoded = jsonDecode(source);
-      if (decoded is! List) return <String>{};
-      return decoded.whereType<String>().where((item) => item.isNotEmpty).toSet();
-    } catch (_) {
-      return <String>{};
-    }
+    return decodeScreenshotImportHistory(webStorageGet(_key(accountId)));
   }
 
   Future<void> replaceAll({
     required String accountId,
     required Iterable<String> fingerprints,
   }) async {
-    final values = fingerprints.where((item) => item.isNotEmpty).toSet().toList()
-      ..sort();
+    final values = mergeScreenshotImportFingerprints(const [], fingerprints)
+        .toList()..sort();
     webStorageSet(_key(accountId), jsonEncode(values));
   }
 
@@ -56,18 +48,7 @@ class ScreenshotImportHistory {
     final source = webStorageGet(_priceKey(accountId));
     if (source == null || source.trim().isEmpty) return <String, double>{};
     try {
-      final decoded = jsonDecode(source);
-      if (decoded is! Map) return <String, double>{};
-      final values = <String, double>{};
-      for (final entry in decoded.entries) {
-        if (entry.key is! String || entry.value is! num) continue;
-        final key = (entry.key as String).trim();
-        final price = (entry.value as num).toDouble();
-        if (key.isNotEmpty && price.isFinite && price >= 0) {
-          values[key] = price;
-        }
-      }
-      return values;
+      return decodeScreenshotPriceMap(jsonDecode(source));
     } catch (_) {
       return <String, double>{};
     }

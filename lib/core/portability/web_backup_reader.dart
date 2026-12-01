@@ -35,52 +35,32 @@ class WebBackupReader {
   }
 
   Future<WebImportedBackup> read(XFile picked) async {
-    final lowerName = picked.name.toLowerCase();
-    if (lowerName.endsWith('.json')) {
+    if (isLegacyJsonBackup(picked.name)) {
       return WebImportedBackup(
         backup: AppBackupData.decode(await picked.readAsString()),
         includesAssets: false,
         assets: const <String, Uint8List>{},
       );
     }
-    if (!lowerName.endsWith('.zip')) {
-      throw const FormatException('请选择 .zip 完整备份或 .json 旧版备份。');
-    }
-
     final bytes = await picked.readAsBytes();
     final archive = ZipDecoder().decodeBytes(bytes, verify: true);
     final indexed = indexBackupArchive(archive);
     final files = indexed.files;
-    final backup = AppBackupData.decode(
-      utf8.decode(_archiveFileBytes(indexed.manifest)),
-    );
-    await validateBackupReferencedAssets(
-      backup: backup,
-      archivedAssetPaths: indexed.referencePaths,
+    final validated = await readValidatedBackupArchive(
+      index: indexed,
+      readManifest: () async => utf8.decode(_archiveFileBytes(indexed.manifest)),
       assetSize: (path) async {
         final file = files[path];
         return file == null ? null : _archiveFileBytes(file).length;
       },
     );
-    final assets = <String, Uint8List>{};
-    final referenceImages = [
-      for (final order in backup.orders) ...order.referenceImages,
-      for (final product in backup.products) ...product.referenceImages,
-    ];
-    for (final image in referenceImages) {
-      final file = files[image.relativePath];
-      assets[image.relativePath] = _archiveFileBytes(file!);
-    }
-
-    final desktopPetPaths = validateBackupDesktopPetAssets(
-      backup: backup, archivedFilePaths: files.keys.toSet(),
-    );
-    for (final path in desktopPetPaths) {
-      assets[path] = _archiveFileBytes(files[path]!);
-    }
+    final assets = <String, Uint8List>{
+      for (final path in validated.assetPaths)
+        path: _archiveFileBytes(files[path]!),
+    };
 
     return WebImportedBackup(
-      backup: backup,
+      backup: validated.backup,
       includesAssets: true,
       assets: assets,
     );

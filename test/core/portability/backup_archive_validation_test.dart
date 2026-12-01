@@ -41,6 +41,45 @@ void main() {
         throwsFormatException);
   });
 
+  test('one archive writer collects all files before writing and reads them back', () async {
+    const ref = 'assets/order-reference-images/order/ref.png';
+    const pet = 'desktop-pet/presets/pet/imageA.png';
+    final original = backupWithImage(ref);
+    final backup = AppBackupData(
+      exportedAt: original.exportedAt, orders: original.orders,
+      products: original.products, nodePresets: original.nodePresets,
+      settings: const {
+        'desktopPetBackup': {
+          'schema': 1, 'presets': [{'imageA': pet}],
+        },
+      },
+    );
+    final archive = Archive();
+    Future<void> write(List<int>? petBytes) => writeFullBackupArchive<List<int>>(
+      backup: backup,
+      readReferenceAsset: (_) async => [1, 2, 3, 4],
+      readDesktopPetAsset: (_) async => petBytes,
+      assetSize: (bytes) async => bytes.length,
+      writeManifest: (path, source) async {
+        final bytes = utf8.encode(source);
+        archive.addFile(ArchiveFile(path, bytes.length, bytes));
+      },
+      writeAsset: (path, bytes) async {
+        archive.addFile(ArchiveFile(path, bytes.length, bytes));
+      },
+    );
+    await expectLater(write(null), throwsStateError);
+    expect(archive.isEmpty, isTrue);
+    await write([5, 6]);
+    final index = indexBackupArchive(archive);
+    final result = await readValidatedBackupArchive(
+      index: index, readManifest: () async => utf8.decode(index.manifest.content),
+      assetSize: (path) async => index.files[path]?.content.length,
+    );
+    expect(result.backup.orders.single.id, 'order');
+    expect(result.assetPaths, {ref, pet});
+  });
+
   ArchiveFile file(String name) {
     final bytes = utf8.encode('test');
     return ArchiveFile(name, bytes.length, bytes);

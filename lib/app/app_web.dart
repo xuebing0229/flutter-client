@@ -18,7 +18,6 @@ import '../features/account/presentation/web_existing_account_join_page.dart';
 import '../core/features/app_feature_store.dart';
 import '../core/finance/pricing_preset_store.dart';
 import '../core/portability/app_backup_data.dart';
-import '../core/portability/backup_asset_rules.dart';
 import '../core/portability/backup_archive_validation.dart';
 import '../core/portability/web_backup_reader.dart';
 import '../core/portability/web_backup_restore.dart';
@@ -439,7 +438,6 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   String? _guidedOrderId;
   static const String _legacyWorkspaceKey =
       'adventurers-guild.web.workspace.v1';
-  static const String _manifestName = BackupAssetRules.manifestFileName;
 
   final OrderStore _orderStore = OrderStore();
   final ProductStore _productStore = ProductStore();
@@ -1177,33 +1175,23 @@ class _WebWorkspaceState extends State<_WebWorkspace>
             await _screenshotImportHistory.read(accountId: _accountId),
       );
       final archive = Archive();
-      final manifest = utf8.encode(backup.encode());
-      archive.addFile(
-        ArchiveFile(_manifestName, manifest.length, manifest),
-      );
-
-      final referenceAssets = await collectBackupExportReferenceAssets<Uint8List>(
+      Future<Uint8List?> readAsset(String path) =>
+          _referenceImageStore.readAssetBytes(
+            accountId: _accountId, relativePath: path,
+          );
+      await writeFullBackupArchive<Uint8List>(
         backup: backup,
-        readAsset: (path) => _referenceImageStore.readAssetBytes(
-          accountId: _accountId, relativePath: path,
-        ),
+        readReferenceAsset: readAsset,
+        readDesktopPetAsset: readAsset,
         assetSize: (bytes) async => bytes.length,
+        writeManifest: (path, source) async {
+          final bytes = utf8.encode(source);
+          archive.addFile(ArchiveFile(path, bytes.length, bytes));
+        },
+        writeAsset: (path, bytes) async {
+          archive.addFile(ArchiveFile(path, bytes.length, bytes));
+        },
       );
-      for (final entry in referenceAssets.entries) {
-        archive.addFile(ArchiveFile(entry.key, entry.value.length, entry.value));
-      }
-
-      for (final path
-          in BackupAssetRules.desktopPetAssetPaths(backup.settings['desktopPetBackup'])) {
-        final bytes = await _referenceImageStore.readAssetBytes(
-          accountId: _accountId,
-          relativePath: path,
-        );
-        if (bytes == null) {
-          throw StateError('桌宠素材“$path”原文件缺失，无法生成完整备份。');
-        }
-        archive.addFile(ArchiveFile(path, bytes.length, bytes));
-      }
 
       final encoded = ZipEncoder().encode(archive);
       final bytes = Uint8List.fromList(encoded);

@@ -636,8 +636,10 @@ void main() {
         'lib/core/account/account_store.dart',
         'lib/core/account/web_account_store.dart',
       ]) {
-        expect(source(path), contains('selectAccountAdoptionDeviceId('));
+        expect(source(path), contains('_sessionController().adoptAccount('));
       }
+      expect(source('lib/core/account/account_session_controller.dart'),
+          contains('selectAccountAdoptionDeviceId('));
     });
 
     test('backup export validates reference assets with the native rules', () {
@@ -645,7 +647,7 @@ void main() {
         'lib/app/app_web.dart',
         'lib/core/portability/full_backup_bundle_service.dart',
       ]) {
-        expect(source(path), contains('collectBackupExportReferenceAssets<'));
+        expect(source(path), contains('writeFullBackupArchive<'));
       }
     });
 
@@ -668,10 +670,22 @@ void main() {
         'lib/core/portability/web_backup_reader.dart',
         'lib/core/portability/full_backup_bundle_service.dart',
       ]) {
-        expect(source(path), contains('validateBackupDesktopPetAssets('));
+        expect(source(path), contains('readValidatedBackupArchive('));
       }
-      expect(source('lib/core/portability/backup_archive_validation.dart'),
-          contains('BackupAssetRules.desktopPetAssetPaths('));
+      final archive = source('lib/core/portability/backup_archive_validation.dart');
+      expect(archive, contains('BackupAssetRules.desktopPetAssetPaths('));
+      expect(archive, contains('collectBackupExportReferenceAssets<T>('));
+      expect(archive, contains('validateBackupDesktopPetAssets('));
+      expect(source('lib/core/portability/full_backup_bundle_service.dart'),
+          contains('ZipFileEncoder()'));
+      final nativeHistory = source('lib/features/imports/data/screenshot_import_history_native.dart');
+      final webHistory = source('lib/features/imports/data/screenshot_import_history_web.dart');
+      expect(nativeHistory, contains('ScreenshotPriceMemory()'));
+      expect(webHistory, contains('decodeScreenshotPriceMap('));
+      for (final history in [nativeHistory, webHistory]) {
+        expect(history, contains('decodeScreenshotImportHistory('));
+        expect(history, isNot(contains('price.isFinite')));
+      }
     });
   });
 }

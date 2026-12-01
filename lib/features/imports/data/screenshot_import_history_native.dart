@@ -53,7 +53,7 @@ class ScreenshotImportHistory {
     Directory? targetDirectory,
     bool requestScan = true,
   }) async {
-    final values = fingerprints.where((key) => key.isNotEmpty).toSet();
+    final values = mergeScreenshotImportFingerprints(const [], fingerprints);
     if (values.isEmpty) return;
     final directory = targetDirectory ?? await _syncDirectory(accountId);
     await directory.create(recursive: true);
@@ -102,9 +102,7 @@ class ScreenshotImportHistory {
     final file = await _legacyFile(accountId);
     if (!await file.exists()) return <String>{};
     try {
-      final raw = jsonDecode(await file.readAsString());
-      if (raw is! List) return <String>{};
-      return raw.whereType<String>().where((key) => key.isNotEmpty).toSet();
+      return decodeScreenshotImportHistory(await file.readAsString());
     } catch (_) {
       return <String>{};
     }
@@ -191,32 +189,16 @@ class ScreenshotImportHistory {
     final directory = await _priceMemoryDirectory(accountId);
     if (!await directory.exists()) return <String, double>{};
 
-    final values = <String, ({double price, int updatedAt})>{};
+    final memory = ScreenshotPriceMemory();
     await for (final entity in directory.list(followLinks: false)) {
       if (entity is! File || !entity.path.endsWith('.json')) continue;
       try {
-        final raw = jsonDecode(await entity.readAsString());
-        if (raw is! Map ||
-            raw['key'] is! String ||
-            raw['price'] is! num ||
-            raw['updatedAt'] is! int) {
-          continue;
-        }
-        final key = (raw['key'] as String).trim();
-        final price = (raw['price'] as num).toDouble();
-        final updatedAt = raw['updatedAt'] as int;
-        if (key.isEmpty || !price.isFinite || price < 0) continue;
-        final previous = values[key];
-        if (previous == null || updatedAt >= previous.updatedAt) {
-          values[key] = (price: price, updatedAt: updatedAt);
-        }
+        memory.addRecord(jsonDecode(await entity.readAsString()));
       } catch (_) {
         // One damaged or conflicted entry must not hide the rest.
       }
     }
-    return <String, double>{
-      for (final entry in values.entries) entry.key: entry.value.price,
-    };
+    return memory.prices;
   }
 
   Future<void> rememberPrices({
