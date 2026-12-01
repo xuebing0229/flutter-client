@@ -1,11 +1,3 @@
-class ScreenshotImportPickedImage {
-  const ScreenshotImportPickedImage({
-    required this.path,
-    required this.name,
-    required this.temporary,
-  });
+import '../../../core/portability/picked_local_image.dart';
 
-  final String path;
-  final String name;
-  final bool temporary;
-}
+typedef ScreenshotImportPickedImage = PickedLocalImage;

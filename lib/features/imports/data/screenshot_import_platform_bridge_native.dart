@@ -11,17 +11,8 @@ class ScreenshotImportPlatformBridge {
   static const DataPortabilityFileBridge _files =
       DataPortabilityFileBridge();
 
-  Future<List<ScreenshotImportPickedImage>> pickImages() async {
-    final picked = await _files.pickImages();
-    return <ScreenshotImportPickedImage>[
-      for (final image in picked)
-        ScreenshotImportPickedImage(
-          path: image.path,
-          name: image.name,
-          temporary: image.temporary,
-        ),
-    ];
-  }
+  Future<List<ScreenshotImportPickedImage>> pickImages() =>
+      _files.pickImages();
 
   Future<void> deleteTemporaryImages(Iterable<String> paths) async {
     for (final path in paths) {

@@ -6,17 +6,8 @@ import 'web_screenshot_files.dart';
 class ScreenshotImportPlatformBridge {
   const ScreenshotImportPlatformBridge();
 
-  Future<List<ScreenshotImportPickedImage>> pickImages() async {
-    final picked = await WebScreenshotFiles.pickImages();
-    return <ScreenshotImportPickedImage>[
-      for (final image in picked)
-        ScreenshotImportPickedImage(
-          path: image.path,
-          name: image.name,
-          temporary: image.temporary,
-        ),
-    ];
-  }
+  Future<List<ScreenshotImportPickedImage>> pickImages() =>
+      WebScreenshotFiles.pickImages();
 
   Future<void> deleteTemporaryImages(Iterable<String> paths) async {
     for (final path in paths) {

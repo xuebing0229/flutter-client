@@ -3,20 +3,11 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 
+import 'picked_local_image.dart';
+export 'picked_local_image.dart';
+
 class PickedBackupFile {
   const PickedBackupFile({
-    required this.path,
-    required this.name,
-    this.temporary = false,
-  });
-
-  final String path;
-  final String name;
-  final bool temporary;
-}
-
-class PickedLocalImage {
-  const PickedLocalImage({
     required this.path,
     required this.name,
     this.temporary = false,

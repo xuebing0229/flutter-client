@@ -4,16 +4,14 @@ import 'dart:typed_data';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
-class WebPickedScreenshot {
-  const WebPickedScreenshot({
-    required this.path,
-    required this.name,
-    this.temporary = true,
-  });
+import '../../../core/portability/picked_local_image.dart';
 
-  final String path;
-  final String name;
-  final bool temporary;
+class WebPickedScreenshot extends PickedLocalImage {
+  const WebPickedScreenshot({
+    required super.path,
+    required super.name,
+    super.temporary = true,
+  });
 }
 
 class WebScreenshotFiles {

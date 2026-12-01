@@ -588,6 +588,17 @@ void main() {
       }
     });
 
+    test('screenshot picker passes through native shared image metadata', () {
+      expect(source('lib/features/imports/data/screenshot_import_platform_types.dart'),
+          contains('typedef ScreenshotImportPickedImage = PickedLocalImage;'));
+      expect(source('lib/features/imports/data/web_screenshot_files.dart'),
+          contains('extends PickedLocalImage'));
+      for (final platform in ['native', 'web']) {
+        expect(source('lib/features/imports/data/screenshot_import_platform_bridge_$platform.dart'),
+            isNot(contains('ScreenshotImportPickedImage(')));
+      }
+    });
+
     test('guide navigation and feature storage keep shared implementations', () {
       for (final path in [
         'lib/app/app_web.dart',
