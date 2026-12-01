@@ -15,7 +15,9 @@ String selectAccountAdoptionDeviceId({
 }) {
   final preferred = preferredDeviceId?.trim();
   if (preferred != null && preferred.length >= 16 &&
-      !state.isRevoked(preferred)) return preferred;
+      !state.isRevoked(preferred)) {
+    return preferred;
+  }
   if (installationDeviceId != null && !state.isRevoked(installationDeviceId)) {
     return installationDeviceId;
   }

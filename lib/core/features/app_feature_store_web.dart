@@ -19,14 +19,7 @@ class AppFeatureStore extends AppFeatureStoreCore {
   @override
   Future<Map<String, dynamic>?> readPersistedJson() async {
     try {
-      final source = webStorageGet(_storageKey);
-      if (source == null || source.trim().isEmpty) return null;
-      final decoded = jsonDecode(source);
-      if (decoded is! Map) return null;
-      return <String, dynamic>{
-        for (final entry in decoded.entries)
-          entry.key.toString(): entry.value,
-      };
+      return decodeFeatureSettingsJson(webStorageGet(_storageKey));
     } catch (_) {
       return null;
     }

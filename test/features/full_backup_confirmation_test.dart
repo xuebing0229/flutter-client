@@ -1,9 +1,13 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_app/core/account/account_models.dart';
 import 'package:flutter_app/core/account/account_package_adoption.dart';
 import 'package:flutter_app/core/portability/app_backup_data.dart';
 import 'package:flutter_app/core/portability/backup_archive_validation.dart';
+import 'package:flutter_app/core/portability/backup_restore_assets.dart';
+import 'package:flutter_app/core/sync/workspace_restore_transaction.dart';
 import 'package:flutter_app/features/home/presentation/full_backup_confirmation.dart';
 
 AppBackupData backup({Map<String, dynamic> settings = const {}}) {
@@ -113,6 +117,61 @@ void main() {
     expect(validateBackupDesktopPetAssets(
       backup: snapshot, archivedFilePaths: const {path},
     ), {path});
+  });
+
+  test('asset and history rollback preserves previous state until commit', () async {
+    const retained = 'desktop-pet/presets/keep/image.png';
+    const stale = 'desktop-pet/presets/stale/image.png';
+    const fresh = 'desktop-pet/presets/new/image.png';
+    AppBackupData withAssets(List<String> paths, String history) => backup(
+      settings: {
+        'desktopPetBackup': {
+          'schema': 1,
+          'presets': [for (final path in paths) {'imageA': path}],
+        },
+        'screenshotImportHistory': [history],
+      },
+    );
+    final storage = <String, Uint8List>{
+      retained: Uint8List.fromList([1]),
+      stale: Uint8List.fromList([2]),
+    };
+    var history = <String>{'old'};
+    final assets = await BackupRestoreAssets.prepare(
+      backup: withAssets([retained, fresh], 'new'),
+      previousBackup: withAssets([retained, stale], 'old'),
+      includesAssets: true,
+      assets: {
+        retained: Uint8List.fromList([3]),
+        fresh: Uint8List.fromList([4]),
+      },
+      readAsset: (path) async => storage[path],
+      writeAsset: (path, bytes) async { storage[path] = bytes; },
+      deleteAssets: (paths) async {
+        for (final path in paths) {
+          storage.remove(path);
+        }
+      },
+      readHistory: () async => Set<String>.of(history),
+      replaceHistory: (values) async { history = values.toSet(); },
+    );
+    await expectLater(runWorkspaceRestoreTransaction(
+      applyWorkspace: assets.apply,
+      commitSyncHistory: () async => throw StateError('commit failed'),
+      rollbackWorkspace: assets.rollback,
+    ), throwsStateError);
+    expect(storage[retained], [1]);
+    expect(storage[stale], [2]);
+    expect(storage[fresh], isNull);
+    expect(history, {'old'});
+
+    await assets.apply();
+    expect(storage[stale], [2]);
+    await assets.cleanup();
+    expect(storage[retained], [3]);
+    expect(storage[fresh], [4]);
+    expect(storage[stale], isNull);
+    expect(history, {'new'});
   });
 
   test('restore errors retain format-specific native wording', () {

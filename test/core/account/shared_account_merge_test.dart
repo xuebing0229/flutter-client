@@ -5,6 +5,30 @@ import 'package:flutter_app/core/account/account_state_mutations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('rejoining never resurrects a locally revoked preferred device', () {
+    const revokedId = 'revoked-device-0001';
+    const rememberedId = 'remembered-device-001';
+    final state = createActivatedAccountState(
+      accountId: 'account', accountName: 'test', password: 'password',
+      deviceId: revokedId, deviceName: 'old', platform: 'web',
+      now: DateTime.utc(2026),
+    );
+    final withOther = touchAccountDeviceState(
+      state, deviceId: 'other', createIfMissing: true,
+    );
+    final revoked = revokeAccountDeviceState(
+      withOther, currentDeviceId: 'other', deviceId: revokedId,
+    );
+    expect(selectAccountAdoptionDeviceId(
+      state: revoked, preferredDeviceId: revokedId,
+      rememberedDeviceId: rememberedId, newDeviceId: () => 'fresh',
+    ), rememberedId);
+    expect(selectAccountAdoptionDeviceId(
+      state: revoked, preferredDeviceId: revokedId,
+      rememberedDeviceId: revokedId, newDeviceId: () => 'fresh',
+    ), 'fresh');
+  });
+
   test('remote account merge does not echo identical browser state and applies revocation', () async {
     final state = createActivatedAccountState(
       accountId: 'account', accountName: 'test', password: 'password',

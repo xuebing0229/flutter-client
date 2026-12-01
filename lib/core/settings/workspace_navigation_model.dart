@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../features/app_feature_store.dart';
 import '../../features/home/presentation/app_drawer.dart';
+import '../../features/home/presentation/abstract_mode_guide.dart';
 import '../../features/home/presentation/first_run_guide.dart';
 
 class WorkspaceTabSpec {
@@ -98,4 +99,31 @@ bool quickStartDestinationAvailable(
     QuickStartGuideDestination.statistics => features.statistics,
     _ => true,
   };
+}
+
+int? workspaceGuideTabIndex(
+  QuickStartGuideDestination destination,
+  AppFeatureStore features,
+) {
+  final id = quickStartTabId(destination);
+  if (id == null) return null;
+  final index = workspaceTabSpecs(features).indexWhere((tab) => tab.id == id);
+  return index < 0 ? null : index;
+}
+
+bool workspaceGuideDestinationAvailable(
+  QuickStartGuideDestination destination,
+  AppFeatureStore features,
+  AbstractModeSession session, {
+  required bool supportsPwaInstall,
+}) {
+  if (destination == QuickStartGuideDestination.pwaInstall) {
+    return supportsPwaInstall;
+  }
+  if (destination == QuickStartGuideDestination.featureToggle) {
+    return session.featureToggleVisible(
+      features.abstractMode, features.abstractEffects,
+    );
+  }
+  return quickStartDestinationAvailable(destination, features);
 }

@@ -588,6 +588,24 @@ void main() {
       }
     });
 
+    test('guide navigation and feature storage keep shared implementations', () {
+      for (final path in [
+        'lib/app/app_web.dart',
+        'lib/features/home/presentation/home_page.dart',
+      ]) {
+        final host = source(path);
+        expect(host, contains('workspaceGuideDestinationAvailable('));
+        expect(host, contains('workspaceGuideTabIndex('));
+        expect(host, contains('hideWorkspaceFeatureToggle('));
+      }
+      for (final path in [
+        'lib/core/features/app_feature_store_native.dart',
+        'lib/core/features/app_feature_store_web.dart',
+      ]) {
+        expect(source(path), contains('decodeFeatureSettingsJson('));
+      }
+    });
+
     test('backup imports share asset rollback and stage native auxiliary files', () {
       final web = source('lib/app/app_web.dart');
       expect(RegExp(r'prepareWebBackupRestoreAssets\(').allMatches(web).length, 2);

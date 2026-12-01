@@ -143,6 +143,10 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
 
   Future<void> _importPackage() async {
     if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
 
     try {
       final source = await _fileBridge.importBackup();
@@ -151,6 +155,8 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = '读取数据包失败：$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -186,7 +192,7 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
         ),
       );
 
-      if (confirmed != true) return;
+      if (confirmed != true || !mounted) return;
 
       await widget.onAdoptBackup(backup);
       if (!mounted) return;

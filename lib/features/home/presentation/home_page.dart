@@ -362,26 +362,13 @@ class _HomePageState extends State<HomePage>
 
   bool _isGuideDestinationAvailable(
     QuickStartGuideDestination destination,
-  ) {
-    if (destination == QuickStartGuideDestination.pwaInstall) return false;
-    if (destination == QuickStartGuideDestination.featureToggle) {
-      return _abstractModeSession.featureToggleVisible(
-        widget.featureStore.abstractMode,
-        widget.featureStore.abstractEffects,
-      );
-    }
-    return quickStartDestinationAvailable(destination, widget.featureStore);
-  }
+  ) => workspaceGuideDestinationAvailable(
+    destination, widget.featureStore, _abstractModeSession,
+    supportsPwaInstall: false,
+  );
 
-  int? _guideTabIndex(QuickStartGuideDestination destination) {
-    final id = quickStartTabId(destination);
-    if (id == null) return null;
-    final ids = workspaceTabSpecs(widget.featureStore)
-        .map((item) => item.id)
-        .toList(growable: false);
-    final index = ids.indexOf(id);
-    return index < 0 ? null : index;
-  }
+  int? _guideTabIndex(QuickStartGuideDestination destination) =>
+      workspaceGuideTabIndex(destination, widget.featureStore);
 
   String? _guideTool(QuickStartGuideDestination destination) =>
       quickStartTool(destination);
@@ -481,21 +468,12 @@ class _HomePageState extends State<HomePage>
         markSeen: () => _hintStore.markAbstractModeGuideSeen(widget.accountId),
       );
 
-  void _hideFeatureToggleForAbstractSession() {
-    if (!mounted ||
-        !_abstractModeSession.hideFeatureToggle(
-          widget.featureStore.abstractMode,
-          widget.featureStore.abstractEffects,
-        )) {
-      return;
-    }
-    setState(() {
-      if (desktopToolSelection == AppToolMenu.featureToggleTool) {
-        desktopToolSelection = null;
-        replaceDesktopContentNavigator();
-      }
-    });
-  }
+  void _hideFeatureToggleForAbstractSession() => hideWorkspaceFeatureToggle(
+    hide: () => _abstractModeSession.hideFeatureToggle(
+      widget.featureStore.abstractMode, widget.featureStore.abstractEffects,
+    ),
+    tool: AppToolMenu.featureToggleTool,
+  );
 
   void _onOrderStoreChanged() {
     _scheduleSave();

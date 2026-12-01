@@ -75,6 +75,19 @@ mixin WorkspaceDesktopNavigation<T extends StatefulWidget> on State<T> {
     });
   }
 
+  void hideWorkspaceFeatureToggle({
+    required bool Function() hide,
+    required String tool,
+  }) {
+    if (!mounted || !hide()) return;
+    setState(() {
+      if (desktopToolSelection == tool) {
+        desktopToolSelection = null;
+        replaceDesktopContentNavigator();
+      }
+    });
+  }
+
   Future<void> finishWorkspaceGuide({
     required VoidCallback clearGuidedOrder,
     required VoidCallback openOrders,

@@ -1,4 +1,16 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+
+/// Both storage adapters decode the original native feature-settings payload.
+Map<String, dynamic>? decodeFeatureSettingsJson(String? source) {
+  if (source == null || source.trim().isEmpty) return null;
+  final decoded = jsonDecode(source);
+  if (decoded is! Map) return null;
+  return <String, dynamic>{
+    for (final entry in decoded.entries) entry.key.toString(): entry.value,
+  };
+}
 
 enum AppFeature {
   clientInfo,

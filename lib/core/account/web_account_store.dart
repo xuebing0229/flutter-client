@@ -175,7 +175,7 @@ class WebAccountStore extends ChangeNotifier {
       final deviceId = selectAccountAdoptionDeviceId(
         state: merged, preferredDeviceId: preferredDeviceId,
         rememberedDeviceId: existing == null
-            ? _deviceIdForAccount(incoming.accountId) : null,
+            ? _rememberedDeviceIdForAccount(incoming.accountId) : null,
         newDeviceId: _randomDeviceId,
       );
       adoptedDeviceId = deviceId;
@@ -335,7 +335,7 @@ class WebAccountStore extends ChangeNotifier {
     } catch (_) {}
   }
 
-  String _deviceIdForAccount(String accountId) {
+  String? _rememberedDeviceIdForAccount(String accountId) {
     final key = 'adventurers-guild.web.device.v1.$accountId';
     try {
       final existing = webStorageGet(key);
@@ -343,9 +343,7 @@ class WebAccountStore extends ChangeNotifier {
         return existing.trim();
       }
     } catch (_) {}
-    final next = _randomDeviceId();
-    _rememberDeviceId(accountId, next);
-    return next;
+    return null;
   }
 
   void _rememberDeviceId(String accountId, String deviceId) {

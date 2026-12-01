@@ -943,23 +943,13 @@ class _WebWorkspaceState extends State<_WebWorkspace>
 
   bool _isGuideDestinationAvailable(
     QuickStartGuideDestination destination,
-  ) {
-    if (destination == QuickStartGuideDestination.featureToggle) {
-      return _abstractModeSession.featureToggleVisible(
-        widget.featureStore.abstractMode,
-        widget.featureStore.abstractEffects,
-      );
-    }
-    return quickStartDestinationAvailable(destination, widget.featureStore);
-  }
+  ) => workspaceGuideDestinationAvailable(
+    destination, widget.featureStore, _abstractModeSession,
+    supportsPwaInstall: true,
+  );
 
-  int? _guideTabIndex(QuickStartGuideDestination destination) {
-    final id = quickStartTabId(destination);
-    if (id == null) return null;
-    final tabs = _tabs();
-    final index = tabs.indexWhere((tab) => tab.id == id);
-    return index < 0 ? null : index;
-  }
+  int? _guideTabIndex(QuickStartGuideDestination destination) =>
+      workspaceGuideTabIndex(destination, widget.featureStore);
 
   String? _guideTool(QuickStartGuideDestination destination) =>
       quickStartTool(destination);
@@ -1082,21 +1072,12 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     );
   }
 
-  void _hideFeatureToggleForAbstractSession() {
-    if (!mounted ||
-        !_abstractModeSession.hideFeatureToggle(
-          widget.featureStore.abstractMode,
-          widget.featureStore.abstractEffects,
-        )) {
-      return;
-    }
-    setState(() {
-      if (desktopToolSelection == AppToolMenu.featureToggleTool) {
-        desktopToolSelection = null;
-        replaceDesktopContentNavigator();
-      }
-    });
-  }
+  void _hideFeatureToggleForAbstractSession() => hideWorkspaceFeatureToggle(
+    hide: () => _abstractModeSession.hideFeatureToggle(
+      widget.featureStore.abstractMode, widget.featureStore.abstractEffects,
+    ),
+    tool: AppToolMenu.featureToggleTool,
+  );
 
   Widget _buildWebToolPage(String tool) {
     final common = buildWorkspaceCommonToolPage(

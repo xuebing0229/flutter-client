@@ -22,12 +22,7 @@ class AppFeatureStore extends AppFeatureStoreCore {
     try {
       final file = await _file();
       if (!await file.exists()) return null;
-      final decoded = jsonDecode(await file.readAsString());
-      if (decoded is! Map) return null;
-      return <String, dynamic>{
-        for (final entry in decoded.entries)
-          entry.key.toString(): entry.value,
-      };
+      return decodeFeatureSettingsJson(await file.readAsString());
     } catch (_) {
       return null;
     }
