@@ -739,3 +739,20 @@ mixin CommissionDraftFields<T extends StatefulWidget> on State<T> {
     super.dispose();
   }
 }
+
+
+/// Retain the original empty/unparseable-price default and reject negative
+/// or non-finite amounts consistently in all four editing routes.
+double? readCommissionPrice(BuildContext context, TextEditingController controller) {
+  final price = double.tryParse(controller.text.trim()) ?? 0;
+  if (!price.isFinite || price < 0) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('请输入有效的价格'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+    return null;
+  }
+  return price;
+}

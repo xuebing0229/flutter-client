@@ -249,6 +249,23 @@ void main() {
       );
     });
 
+    test('all four order and product forms share native commission and reference image workflows', () {
+      for (final path in [
+        'lib/features/orders/presentation/add_order_page.dart',
+        'lib/features/orders/presentation/order_detail_page.dart',
+        'lib/features/products/presentation/add_product_page.dart',
+        'lib/features/products/presentation/product_detail_page.dart',
+      ]) {
+        final form = source(path);
+        expect(form, contains('with CommissionDraftFields<'));
+        expect(form, contains('buildCommissionFields('));
+        expect(form, contains('readCommissionPrice('));
+        expect(form, contains('pickDraftReferenceImages('));
+        expect(form, isNot(contains('CommissionSettingsEditor(')));
+        expect(form, isNot(contains('double.tryParse(_priceController.text.trim())')));
+      }
+    });
+
     test('all account removal routes share the native confirmation and session workflow', () {
       for (final path in [
         'lib/features/account/presentation/account_entry_page.dart',

@@ -15,6 +15,7 @@ import '../../shared/presentation/detail_form_widgets.dart';
 import '../../orders/data/order_reference_image_store.dart';
 import '../../orders/domain/queue_order.dart';
 import '../../orders/presentation/order_reference_image_widgets.dart';
+import '../../orders/presentation/reference_image_draft.dart';
 import '../domain/finished_product.dart';
 import '../state/product_store.dart';
 import 'product_sale_history_page.dart';
@@ -142,38 +143,20 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
 
   Future<void> _addReferenceImages() async {
     if (_pickingReferenceImages) return;
-    setState(() => _pickingReferenceImages = true);
-    try {
-      final imported = await _referenceImageStore.pickAndImport(
-        accountId: widget.accountId,
-        orderId: widget.productId,
-      );
-      if (!mounted) {
-        if (imported.isNotEmpty) {
-          await _referenceImageStore.deleteImages(
-            accountId: widget.accountId,
-            images: imported,
-          );
-        }
-        return;
-      }
-      if (imported.isNotEmpty) {
-        _sessionAddedReferenceImages.addAll(imported);
-        setState(() => _referenceImages.addAll(imported));
-      }
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('添加参考图失败：$error'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _pickingReferenceImages = false);
-    }
+    await pickDraftReferenceImages(
+      store: _referenceImageStore,
+      accountId: widget.accountId,
+      entityId: widget.productId,
+      canAccept: () => mounted && _editing,
+      isMounted: () => mounted,
+      setPicking: (value) => setState(() => _pickingReferenceImages = value),
+      onImported: (images) => setState(() {
+        _referenceImages.addAll(images);
+        _sessionAddedReferenceImages.addAll(images);
+      }),
+      onError: (error) => showReferenceImageImportError(context, error),
+    );
   }
-
   void _removeReferenceImage(OrderReferenceImage image) {
     setState(() {
       _referenceImages.removeWhere((item) => item.id == image.id);
@@ -270,16 +253,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
     final titleChanged = title != _draftBaseline.title;
     final platformChanged = commissionPlatform != _draftBaseline.platform;
     final saleTypeChanged = _saleType != _draftBaseline.saleType;
-    final price = double.tryParse(_priceController.text.trim()) ?? 0;
-    if (!price.isFinite || price < 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('请输入有效的价格'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      return;
-    }
+    final price = readCommissionPrice(context, _priceController);
+    if (price == null) return;
     final priceChanged = price != _draftBaseline.price;
     final feeChanged = commissionFeeEnabled != _draftBaseline.feeEnabled;
     final loveLevelChanged = commissionLoveLevel != _draftBaseline.huajiaLoveLevel;

@@ -14,6 +14,7 @@ import '../data/order_reference_image_store.dart';
 import '../domain/queue_order.dart';
 import '../state/order_store.dart';
 import 'order_reference_image_widgets.dart';
+import 'reference_image_draft.dart';
 import 'order_tags_editor.dart';
 
 class AddOrderPage extends StatefulWidget {
@@ -158,40 +159,19 @@ class _AddOrderPageState extends State<AddOrderPage> with CommissionDraftFields<
 
   Future<void> _addReferenceImages() async {
     if (_pickingReferenceImages) return;
-    setState(() => _pickingReferenceImages = true);
-
-    try {
-      final accountId = widget.accountId;
-      final imported = await _referenceImageStore.pickAndImport(
-        accountId: accountId,
-        orderId: _draftOrderId,
-      );
-      if (!mounted) {
-        if (imported.isNotEmpty) {
-          await _referenceImageStore.deleteImages(
-            accountId: accountId,
-            images: imported,
-          );
-        }
-        return;
-      }
-      if (imported.isEmpty) return;
-      setState(() => _referenceImages.addAll(imported));
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('添加参考图失败：$error'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _pickingReferenceImages = false);
-      }
-    }
+    await pickDraftReferenceImages(
+      store: _referenceImageStore,
+      accountId: widget.accountId,
+      entityId: _draftOrderId,
+      canAccept: () => mounted,
+      isMounted: () => mounted,
+      setPicking: (value) => setState(() => _pickingReferenceImages = value),
+      onImported: (images) => setState(() {
+        _referenceImages.addAll(images);
+      }),
+      onError: (error) => showReferenceImageImportError(context, error),
+    );
   }
-
   void _removeReferenceImage(OrderReferenceImage image) {
     setState(() {
       _referenceImages.removeWhere((item) => item.id == image.id);
@@ -223,16 +203,8 @@ class _AddOrderPageState extends State<AddOrderPage> with CommissionDraftFields<
       return;
     }
 
-    final price = double.tryParse(_priceController.text.trim()) ?? 0;
-    if (!price.isFinite || price < 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('请输入有效的价格'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      return;
-    }
+    final price = readCommissionPrice(context, _priceController);
+    if (price == null) return;
 
     final preset = widget.nodePresetStore.byId(_presetId).snapshot();
     final currentNodeId = preset.nodes.any((node) => node.id == _currentNodeId)

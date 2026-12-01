@@ -11,6 +11,7 @@ import '../../shared/presentation/layout_spacing.dart';
 import '../../orders/data/order_reference_image_store.dart';
 import '../../orders/domain/queue_order.dart';
 import '../../orders/presentation/order_reference_image_widgets.dart';
+import '../../orders/presentation/reference_image_draft.dart';
 import '../domain/finished_product.dart';
 import '../state/product_store.dart';
 
@@ -76,37 +77,19 @@ class _AddProductPageState extends State<AddProductPage> with CommissionDraftFie
 
   Future<void> _addReferenceImages() async {
     if (_pickingReferenceImages) return;
-    setState(() => _pickingReferenceImages = true);
-    try {
-      final imported = await _referenceImageStore.pickAndImport(
-        accountId: widget.accountId,
-        orderId: _draftProductId,
-      );
-      if (!mounted) {
-        if (imported.isNotEmpty) {
-          await _referenceImageStore.deleteImages(
-            accountId: widget.accountId,
-            images: imported,
-          );
-        }
-        return;
-      }
-      if (imported.isNotEmpty) {
-        setState(() => _referenceImages.addAll(imported));
-      }
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('添加参考图失败：$error'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _pickingReferenceImages = false);
-    }
+    await pickDraftReferenceImages(
+      store: _referenceImageStore,
+      accountId: widget.accountId,
+      entityId: _draftProductId,
+      canAccept: () => mounted,
+      isMounted: () => mounted,
+      setPicking: (value) => setState(() => _pickingReferenceImages = value),
+      onImported: (images) => setState(() {
+        _referenceImages.addAll(images);
+      }),
+      onError: (error) => showReferenceImageImportError(context, error),
+    );
   }
-
   void _removeReferenceImage(OrderReferenceImage image) {
     setState(() {
       _referenceImages.removeWhere((item) => item.id == image.id);
@@ -131,16 +114,8 @@ class _AddProductPageState extends State<AddProductPage> with CommissionDraftFie
       return;
     }
 
-    final price = double.tryParse(_priceController.text.trim()) ?? 0;
-    if (!price.isFinite || price < 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('请输入有效的价格'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      return;
-    }
+    final price = readCommissionPrice(context, _priceController);
+    if (price == null) return;
 
     widget.store.addProduct(
       FinishedProduct(
