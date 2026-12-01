@@ -9,6 +9,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'app_shell.dart';
 
 import '../core/account/account_models.dart';
+import '../core/account/account_package_adoption.dart';
 import '../core/account/web_account_store.dart';
 import '../core/changelog/adventurer_news.dart';
 import '../features/account/presentation/account_common_views.dart';
@@ -151,15 +152,26 @@ class _WebAccountGateState extends State<_WebAccountGate> {
     try {
       final imported = await _backupReader.pickAndRead();
       if (imported == null) return;
-      final state = imported.backup.accountSyncState;
-      if (state == null || !state.hasCredentials) {
-        throw const FormatException(
-          '这份备份没有完整账号凭据，不能用来在新浏览器登录。',
-        );
-      }
-
+      final state = validateAccountPackage(imported.backup);
       final accountId = state.accountId;
       final workspaceKey = 'adventurers-guild.web.workspace.v2.$accountId';
+      await ensureAccountPackageCanAdopt(
+        hasActiveLocalAccount: widget.accountStore.hasActiveLocalAccount(accountId),
+        hasReadableWorkspace: () async {
+          final source = webStorageGet(workspaceKey);
+          if (source == null || source.trim().isEmpty) return false;
+          AppBackupData.decode(source);
+          return true;
+        },
+      );
+      if (!mounted) return;
+      if (imported.backup.settings['bootstrapOnly'] != true) {
+        final confirmed = await confirmValidatedFullBackupRestore(
+          context, backup: imported.backup, currentAccountId: accountId,
+          includesAssets: imported.includesAssets,
+        );
+        if (!confirmed || !mounted) return;
+      }
 
       if (imported.includesAssets) {
         AppBackupData? previousBackup;
