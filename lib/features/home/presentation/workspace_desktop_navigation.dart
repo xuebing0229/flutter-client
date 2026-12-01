@@ -1,0 +1,190 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+/// Native nested desktop navigator, shared by every workspace host.
+/// Narrow screens still push editors on the main navigator.
+mixin WorkspaceDesktopNavigation<T extends StatefulWidget> on State<T> {
+  String? get desktopToolSelection;
+
+  bool _guidePreviewRouteOpen = false;
+  bool _guidePreviewUsesDesktopNavigator = false;
+  bool _guidePreviewIsEditor = false;
+  GlobalKey<NavigatorState> desktopContentNavigatorKey =
+      GlobalKey<NavigatorState>();
+  late _DesktopContentNavigatorObserver desktopContentNavigatorObserver;
+  bool desktopContentHasNestedRoute = false;
+  bool desktopRootRefreshPending = false;
+  bool desktopAddEditorOpen = false;
+
+  void initializeWorkspaceDesktopNavigation() {
+    desktopContentNavigatorObserver = _DesktopContentNavigatorObserver(
+      _onDesktopNavigatorNestedStateChanged,
+    );
+  }
+
+  void disposeWorkspaceDesktopNavigation() {
+    desktopContentNavigatorObserver.deactivate();
+  }
+
+  bool get desktopEditorBlocksAdd =>
+      desktopAddEditorOpen || desktopContentHasNestedRoute ||
+      desktopRootRefreshPending;
+
+  Widget buildWorkspaceDesktopContent({
+    required Widget tabBody,
+    required Widget Function(String) buildToolPage,
+  }) => Navigator(
+    key: desktopContentNavigatorKey,
+    observers: <NavigatorObserver>[desktopContentNavigatorObserver],
+    onGenerateRoute: (_) => MaterialPageRoute<void>(
+      builder: (_) => desktopToolSelection == null
+          ? tabBody
+          : KeyedSubtree(
+              key: ValueKey('desktop-tool-$desktopToolSelection'),
+              child: buildToolPage(desktopToolSelection!),
+            ),
+    ),
+  );
+
+  Future<void> closeGuidePreviewRoute() async {
+    if (!_guidePreviewRouteOpen || !mounted) return;
+    final navigator = _guidePreviewUsesDesktopNavigator
+        ? desktopContentNavigatorKey.currentState
+        : Navigator.of(context);
+    if (navigator?.canPop() ?? false) {
+      navigator!.pop();
+    }
+    final wasEditor = _guidePreviewIsEditor;
+    _guidePreviewRouteOpen = false;
+    _guidePreviewUsesDesktopNavigator = false;
+    _guidePreviewIsEditor = false;
+    if (wasEditor && mounted) {
+      setState(() => desktopAddEditorOpen = false);
+    }
+    await WidgetsBinding.instance.endOfFrame;
+  }
+
+  Future<void> pushGuidePreviewPage(
+    Widget page, {
+    bool editor = false,
+  }) async {
+    if (!mounted) return;
+    final useDesktopLayout = MediaQuery.sizeOf(context).width >= 900;
+    final route = MaterialPageRoute<void>(builder: (_) => page);
+    final desktopNavigator =
+        useDesktopLayout ? desktopContentNavigatorKey.currentState : null;
+    if (desktopNavigator != null) {
+      if (editor) setState(() => desktopAddEditorOpen = true);
+      unawaited(desktopNavigator.push(route));
+      _guidePreviewRouteOpen = true;
+      _guidePreviewUsesDesktopNavigator = true;
+      _guidePreviewIsEditor = editor;
+    } else {
+      unawaited(Navigator.of(context).push(route));
+      _guidePreviewRouteOpen = true;
+      _guidePreviewUsesDesktopNavigator = false;
+      _guidePreviewIsEditor = false;
+    }
+    await WidgetsBinding.instance.endOfFrame;
+  }
+
+  Future<void> pushWorkspaceOrderEditor(Route<void> route) async {
+    if (!mounted) return;
+    final useDesktopLayout = MediaQuery.sizeOf(context).width >= 900;
+    final desktopNavigator =
+        useDesktopLayout ? desktopContentNavigatorKey.currentState : null;
+    if (desktopNavigator != null) {
+      setState(() => desktopAddEditorOpen = true);
+      try {
+        await desktopNavigator.push(route);
+      } finally {
+        if (mounted) setState(() => desktopAddEditorOpen = false);
+      }
+    } else {
+      await Navigator.of(context).push(route);
+    }
+  }
+
+  void replaceDesktopContentNavigator() {
+    desktopContentNavigatorObserver.deactivate();
+    desktopContentNavigatorKey = GlobalKey<NavigatorState>();
+    desktopContentNavigatorObserver = _DesktopContentNavigatorObserver(
+      _onDesktopNavigatorNestedStateChanged,
+    );
+    desktopContentHasNestedRoute = false;
+    desktopRootRefreshPending = false;
+  }
+
+  void refreshDesktopCollectionRootIfNeeded() {
+    // Do not throw the user out of an open detail/editor when settings arrive
+    // from the other device. Refresh the retained root as soon as they return.
+    if (desktopContentHasNestedRoute || desktopToolSelection != null) {
+      desktopRootRefreshPending = true;
+      return;
+    }
+    replaceDesktopContentNavigator();
+  }
+
+  void _onDesktopNavigatorNestedStateChanged(bool hasNestedRoute) {
+    if (!mounted) return;
+    if (desktopContentHasNestedRoute != hasNestedRoute) {
+      setState(() => desktopContentHasNestedRoute = hasNestedRoute);
+    }
+    if (!hasNestedRoute &&
+        desktopRootRefreshPending &&
+        desktopToolSelection == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            desktopContentHasNestedRoute ||
+            desktopToolSelection != null) {
+          return;
+        }
+        setState(replaceDesktopContentNavigator);
+      });
+    }
+  }
+
+}
+
+class _DesktopContentNavigatorObserver extends NavigatorObserver {
+  _DesktopContentNavigatorObserver(this.onNestedStateChanged);
+
+  final ValueChanged<bool> onNestedStateChanged;
+  int _routeCount = 0;
+  bool _active = true;
+
+  void deactivate() {
+    _active = false;
+  }
+
+  void _notify() {
+    if (_active) onNestedStateChanged(_routeCount > 1);
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routeCount += 1;
+    _notify();
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (_routeCount > 0) _routeCount -= 1;
+    _notify();
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (_routeCount > 0) _routeCount -= 1;
+    _notify();
+  }
+
+  @override
+  void didReplace({
+    Route<dynamic>? newRoute,
+    Route<dynamic>? oldRoute,
+  }) {
+    _notify();
+  }
+}

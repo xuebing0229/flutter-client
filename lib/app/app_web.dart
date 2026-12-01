@@ -39,6 +39,7 @@ import '../features/home/presentation/feedback_page.dart';
 import '../features/home/presentation/settings_common.dart';
 import '../features/home/presentation/full_backup_confirmation.dart';
 import '../features/home/presentation/workspace_shell.dart';
+import '../features/home/presentation/workspace_desktop_navigation.dart';
 import '../features/home/presentation/workspace_main_pages.dart';
 import '../features/home/presentation/workspace_common_tool_pages.dart';
 import '../features/home/presentation/quick_start_guide_helpers.dart';
@@ -492,11 +493,10 @@ class _WebWorkspace extends StatefulWidget {
 }
 
 class _WebWorkspaceState extends State<_WebWorkspace>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, WorkspaceDesktopNavigation<_WebWorkspace> {
   final QuickStartGuideTargets _quickStartGuideTargets =
       QuickStartGuideTargets();
   String? _guidedOrderId;
-  bool _guidePreviewRouteOpen = false;
   static const String _legacyWorkspaceKey =
       'adventurers-guild.web.workspace.v1';
   static const String _manifestName = BackupAssetRules.manifestFileName;
@@ -534,7 +534,8 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   bool _bootstrapOnlyWorkspace = false;
   late final AbstractModeSession _abstractModeSession;
   String _selectedTab = 'orders';
-  String? _desktopToolSelection;
+  @override
+  String? desktopToolSelection;
   CollectionViewPreferences _collectionViews =
       const CollectionViewPreferences();
 
@@ -547,6 +548,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    initializeWorkspaceDesktopNavigation();
     _abstractModeSession = AbstractModeSession(widget.featureStore.abstractMode);
     _syncUi = SyncCoordinator.web(
       accountId: _accountId,
@@ -630,8 +632,11 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     setState(() {
       if (!allowed.contains(_selectedTab)) _selectedTab = 'orders';
       if (!widget.featureStore.enabled(AppFeature.focus) &&
-          _desktopToolSelection == AppToolMenu.desktopPetTool) {
-        _desktopToolSelection = null;
+          desktopToolSelection == AppToolMenu.desktopPetTool) {
+        desktopToolSelection = null;
+        replaceDesktopContentNavigator();
+      } else {
+        refreshDesktopCollectionRootIfNeeded();
       }
     });
     _scheduleSave();
@@ -860,6 +865,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   }
 
   Future<void> _applySettings(Map<String, dynamic> settings) async {
+    final previousViews = _collectionViews;
     final applied = await WorkspaceSettingsCodec.apply(
       settings: settings,
       themeStore: widget.themeStore,
@@ -879,6 +885,9 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     );
     _collectionViews = applied.collectionViews;
     _desktopNavigationOpen = applied.desktopNavigationOpen;
+    if (mounted && previousViews != _collectionViews) {
+      setState(refreshDesktopCollectionRootIfNeeded);
+    }
   }
 
   AppBackupData _captureLocalBackup({bool portable = false}) {
@@ -926,7 +935,10 @@ class _WebWorkspaceState extends State<_WebWorkspace>
 
   void _setCollectionViews(CollectionViewPreferences next) {
     if (_collectionViews == next) return;
-    setState(() => _collectionViews = next);
+    setState(() {
+      _collectionViews = next;
+      refreshDesktopCollectionRootIfNeeded();
+    });
     _scheduleSave();
   }
 
@@ -969,9 +981,9 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         nodePresetStore: _nodePresetStore,
         pricingPresetStore: _pricingPresetStore,
         featureStore: widget.featureStore,
-        pushEditor: (route) async {
-          await Navigator.of(context).push(route);
-        },
+        canOpenEditor: () =>
+            MediaQuery.sizeOf(context).width < 900 || !desktopEditorBlocksAdd,
+        pushEditor: pushWorkspaceOrderEditor,
       );
 
   void _selectTab(int index) {
@@ -980,13 +992,19 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _selectedTab = tabs[index].id;
-      _desktopToolSelection = null;
+      desktopToolSelection = null;
+      desktopAddEditorOpen = false;
+      replaceDesktopContentNavigator();
     });
   }
 
-  void _selectDesktopTool(String tool) {
+  void _selectDesktopTool(String? tool) {
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _desktopToolSelection = tool);
+    setState(() {
+      desktopToolSelection = tool;
+      desktopAddEditorOpen = false;
+      replaceDesktopContentNavigator();
+    });
   }
 
   void _openMobileTool(String tool) {
@@ -1037,25 +1055,6 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   String? _guideTool(QuickStartGuideDestination destination) =>
       quickStartTool(destination);
 
-  Future<void> _closeGuidePreviewRoute() async {
-    if (!_guidePreviewRouteOpen || !mounted) return;
-    final navigator = Navigator.of(context);
-    if (navigator.canPop()) navigator.pop();
-    _guidePreviewRouteOpen = false;
-    await WidgetsBinding.instance.endOfFrame;
-  }
-
-  Future<void> _pushGuidePreviewPage(Widget page) async {
-    if (!mounted) return;
-    unawaited(
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => page),
-      ),
-    );
-    _guidePreviewRouteOpen = true;
-    await WidgetsBinding.instance.endOfFrame;
-  }
-
   Future<void> _ensureGuideTargetVisible(GlobalKey targetKey) async {
     BuildContext? targetContext = targetKey.currentContext;
     for (var attempt = 0;
@@ -1082,7 +1081,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     context: context,
     destination: destination,
     isAvailable: _isGuideDestinationAvailable,
-    closePreview: _closeGuidePreviewRoute,
+    closePreview: closeGuidePreviewRoute,
     tabIndexFor: _guideTabIndex,
     toolFor: _guideTool,
     isDesktopNavigationOpen: () => _desktopNavigationOpen,
@@ -1090,12 +1089,12 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     selectTab: _selectTab,
     selectTool: _selectDesktopTool,
     buildToolPage: _buildWebToolPage,
-    pushToolPreview: _pushGuidePreviewPage,
+    pushToolPreview: pushGuidePreviewPage,
     showScreenshotPreview: () async {
-      if (_desktopToolSelection != null) {
-        setState(() => _desktopToolSelection = null);
+      if (desktopToolSelection != null) {
+        _selectDesktopTool(null);
       }
-      await _pushGuidePreviewPage(
+      await pushGuidePreviewPage(
         buildQuickStartScreenshotImportPage(
           accountId: _accountId,
           orderStore: _orderStore,
@@ -1103,6 +1102,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
           nodePresetStore: _nodePresetStore,
           guideTargets: _quickStartGuideTargets,
         ),
+        editor: true,
       );
     },
     afterTool: () async {
@@ -1124,9 +1124,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       featureStore: widget.featureStore,
       guideTargets: _quickStartGuideTargets,
     ),
-    pushOrderEditor: (route) async {
-      await Navigator.of(context).push(route);
-    },
+    pushOrderEditor: pushWorkspaceOrderEditor,
     onCreated: (id) => setState(() => _guidedOrderId = id),
   );
 
@@ -1140,12 +1138,12 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   }
 
   Future<void> _finishGuideNavigation() async {
-    await _closeGuidePreviewRoute();
+    await closeGuidePreviewRoute();
     if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     setState(() {
       _guidedOrderId = null;
-      _desktopToolSelection = null;
+      desktopToolSelection = null;
     });
     final tabs = _tabs();
     final orderIndex = tabs.indexWhere((tab) => tab.id == 'orders');
@@ -1190,8 +1188,9 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       return;
     }
     setState(() {
-      if (_desktopToolSelection == AppToolMenu.featureToggleTool) {
-        _desktopToolSelection = null;
+      if (desktopToolSelection == AppToolMenu.featureToggleTool) {
+        desktopToolSelection = null;
+        replaceDesktopContentNavigator();
       }
     });
   }
@@ -1469,7 +1468,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         await widget.accountStore.mergeCurrentAccountState(backupAccount);
       }
       if (!context.mounted) return;
-      setState(() => _selectedTab = 'orders');
+      _selectTab(0);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('导入完成，当前账号的数据已经替换。'),
@@ -1553,6 +1552,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     _focusStore.dispose();
     widget.featureStore.removeListener(_onFeatureStoreChanged);
     widget.themeStore.removeListener(_scheduleSave);
+    disposeWorkspaceDesktopNavigation();
     _syncUi.removeListener(_onSyncUiChanged);
     _peerSession.dispose();
     _syncUi.dispose();
@@ -1576,17 +1576,15 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       widget.featureStore.abstractEffects,
     );
 
-    final title = _desktopToolSelection == null
+    final title = desktopToolSelection == null
         ? current.label
-        : workspaceToolTitle(_desktopToolSelection!, fallback: current.label);
+        : workspaceToolTitle(desktopToolSelection!, fallback: current.label);
     final tabBody = buildGuildWorkspaceTabStack(tabs, selectedIndex);
 
-    final desktopBody = _desktopToolSelection == null
-        ? tabBody
-        : KeyedSubtree(
-            key: ValueKey('desktop-tool-$_desktopToolSelection'),
-            child: _buildWebToolPage(_desktopToolSelection!),
-          );
+    final desktopBody = buildWorkspaceDesktopContent(
+      tabBody: tabBody,
+      buildToolPage: _buildWebToolPage,
+    );
 
     final menus = GuildWorkspaceMenus(
       onOpenMobileTool: _openMobileTool,
@@ -1596,11 +1594,12 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       showFocus: showFocus,
       showDesktopPet: false,
       accountSubtitle: widget.accountStore.accountName ?? '本地账号',
-      selectedTool: _desktopToolSelection,
+      selectedTool: desktopToolSelection,
     );
     final floatingAction = buildGuildWorkspaceAddAction(
       tabId: current.id,
-      available: !_busy && _ready && _localDataHealthy && _desktopToolSelection == null,
+      available: !_busy && _ready && _localDataHealthy && desktopToolSelection == null &&
+          !(MediaQuery.sizeOf(context).width >= 900 && desktopEditorBlocksAdd),
       guideTargets: _quickStartGuideTargets,
       onChooseAdd: _chooseAddMethod,
     );
@@ -1622,9 +1621,9 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         setState(() => _desktopNavigationOpen = value);
         _scheduleSave();
       },
-      toolSelected: _desktopToolSelection != null,
+      toolSelected: desktopToolSelection != null,
       floatingActionButton: floatingAction,
-      showAppBar: _desktopToolSelection == null,
+      showAppBar: desktopToolSelection == null,
       guideTargets: _quickStartGuideTargets,
     );
 

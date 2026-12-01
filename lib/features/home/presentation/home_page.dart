@@ -40,6 +40,7 @@ import 'abstract_mode_guide.dart';
 import 'adventurer_news_dialog.dart';
 import 'app_drawer.dart';
 import 'workspace_shell.dart';
+import 'workspace_desktop_navigation.dart';
 import 'workspace_main_pages.dart';
 import 'workspace_common_tool_pages.dart';
 import 'quick_start_guide_helpers.dart';
@@ -91,7 +92,8 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
+class _HomePageState extends State<HomePage>
+    with WidgetsBindingObserver, WorkspaceDesktopNavigation<HomePage> {
   final OrderStore _orderStore = OrderStore();
   final ProductStore _productStore = ProductStore();
   final NodePresetStore _nodePresetStore = NodePresetStore();
@@ -107,9 +109,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final QuickStartGuideTargets _quickStartGuideTargets =
       QuickStartGuideTargets();
   String? _guidedOrderId;
-  bool _guidePreviewRouteOpen = false;
-  bool _guidePreviewUsesDesktopNavigator = false;
-  bool _guidePreviewIsEditor = false;
   final DesktopPetService _desktopPetService = DesktopPetService();
   late final DesktopPetAccountSync _desktopPetAccountSync;
   late final SyncCoordinator _syncCoordinator;
@@ -125,13 +124,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       const CollectionViewPreferences();
 
   bool _desktopNavigationOpen = true;
-  String? _desktopToolSelection;
-  GlobalKey<NavigatorState> _desktopContentNavigatorKey =
-      GlobalKey<NavigatorState>();
-  late _DesktopContentNavigatorObserver _desktopContentNavigatorObserver;
-  bool _desktopContentHasNestedRoute = false;
-  bool _desktopRootRefreshPending = false;
-  bool _desktopAddEditorOpen = false;
+  @override
+  String? desktopToolSelection;
   Timer? _saveDebounce;
   Timer? _reminderDebounce;
   Timer? _focusPersistenceHeartbeat;
@@ -158,9 +152,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _desktopContentNavigatorObserver = _DesktopContentNavigatorObserver(
-      _onDesktopNavigatorNestedStateChanged,
-    );
+    initializeWorkspaceDesktopNavigation();
     _accountSyncSnapshot = widget.accountStore.syncSnapshot;
     _abstractModeSession = AbstractModeSession(widget.featureStore.abstractMode);
 
@@ -364,7 +356,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> _prepareQuickStartGuide() async {
     if (!mounted) return;
-    if (_index != 0 || _desktopToolSelection != null) {
+    if (_index != 0 || desktopToolSelection != null) {
       _selectDesktopTab(0);
     }
     await WidgetsBinding.instance.endOfFrame;
@@ -404,55 +396,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   String? _guideTool(QuickStartGuideDestination destination) =>
       quickStartTool(destination);
 
-  Future<void> _closeGuidePreviewRoute() async {
-    if (!_guidePreviewRouteOpen || !mounted) return;
-    final navigator = _guidePreviewUsesDesktopNavigator
-        ? _desktopContentNavigatorKey.currentState
-        : Navigator.of(context);
-    if (navigator?.canPop() ?? false) {
-      navigator!.pop();
-    }
-    final wasEditor = _guidePreviewIsEditor;
-    _guidePreviewRouteOpen = false;
-    _guidePreviewUsesDesktopNavigator = false;
-    _guidePreviewIsEditor = false;
-    if (wasEditor && mounted) {
-      setState(() => _desktopAddEditorOpen = false);
-    }
-    await WidgetsBinding.instance.endOfFrame;
-  }
-
-  Future<void> _pushGuidePreviewPage(
-    Widget page, {
-    bool editor = false,
-  }) async {
-    if (!mounted) return;
-    final useDesktopLayout = MediaQuery.sizeOf(context).width >= 900;
-    final route = MaterialPageRoute<void>(builder: (_) => page);
-    final desktopNavigator =
-        useDesktopLayout ? _desktopContentNavigatorKey.currentState : null;
-    if (desktopNavigator != null) {
-      if (editor) setState(() => _desktopAddEditorOpen = true);
-      unawaited(desktopNavigator.push(route));
-      _guidePreviewRouteOpen = true;
-      _guidePreviewUsesDesktopNavigator = true;
-      _guidePreviewIsEditor = editor;
-    } else {
-      unawaited(Navigator.of(context).push(route));
-      _guidePreviewRouteOpen = true;
-      _guidePreviewUsesDesktopNavigator = false;
-      _guidePreviewIsEditor = false;
-    }
-    await WidgetsBinding.instance.endOfFrame;
-  }
-
   Future<void> _goToGuideDestination(
     QuickStartGuideDestination destination,
   ) => goToWorkspaceGuideDestination(
     context: context,
     destination: destination,
     isAvailable: _isGuideDestinationAvailable,
-    closePreview: _closeGuidePreviewRoute,
+    closePreview: closeGuidePreviewRoute,
     tabIndexFor: _guideTabIndex,
     toolFor: _guideTool,
     isDesktopNavigationOpen: () => _desktopNavigationOpen,
@@ -460,10 +410,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     selectTab: _selectDesktopTab,
     selectTool: _selectDesktopTool,
     buildToolPage: _buildDesktopToolPage,
-    pushToolPreview: _pushGuidePreviewPage,
+    pushToolPreview: pushGuidePreviewPage,
     showScreenshotPreview: () async {
-      if (_desktopToolSelection != null) _selectDesktopTool(null);
-      await _pushGuidePreviewPage(
+      if (desktopToolSelection != null) _selectDesktopTool(null);
+      await pushGuidePreviewPage(
         buildQuickStartScreenshotImportPage(
           accountId: widget.accountId,
           orderStore: _orderStore,
@@ -488,7 +438,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       featureStore: widget.featureStore,
       guideTargets: _quickStartGuideTargets,
     ),
-    pushOrderEditor: _pushWorkspaceOrderEditor,
+    pushOrderEditor: pushWorkspaceOrderEditor,
     onCreated: (id) => setState(() => _guidedOrderId = id),
   );
 
@@ -502,7 +452,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _finishGuideNavigation() async {
-    await _closeGuidePreviewRoute();
+    await closeGuidePreviewRoute();
     if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     if (_guidedOrderId != null) {
@@ -556,9 +506,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
     setState(() {
-      if (_desktopToolSelection == AppToolMenu.featureToggleTool) {
-        _desktopToolSelection = null;
-        _replaceDesktopContentNavigator();
+      if (desktopToolSelection == AppToolMenu.featureToggleTool) {
+        desktopToolSelection = null;
+        replaceDesktopContentNavigator();
       }
     });
   }
@@ -809,11 +759,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               widget.featureStore.enabled(AppFeature.desktopPet)) ||
           widget.featureStore.enabled(AppFeature.focus);
       if (!petFocusAvailable &&
-          _desktopToolSelection == AppToolMenu.desktopPetTool) {
-        _desktopToolSelection = null;
-        _replaceDesktopContentNavigator();
+          desktopToolSelection == AppToolMenu.desktopPetTool) {
+        desktopToolSelection = null;
+        replaceDesktopContentNavigator();
       } else {
-        _refreshDesktopCollectionRootIfNeeded();
+        refreshDesktopCollectionRootIfNeeded();
       }
     });
 
@@ -1016,7 +966,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             previousNavigationOpen != _desktopNavigationOpen) &&
         mounted) {
       setState(() {
-        _refreshDesktopCollectionRootIfNeeded();
+        refreshDesktopCollectionRootIfNeeded();
       });
       _scheduleSave();
     }
@@ -1256,7 +1206,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
 
     _peerSession.dispose();
-    _desktopContentNavigatorObserver.deactivate();
+    disposeWorkspaceDesktopNavigation();
     _desktopPetService.dispose();
     _syncCoordinator.dispose();
     _orderStore.dispose();
@@ -1279,71 +1229,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         pricingPresetStore: _pricingPresetStore,
         featureStore: widget.featureStore,
         canOpenEditor: () =>
-            MediaQuery.sizeOf(context).width < 900 || !_desktopAddEditorOpen,
-        pushEditor: _pushWorkspaceOrderEditor,
+            MediaQuery.sizeOf(context).width < 900 || !desktopAddEditorOpen,
+        pushEditor: pushWorkspaceOrderEditor,
       );
-
-  Future<void> _pushWorkspaceOrderEditor(Route<void> route) async {
-    if (!mounted) return;
-    final useDesktopLayout = MediaQuery.sizeOf(context).width >= 900;
-    final desktopNavigator =
-        useDesktopLayout ? _desktopContentNavigatorKey.currentState : null;
-    if (desktopNavigator != null) {
-      setState(() => _desktopAddEditorOpen = true);
-      try {
-        await desktopNavigator.push(route);
-      } finally {
-        if (mounted) setState(() => _desktopAddEditorOpen = false);
-      }
-    } else {
-      await Navigator.of(context).push(route);
-    }
-  }
-
-  void _replaceDesktopContentNavigator() {
-    _desktopContentNavigatorObserver.deactivate();
-    _desktopContentNavigatorKey = GlobalKey<NavigatorState>();
-    _desktopContentNavigatorObserver = _DesktopContentNavigatorObserver(
-      _onDesktopNavigatorNestedStateChanged,
-    );
-    _desktopContentHasNestedRoute = false;
-    _desktopRootRefreshPending = false;
-  }
-
-  void _refreshDesktopCollectionRootIfNeeded() {
-    // Do not throw the user out of an open detail/editor when settings arrive
-    // from the other device. Refresh the retained root as soon as they return.
-    if (_desktopContentHasNestedRoute || _desktopToolSelection != null) {
-      _desktopRootRefreshPending = true;
-      return;
-    }
-    _replaceDesktopContentNavigator();
-  }
-
-  void _onDesktopNavigatorNestedStateChanged(bool hasNestedRoute) {
-    if (!mounted) return;
-    if (_desktopContentHasNestedRoute != hasNestedRoute) {
-      setState(() => _desktopContentHasNestedRoute = hasNestedRoute);
-    }
-    if (!hasNestedRoute &&
-        _desktopRootRefreshPending &&
-        _desktopToolSelection == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted ||
-            _desktopContentHasNestedRoute ||
-            _desktopToolSelection != null) {
-          return;
-        }
-        setState(_replaceDesktopContentNavigator);
-      });
-    }
-  }
 
   void _setCollectionViews(CollectionViewPreferences next) {
     if (_collectionViews == next) return;
     setState(() {
       _collectionViews = next;
-      _refreshDesktopCollectionRootIfNeeded();
+      refreshDesktopCollectionRootIfNeeded();
     });
     _scheduleSave();
     _syncCoordinator.notifySettingsChanged();
@@ -1360,9 +1254,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _index = value;
-      _desktopToolSelection = null;
-      _desktopAddEditorOpen = false;
-      _replaceDesktopContentNavigator();
+      desktopToolSelection = null;
+      desktopAddEditorOpen = false;
+      replaceDesktopContentNavigator();
     });
   }
 
@@ -1380,9 +1274,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void _selectDesktopTool(String? tool) {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
-      _desktopToolSelection = tool;
-      _desktopAddEditorOpen = false;
-      _replaceDesktopContentNavigator();
+      desktopToolSelection = tool;
+      desktopAddEditorOpen = false;
+      replaceDesktopContentNavigator();
     });
   }
 
@@ -1494,25 +1388,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       widget.featureStore.abstractMode,
       widget.featureStore.abstractEffects,
     );
-    final title = _desktopToolSelection == null
+    final title = desktopToolSelection == null
         ? current.label
-        : workspaceToolTitle(_desktopToolSelection!,
+        : workspaceToolTitle(desktopToolSelection!,
             fallback: current.label, showDesktopPet: showDesktopPet);
     final useDesktopLayout = MediaQuery.sizeOf(context).width >= 900;
 
     final tabBody = buildGuildWorkspaceTabStack(tabs, _index);
 
-    final desktopContent = Navigator(
-      key: _desktopContentNavigatorKey,
-      observers: <NavigatorObserver>[_desktopContentNavigatorObserver],
-      onGenerateRoute: (_) => MaterialPageRoute<void>(
-        builder: (_) => _desktopToolSelection == null
-            ? tabBody
-            : KeyedSubtree(
-                key: ValueKey('desktop-tool-$_desktopToolSelection'),
-                child: _buildDesktopToolPage(_desktopToolSelection!),
-              ),
-      ),
+    final desktopContent = buildWorkspaceDesktopContent(
+      tabBody: tabBody,
+      buildToolPage: _buildDesktopToolPage,
     );
 
     final menus = GuildWorkspaceMenus(
@@ -1523,14 +1409,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       showFocus: showFocus,
       showDesktopPet: showDesktopPet,
       accountSubtitle: widget.accountStore.accountName ?? '本地账号',
-      selectedTool: _desktopToolSelection,
+      selectedTool: desktopToolSelection,
     );
     final floatingAction = buildGuildWorkspaceAddAction(
       tabId: current.id,
       available: _ready && _localDataHealthy &&
-          _desktopToolSelection == null &&
-          !(useDesktopLayout && (_desktopAddEditorOpen ||
-            _desktopContentHasNestedRoute || _desktopRootRefreshPending)),
+          desktopToolSelection == null &&
+          !(useDesktopLayout && desktopEditorBlocksAdd),
       guideTargets: _quickStartGuideTargets,
       onChooseAdd: _chooseAddMethod,
     );
@@ -1549,16 +1434,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       desktopToolMenu: menus.desktopMenu,
       desktopNavigationOpen: _desktopNavigationOpen,
       onDesktopNavigationChanged: _setDesktopNavigationOpen,
-      toolSelected: _desktopToolSelection != null,
+      toolSelected: desktopToolSelection != null,
       floatingActionButton: floatingAction,
-      showAppBar: _desktopToolSelection == null,
+      showAppBar: desktopToolSelection == null,
       guideTargets: _quickStartGuideTargets,
     );
 
     final progress = _syncProgressOverlay;
     final showProgress =
         progress != null &&
-        !(useDesktopLayout && _desktopToolSelection == AppToolMenu.syncTool);
+        !(useDesktopLayout && desktopToolSelection == AppToolMenu.syncTool);
     if (!showProgress) return shell;
 
     return Stack(
@@ -1656,44 +1541,3 @@ class _ForegroundSyncProgressPopup extends StatelessWidget {
   }
 }
 
-class _DesktopContentNavigatorObserver extends NavigatorObserver {
-  _DesktopContentNavigatorObserver(this.onNestedStateChanged);
-
-  final ValueChanged<bool> onNestedStateChanged;
-  int _routeCount = 0;
-  bool _active = true;
-
-  void deactivate() {
-    _active = false;
-  }
-
-  void _notify() {
-    if (_active) onNestedStateChanged(_routeCount > 1);
-  }
-
-  @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    _routeCount += 1;
-    _notify();
-  }
-
-  @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (_routeCount > 0) _routeCount -= 1;
-    _notify();
-  }
-
-  @override
-  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (_routeCount > 0) _routeCount -= 1;
-    _notify();
-  }
-
-  @override
-  void didReplace({
-    Route<dynamic>? newRoute,
-    Route<dynamic>? oldRoute,
-  }) {
-    _notify();
-  }
-}

@@ -503,6 +503,27 @@ void main() {
       );
     });
 
+    test('desktop navigation and editor routing are shared without flattening mobile layout', () {
+      for (final path in [
+        'lib/app/app_web.dart',
+        'lib/features/home/presentation/home_page.dart',
+      ]) {
+        final host = source(path);
+        expect(host, contains('WorkspaceDesktopNavigation<'));
+        expect(host, contains('buildWorkspaceDesktopContent('));
+        expect(host, contains('pushEditor: pushWorkspaceOrderEditor'));
+        expect(host, contains('desktopEditorBlocksAdd'));
+        expect(host, isNot(contains('class _DesktopContentNavigatorObserver')));
+      }
+      final shared = source('lib/features/home/presentation/workspace_desktop_navigation.dart');
+      expect(shared, contains('MediaQuery.sizeOf(context).width >= 900'));
+      expect(shared, contains('await desktopNavigator.push(route)'));
+      expect(shared, contains('await Navigator.of(context).push(route)'));
+      expect(shared, contains('refreshDesktopCollectionRootIfNeeded'));
+      expect(source('lib/features/home/presentation/workspace_shell.dart'),
+          contains('final useDesktopLayout = width >= 900;'));
+    });
+
     test('add entry and focus-order navigation use one implementation', () {
       for (final path in [
         'lib/app/app_web.dart',
