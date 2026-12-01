@@ -6,11 +6,17 @@ void main() {
   for (final width in [500.0, 1200.0]) {
     testWidgets('editor follows the original responsive route at width $width',
         (tester) async {
-      await tester.binding.setSurfaceSize(Size(width, 800));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      // MediaQuery reads the view metrics, not merely the test surface size.
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = Size(width, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final key = GlobalKey<_HarnessState>();
       await tester.pumpWidget(MaterialApp(home: _Harness(key: key)));
       await tester.pumpAndSettle();
+      expect(MediaQuery.sizeOf(key.currentContext!).width, width);
+      expect(find.text('Desktop sidebar'),
+          width >= 900 ? findsOneWidget : findsNothing);
 
       await tester.tap(find.text('Open editor'));
       await tester.pumpAndSettle();
