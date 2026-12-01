@@ -13,6 +13,9 @@ import 'portable_sync_record_codec.dart';
 import 'sync_record_local_change.dart';
 import 'sync_coordinator_view.dart';
 import 'sync_workspace_engine.dart';
+import 'workspace_restore_transaction.dart';
+import '../portability/app_backup_data.dart';
+import 'portable_sync_workspace_validator.dart';
 import '../web/web_platform_bridge.dart';
 
 /// Browser-side CRDT coordinator.
@@ -75,7 +78,14 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
   bool _applyingRemote = false;
   bool _awaitingInitialRemoteWorkspace = false;
   bool _syncBusy = false;
-  final bool _syncPaused = false;
+  bool _syncPaused = false;
+  String get _pauseKey => 'adventurers-guild.web.sync-paused.v1.$accountId';
+
+  Future<void> setSyncPaused(bool value) async {
+    webStorageSet(_pauseKey, value ? '1' : '0');
+    _syncPaused = value;
+    if (!_disposed) notifyListeners();
+  }
   String? _lastError;
   DateTime? _lastSuccessfulSyncAt;
 
@@ -134,6 +144,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
       // first adopt the existing workspace instead of publishing its defaults
       // as a concurrent edit. Any browser history written while the workspace
       // was still only a bootstrap placeholder is therefore disposable.
+      _syncPaused = webStorageGet(_pauseKey) == '1';
       _awaitingInitialRemoteWorkspace = !seedLocalWorkspace;
       if (_awaitingInitialRemoteWorkspace) {
         for (final kind in SyncEntityKind.values) {
@@ -264,7 +275,6 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
   Future<void> flushNow() async {
     if (!_initialized ||
         _disposed ||
-        _syncPaused ||
         _awaitingInitialRemoteWorkspace) {
       return;
     }
@@ -318,6 +328,89 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
       _lastSuccessfulSyncAt = DateTime.now();
       _lastError = null;
       if (!_disposed) notifyListeners();
+    });
+  }
+
+  /// Same rollback primitive as the native workspace restore; browser storage
+  /// is the only different commit adapter.
+  Future<void> restorePortableBackupForCurrentWorkspace({
+    required AppBackupData backup,
+    required Future<void> Function() applyWorkspace,
+    required Future<void> Function() rollbackAssets,
+    required Future<void> Function() commitAssets,
+  }) async {
+    if (!_initialized || _disposed) {
+      throw StateError('同步协调器尚未准备好，不能恢复同步历史。');
+    }
+    PortableSyncWorkspaceValidator.validateBackup(backup: backup, accountId: accountId);
+    _changeDebounce?.cancel();
+    await _enqueue(() async {
+      final previous = AppBackupData.capture(
+        orderStore: orderStore, productStore: productStore,
+        nodePresetStore: nodePresetStore, focusStore: focusStore,
+        settings: captureSettings(),
+      );
+      final previousRecords = {
+        for (final kind in SyncEntityKind.values)
+          kind: Map<String, SyncRecord>.of(_records[kind]!),
+      };
+      final previousAwaiting = _awaitingInitialRemoteWorkspace;
+      _applyingRemote = true;
+      try {
+        await runWorkspaceRestoreTransaction(
+          applyWorkspace: () async {
+            await commitAssets();
+            await applyWorkspace();
+          },
+          commitSyncHistory: () async {
+            _awaitingInitialRemoteWorkspace = false;
+            for (final kind in SyncEntityKind.values) {
+              _records[kind]!.clear();
+            }
+
+            _mergeDecodedRecords(backup.syncRecords!);
+
+            final current = _workspaceEngine.captureEntities();
+            for (final kind in SyncEntityKind.values) {
+              final records = _records[kind]!;
+              for (final entry in current[kind]!.entries) {
+                records.putIfAbsent(
+                  entry.key,
+                  () => SyncRecord.bootstrap(
+                    kind: kind,
+                    id: entry.key,
+                    values: entry.value,
+                    deviceId: deviceId,
+                  ).copyWith(accountId: accountId),
+                );
+              }
+            }
+
+            _lastEntityValues = current;
+            _rebuildConflicts();
+            _persistRecords();
+            _lastSuccessfulSyncAt = DateTime.now();
+            _lastError = null;
+            if (!_disposed) notifyListeners();
+
+          },
+          rollbackWorkspace: () async {
+            for (final kind in SyncEntityKind.values) {
+              _records[kind]!..clear()..addAll(previousRecords[kind]!);
+            }
+            _awaitingInitialRemoteWorkspace = previousAwaiting;
+            previous.restoreInto(orderStore: orderStore, productStore: productStore,
+                nodePresetStore: nodePresetStore, focusStore: focusStore);
+            await applySettings(previous.settings);
+            _lastEntityValues = _workspaceEngine.captureEntities();
+            _rebuildConflicts();
+            await rollbackAssets();
+            _persistRecords();
+          },
+        );
+      } finally {
+        _applyingRemote = false;
+      }
     });
   }
 

@@ -29,22 +29,11 @@ import 'sync_record_local_change.dart';
 import 'sync_reference_image_gc.dart';
 import 'sync_workspace_engine.dart';
 
+import 'workspace_restore_transaction.dart';
+
+export 'workspace_restore_transaction.dart';
 export 'sync_workspace_engine.dart' show SyncConflictView, syncFieldLabel;
 
-@visibleForTesting
-Future<void> runWorkspaceRestoreTransaction({
-  required Future<void> Function() applyWorkspace,
-  required Future<void> Function() commitSyncHistory,
-  required Future<void> Function() rollbackWorkspace,
-}) async {
-  try {
-    await applyWorkspace();
-    await commitSyncHistory();
-  } catch (error, stackTrace) {
-    await rollbackWorkspace();
-    Error.throwWithStackTrace(error, stackTrace);
-  }
-}
 
 @visibleForTesting
 bool shouldRetainRevokedTransportShare({

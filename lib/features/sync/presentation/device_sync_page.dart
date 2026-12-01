@@ -85,32 +85,16 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                 icon: coordinator.syncPaused
                     ? Icons.pause_circle_outline_rounded
                     : Icons.sync_rounded,
-                child: SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    coordinator.syncPaused ? '同步已暂停' : '允许自动同步',
-                  ),
-                  subtitle: Text(
-                    coordinator.syncPaused
-                        ? '前台和后台都不会交换设备数据；本地编辑会保留。'
-                        : '前台和后台都自动同步设备数据。',
-                  ),
-                  value: !coordinator.syncPaused,
-                  onChanged: coordinator.syncBusy
-                      ? null
-                      : (enabled) async {
-                          try {
-                            if (enabled) {
-                              await coordinator.resumeTransport();
-                            } else {
-                              await coordinator.pauseTransport();
-                            }
-                          } catch (error) {
-                            if (context.mounted) {
-                              _message(context, '切换同步状态失败：$error');
-                            }
-                          }
-                        },
+                child: GuildSyncAutoControl(
+                  paused: coordinator.syncPaused,
+                  busy: coordinator.syncBusy,
+                  onChanged: (enabled) async {
+                    if (enabled) {
+                      await coordinator.resumeTransport();
+                    } else {
+                      await coordinator.pauseTransport();
+                    }
+                  },
                 ),
                 ),
               ),

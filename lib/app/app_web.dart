@@ -596,7 +596,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   }
 
   void _startPublicPeerSync() {
-    if (_peerSync != null) return;
+    if (_peerSync != null || _syncUi.syncPaused || _busy) return;
     final service = createWorkspacePublicPeerSyncService(
       accountId: _accountId,
       deviceId: _webDeviceId,
@@ -610,6 +610,21 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     );
     _peerSync = service;
     unawaited(service.start());
+  }
+
+  void _stopPublicPeerSync() {
+    _peerSync?.dispose();
+    _peerSync = null;
+  }
+
+  Future<void> _setSyncEnabled(bool enabled) async {
+    await _syncUi.setSyncPaused(!enabled);
+    if (enabled) {
+      _startPublicPeerSync();
+    } else {
+      _stopPublicPeerSync();
+    }
+    if (mounted) setState(() {});
   }
 
   void _onFeatureStoreChanged() {
@@ -884,7 +899,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   }
 
   void _scheduleSave() {
-    if (!_ready || !_localDataHealthy) return;
+    if (!_ready || !_localDataHealthy || _busy) return;
     _syncUi.notifySettingsChanged();
     _saveDebounce?.cancel();
     _saveDebounce = Timer(const Duration(milliseconds: 300), _persistWorkspace);
@@ -892,7 +907,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   }
 
   Future<void> _persistWorkspace() async {
-    if (!_localDataHealthy) return;
+    if (!_localDataHealthy || _busy) return;
     try {
       webStorageSet(
         _workspaceKey,
@@ -1328,6 +1343,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
           linkedAccountName: _accountState.accountName,
           peerSync: _peerSync,
           coordinator: _syncUi,
+          onSyncEnabled: _setSyncEnabled,
           accountState: _accountState,
           onResolved: () {
             _scheduleSave();
@@ -1456,86 +1472,89 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       );
       if (confirmed != true) return;
 
-      final previousDesktopPaths = BackupAssetRules.desktopPetAssetPaths(
-        _retainedSettings['desktopPetBackup'],
-      );
-      if (imported.includesAssets) {
-        final importedPaths = <String>{};
-        final importedImages = <OrderReferenceImage>[
-          for (final order in backup.orders) ...order.referenceImages,
-          for (final product in backup.products) ...product.referenceImages,
-        ];
-        for (final image in importedImages) {
-          final bytes = imported.assets[image.relativePath];
-          if (bytes == null) {
-            throw FormatException('完整备份缺少参考图：${image.fileName}');
-          }
-          await _referenceImageStore.writeAssetBytes(
-            accountId: _accountId,
-            relativePath: image.relativePath,
-            bytes: bytes,
-          );
-          importedPaths.add(image.relativePath);
-        }
-        await _referenceImageStore.deleteImages(
-          accountId: _accountId,
-          images: [
-            for (final order in _orderStore.orders)
-              for (final image in order.referenceImages)
-                if (!importedPaths.contains(image.relativePath)) image,
-            for (final product in _productStore.products)
-              for (final image in product.referenceImages)
-                if (!importedPaths.contains(image.relativePath)) image,
-          ],
-        );
-
-        final importedDesktopPaths =
-            BackupAssetRules.desktopPetAssetPaths(backup.settings['desktopPetBackup']);
-        for (final path in importedDesktopPaths) {
-          final bytes = imported.assets[path];
-          if (bytes == null) {
-            throw FormatException('桌宠备份缺少素材：$path');
-          }
-          await _referenceImageStore.writeAssetBytes(
-            accountId: _accountId,
-            relativePath: path,
-            bytes: bytes,
-          );
-        }
-        await _referenceImageStore.deleteAssetPaths(
-          accountId: _accountId,
-          relativePaths:
-              previousDesktopPaths.difference(importedDesktopPaths),
-        );
-      } else if (BackupAssetRules.desktopPetAssetPaths(
-        backup.settings['desktopPetBackup'],
-      ).isNotEmpty) {
+      final previousSettings = Map<String, dynamic>.of(_retainedSettings);
+      final screenshotHistory = parseScreenshotImportHistory(backup);
+      final oldHistory = await _screenshotImportHistory.read(accountId: _accountId);
+      final oldPaths = <String>{
+        for (final order in _orderStore.orders)
+          for (final image in order.referenceImages) image.relativePath,
+        for (final product in _productStore.products)
+          for (final image in product.referenceImages) image.relativePath,
+        ...BackupAssetRules.desktopPetAssetPaths(_retainedSettings['desktopPetBackup']),
+      };
+      final incomingPaths = <String>{
+        for (final order in backup.orders)
+          for (final image in order.referenceImages) image.relativePath,
+        for (final product in backup.products)
+          for (final image in product.referenceImages) image.relativePath,
+        ...BackupAssetRules.desktopPetAssetPaths(backup.settings['desktopPetBackup']),
+      };
+      if (!imported.includesAssets && BackupAssetRules.desktopPetAssetPaths(
+          backup.settings['desktopPetBackup']).isNotEmpty) {
         throw const FormatException('这份备份包含桌宠素材记录，但没有随包素材文件。');
       }
-
+      final oldAssets = <String, Uint8List?>{};
+      if (imported.includesAssets) {
+        for (final path in {...oldPaths, ...incomingPaths}) {
+          oldAssets[path] = await _referenceImageStore.readAssetBytes(
+              accountId: _accountId, relativePath: path);
+        }
+        for (final path in incomingPaths) {
+          if (!imported.assets.containsKey(path)) {
+            throw FormatException('完整备份缺少素材：$path');
+          }
+        }
+      }
+      _saveDebounce?.cancel();
+      _stopPublicPeerSync();
+      await _syncUi.restorePortableBackupForCurrentWorkspace(
+        backup: backup,
+        commitAssets: () async {
+          if (imported.includesAssets) {
+            for (final path in incomingPaths) {
+              await _referenceImageStore.writeAssetBytes(
+                accountId: _accountId, relativePath: path, bytes: imported.assets[path]!,
+              );
+            }
+          }
+          if (screenshotHistory != null) {
+            await _screenshotImportHistory.replaceAll(
+                accountId: _accountId, fingerprints: screenshotHistory);
+          }
+        },
+        applyWorkspace: () async {
+          _retainedSettings = Map<String, dynamic>.from(backup.settings);
+          backup.restoreInto(orderStore: _orderStore, productStore: _productStore,
+              nodePresetStore: _nodePresetStore, focusStore: _focusStore);
+          await _applySettings(backup.settings);
+        },
+        rollbackAssets: () async {
+          _retainedSettings = previousSettings;
+          for (final entry in oldAssets.entries) {
+            final bytes = entry.value;
+            if (bytes == null) {
+              await _referenceImageStore.deleteAssetPaths(
+                  accountId: _accountId, relativePaths: [entry.key]);
+            } else {
+              await _referenceImageStore.writeAssetBytes(
+                  accountId: _accountId, relativePath: entry.key, bytes: bytes);
+            }
+          }
+          if (screenshotHistory != null) {
+            await _screenshotImportHistory.replaceAll(
+                accountId: _accountId, fingerprints: oldHistory);
+          }
+        },
+      );
+      // Remove stale assets only after the restore has committed successfully.
+      if (imported.includesAssets) {
+        await _referenceImageStore.deleteAssetPaths(
+            accountId: _accountId, relativePaths: oldPaths.difference(incomingPaths));
+      }
       if (backupAccount != null) {
         await widget.accountStore.mergeCurrentAccountState(backupAccount);
       }
-      _retainedSettings = Map<String, dynamic>.from(backup.settings);
-      backup.restoreInto(
-        orderStore: _orderStore,
-        productStore: _productStore,
-        nodePresetStore: _nodePresetStore,
-        focusStore: _focusStore,
-      );
-      await _applySettings(backup.settings);
-      await _syncUi.replacePortableRecordsForCurrentWorkspace(
-        backup.syncRecords,
-      );
-      final screenshotHistory = parseScreenshotImportHistory(backup);
-      if (screenshotHistory != null) {
-        await _screenshotImportHistory.replaceAll(
-          accountId: _accountId,
-          fingerprints: screenshotHistory,
-        );
-      }
-      _peerSync?.requestSync(immediate: true);
-      await _persistWorkspace();
+      webStorageSet(_workspaceKey, _captureLocalBackup().encode(pretty: false));
 
       if (!context.mounted) return;
       setState(() => _selectedTab = 'orders');
@@ -1554,7 +1573,10 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         ),
       );
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+        _startPublicPeerSync();
+      }
     }
   }
 
@@ -1596,7 +1618,10 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     } catch (_) {
       // A local storage failure must not stop the existing sync connection.
     }
-    if (mounted) _peerSync?.requestReconciliation();
+    if (mounted && !_syncUi.syncPaused && !_busy) {
+      _startPublicPeerSync();
+      _peerSync?.requestReconciliation();
+    }
   }
 
   @override
@@ -2043,6 +2068,7 @@ class _WebDataPage extends StatelessWidget {
     required this.linkedAccountName,
     required this.peerSync,
     required this.coordinator,
+    required this.onSyncEnabled,
     required this.accountState,
     required this.onResolved,
     this.guideTargets,
@@ -2051,6 +2077,7 @@ class _WebDataPage extends StatelessWidget {
   final String? linkedAccountName;
   final PublicPeerSyncService? peerSync;
   final SyncCoordinator coordinator;
+  final Future<void> Function(bool) onSyncEnabled;
   final AccountSyncState accountState;
   final VoidCallback onResolved;
   final QuickStartGuideTargets? guideTargets;
@@ -2073,14 +2100,20 @@ class _WebDataPage extends StatelessWidget {
         targetKey: guideTargets?.syncKey,
         child: SyncSectionCard(
           title: '同步控制',
-          icon: Icons.sync_rounded,
-          child: const Text('已绑定设备同时打开时自动同步数据。'),
+          icon: coordinator.syncPaused ? Icons.pause_circle_outline_rounded : Icons.sync_rounded,
+          child: GuildSyncAutoControl(
+            paused: coordinator.syncPaused,
+            busy: coordinator.syncBusy,
+            onChanged: onSyncEnabled,
+            activeSubtitle: '已绑定设备同时打开时自动同步数据。',
+            pausedSubtitle: '暂停交换设备数据；本地编辑会保留。',
+          ),
         ),
       ),
       action: SyncPrimaryAction(
-        label: peerSync?.syncing == true ? '同步中…' : '同步',
+        label: coordinator.syncPaused ? '同步已暂停' : peerSync?.syncing == true ? '同步中…' : '同步',
         busy: peerSync?.syncing == true,
-        onPressed: peerSync == null
+        onPressed: peerSync == null || coordinator.syncPaused
             ? null
             : () => peerSync!.requestReconciliation(),
       ),
@@ -2098,7 +2131,7 @@ class _WebDataPage extends StatelessWidget {
             const SizedBox(height: 8),
             SyncStatusRow(
               label: '在线连接',
-              value: connected ? '已连接' : '等待其他设备',
+              value: coordinator.syncPaused ? '已暂停' : connected ? '已连接' : '等待其他设备',
               good: connected,
             ),
             const SizedBox(height: 8),

@@ -12,6 +12,7 @@ import '../../../core/portability/app_backup_data.dart';
 import '../../../core/portability/data_portability_file_bridge.dart';
 import '../../shared/presentation/layout_spacing.dart';
 import 'scan_account_transfer_page.dart';
+import 'account_pairing_widgets.dart';
 
 class ExistingAccountJoinPage extends StatefulWidget {
   const ExistingAccountJoinPage({required this.onAdoptBackup, super.key});
@@ -229,7 +230,7 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
           ),
           const SizedBox(height: 18),
           if (Platform.isAndroid || Platform.isWindows) ...[
-            _JoinOption(
+            GuildJoinOption(
               icon: Icons.qr_code_scanner_rounded,
               title: '二维码加入',
               subtitle: Platform.isAndroid
@@ -243,71 +244,9 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
             ),
             const SizedBox(height: 14),
           ],
-          Material(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(20),
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.link_rounded, size: 34, color: colors.primary),
-                  const SizedBox(height: 10),
-                  Text(
-                    '配对码加入',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '无法扫码时，在原设备「账号与设备 → 添加设备」里复制配对码并保持该页面打开。'
-                    '粘贴后本机会生成一枚回应码，需要再填回原设备确认。',
-                    style: TextStyle(color: colors.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: _pairingCodeController,
-                    enabled: !_busy,
-                    minLines: 3,
-                    maxLines: 6,
-                    keyboardType: TextInputType.multiline,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    decoration: InputDecoration(
-                      labelText: '配对码',
-                      hintText: '在这里粘贴原设备复制的配对码',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        tooltip: '粘贴',
-                        onPressed: _busy
-                            ? null
-                            : () async {
-                                final data = await Clipboard.getData(
-                                  'text/plain',
-                                );
-                                final value = data?.text?.trim();
-                                if (value == null || value.isEmpty) return;
-                                _pairingCodeController.text = value;
-                              },
-                        icon: const Icon(Icons.content_paste_rounded),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.tonal(
-                      onPressed: _busy ? null : _codeJoin,
-                      child: const Text('使用配对码加入'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          GuildPairingCodeCard(controller: _pairingCodeController, busy: _busy, onJoin: _codeJoin),
           const SizedBox(height: 14),
-          _JoinOption(
+          GuildJoinOption(
             icon: Icons.upload_file_rounded,
             title: '导入完整数据包',
             subtitle: '适合原设备不在身边但已经保存过完整备份的情况。',
@@ -626,71 +565,3 @@ class _ReceiveAccountTransferPageState
   }
 }
 
-class _JoinOption extends StatelessWidget {
-  const _JoinOption({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.buttonText,
-    required this.enabled,
-    required this.onTap,
-    this.secondaryButtonText,
-    this.onSecondaryTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final String buttonText;
-  final String? secondaryButtonText;
-  final bool enabled;
-  final VoidCallback onTap;
-  final VoidCallback? onSecondaryTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
-    return Material(
-      color: colors.surface,
-      borderRadius: BorderRadius.circular(20),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, size: 34, color: colors.primary),
-            const SizedBox(height: 10),
-            Text(
-              title,
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 6),
-            Text(subtitle, style: TextStyle(color: colors.onSurfaceVariant)),
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.tonal(
-                onPressed: enabled ? onTap : null,
-                child: Text(buttonText),
-              ),
-            ),
-            if (secondaryButtonText != null && onSecondaryTap != null) ...[
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: enabled ? onSecondaryTap : null,
-                  icon: const Icon(Icons.photo_library_outlined),
-                  label: Text(secondaryButtonText!),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}

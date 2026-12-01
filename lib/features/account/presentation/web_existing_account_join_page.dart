@@ -12,6 +12,7 @@ import '../../../core/account/web_account_transfer_client.dart';
 import '../../../core/account/web_account_store.dart';
 import '../../../core/portability/app_backup_data.dart';
 import '../../../core/web/web_platform_bridge.dart';
+import 'account_pairing_widgets.dart';
 
 class WebExistingAccountJoinPage extends StatefulWidget {
   const WebExistingAccountJoinPage({
@@ -160,12 +161,6 @@ class _WebExistingAccountJoinPageState
     );
   }
 
-  Future<void> _pasteDeviceCode() async {
-    final data = await Clipboard.getData('text/plain');
-    final value = data?.text?.trim();
-    if (value == null || value.isEmpty) return;
-    _deviceCodeController.text = value;
-  }
 
   String _browserDeviceName() {
     final ua = html.window.navigator.userAgent.toLowerCase();
@@ -209,47 +204,10 @@ class _WebExistingAccountJoinPageState
                 ),
               ),
               const SizedBox(height: 18),
-              Card(
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TextField(
-                        controller: _deviceCodeController,
-                        enabled: !_starting && !_receiving,
-                        minLines: 4,
-                        maxLines: 8,
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        decoration: InputDecoration(
-                          labelText: '原设备设备码',
-                          hintText: '粘贴「添加设备」页面复制的设备码',
-                          border: const OutlineInputBorder(),
-                          suffixIcon: IconButton(
-                            tooltip: '粘贴',
-                            onPressed:
-                                _starting || _receiving ? null : _pasteDeviceCode,
-                            icon: const Icon(Icons.content_paste_rounded),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        onPressed:
-                            _starting || _receiving ? null : _startJoin,
-                        icon: _starting
-                            ? const SizedBox.square(
-                                dimension: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.link_rounded),
-                        label: Text(_starting ? '正在连接…' : '生成网页回应码'),
-                      ),
-                    ],
-                  ),
-                ),
+              GuildPairingCodeCard(
+                controller: _deviceCodeController,
+                busy: _starting || _receiving,
+                onJoin: _startJoin,
               ),
               if (response != null) ...[
                 const SizedBox(height: 16),
@@ -301,12 +259,13 @@ class _WebExistingAccountJoinPageState
               ],
               if (widget.onImportBackup != null) ...[
                 const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: _starting || _receiving
-                      ? null
-                      : () => widget.onImportBackup!.call(),
-                  icon: const Icon(Icons.upload_file_rounded),
-                  label: const Text('导入完整备份加入'),
+                GuildJoinOption(
+                  icon: Icons.upload_file_rounded,
+                  title: '导入完整数据包',
+                  subtitle: '适合原设备不在身边但已经保存过完整备份的情况。',
+                  buttonText: '选择数据包',
+                  enabled: !_starting && !_receiving,
+                  onTap: () => widget.onImportBackup!.call(),
                 ),
               ],
               if (_error != null) ...[
