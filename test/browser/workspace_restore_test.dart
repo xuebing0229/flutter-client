@@ -53,6 +53,8 @@ void main() {
     final initial = snapshot();
     await coordinator.setSyncPaused(true);
     final session = focus.start();
+    settings = <String, dynamic>{'id': 'app', 'themeMode': 'dark'};
+    coordinator.notifySettingsChanged();
     await coordinator.flushNow();
     final editedRecords = coordinator.portableRecordsSnapshot;
     expect(editedRecords.length, greaterThan(initial.syncRecords!.length));
@@ -70,6 +72,7 @@ void main() {
             orderStore: orders, productStore: products,
             nodePresetStore: presets, focusStore: focus,
           );
+          settings = Map<String, dynamic>.of(initial.settings);
         },
         commitWorkspaceSnapshot: () async {
           throw StateError('simulated browser storage failure');
@@ -80,6 +83,19 @@ void main() {
     expect(restoredAssets, isTrue);
     expect(focus.activeSession?.id, session.id);
     expect(coordinator.portableRecordsSnapshot, editedRecords);
+    expect(settings['themeMode'], 'dark');
+
+    // A fresh coordinator must read the rolled-back history from storage,
+    // rather than relying on the in-memory state of the failed transaction.
+    coordinator.dispose();
+    settings = <String, dynamic>{'id': 'app', 'themeMode': 'light'};
+    coordinator = makeCoordinator();
+    await coordinator.initialize();
+    expect(coordinator.initialized, isTrue, reason: coordinator.lastError);
+    expect(coordinator.syncPaused, isTrue);
+    expect(focus.activeSession?.id, session.id);
+    expect(settings['themeMode'], 'dark');
+    expect(coordinator.portableRecordsSnapshot, editedRecords);
 
     await coordinator.restorePortableBackupForCurrentWorkspace(
       backup: initial,
@@ -88,10 +104,12 @@ void main() {
       applyWorkspace: () async {
         initial.restoreInto(orderStore: orders, productStore: products,
             nodePresetStore: presets, focusStore: focus);
+        settings = Map<String, dynamic>.of(initial.settings);
       },
       commitWorkspaceSnapshot: () async {},
     );
     expect(focus.activeSession, isNull);
+    expect(settings['themeMode'], 'light');
     expect(coordinator.syncPaused, isTrue);
     coordinator.dispose();
     coordinator = makeCoordinator();

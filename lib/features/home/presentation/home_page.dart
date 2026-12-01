@@ -477,38 +477,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     },
   );
 
-  Future<String?> _createFirstOrderForGuide() async {
-    await _goToGuideDestination(QuickStartGuideDestination.orders);
-    if (!mounted) return null;
-
-    final beforeIds = _orderStore.orders.map((order) => order.id).toSet();
-    final useDesktopLayout = MediaQuery.sizeOf(context).width >= 900;
-    final route = MaterialPageRoute<void>(
-      builder: (_) => buildQuickStartAddOrderPage(
-        accountId: widget.accountId,
-        orderStore: _orderStore,
-        nodePresetStore: _nodePresetStore,
-        pricingPresetStore: _pricingPresetStore,
-        featureStore: widget.featureStore,
-        guideTargets: _quickStartGuideTargets,
-      ),
-    );
-    final desktopNavigator =
-        useDesktopLayout ? _desktopContentNavigatorKey.currentState : null;
-    if (desktopNavigator != null) {
-      setState(() => _desktopAddEditorOpen = true);
-      await desktopNavigator.push(route);
-      if (mounted) setState(() => _desktopAddEditorOpen = false);
-    } else {
-      await Navigator.of(context).push(route);
-    }
-    if (!mounted) return null;
-
-    final createdId = findNewGuideOrderId(beforeIds, _orderStore);
-    setState(() => _guidedOrderId = createdId);
-    await WidgetsBinding.instance.endOfFrame;
-    return createdId;
-  }
+  Future<String?> _createFirstOrderForGuide() => createFirstWorkspaceGuideOrder(
+    context: context,
+    orderStore: _orderStore,
+    openOrders: () => _goToGuideDestination(QuickStartGuideDestination.orders),
+    buildOrderPage: () => buildQuickStartAddOrderPage(
+      accountId: widget.accountId,
+      orderStore: _orderStore,
+      nodePresetStore: _nodePresetStore,
+      pricingPresetStore: _pricingPresetStore,
+      featureStore: widget.featureStore,
+      guideTargets: _quickStartGuideTargets,
+    ),
+    pushOrderEditor: (route) async {
+      final useDesktopLayout = MediaQuery.sizeOf(context).width >= 900;
+      final desktopNavigator =
+          useDesktopLayout ? _desktopContentNavigatorKey.currentState : null;
+      if (desktopNavigator != null) {
+        setState(() => _desktopAddEditorOpen = true);
+        await desktopNavigator.push(route);
+        if (mounted) setState(() => _desktopAddEditorOpen = false);
+      } else {
+        await Navigator.of(context).push(route);
+      }
+    },
+    onCreated: (id) => setState(() => _guidedOrderId = id),
+  );
 
   Future<bool> _waitForFirstOrderArchive(String orderId) {
     if (!mounted) return Future<bool>.value(false);

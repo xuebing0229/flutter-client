@@ -1129,30 +1129,23 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     },
   );
 
-  Future<String?> _createFirstOrderForGuide() async {
-    await _goToGuideDestination(QuickStartGuideDestination.orders);
-    if (!mounted) return null;
-
-    final beforeIds = _orderStore.orders.map((order) => order.id).toSet();
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => buildQuickStartAddOrderPage(
-          accountId: _accountId,
-          orderStore: _orderStore,
-          nodePresetStore: _nodePresetStore,
-          pricingPresetStore: _pricingPresetStore,
-          featureStore: widget.featureStore,
-          guideTargets: _quickStartGuideTargets,
-        ),
-      ),
-    );
-    if (!mounted) return null;
-
-    final createdId = findNewGuideOrderId(beforeIds, _orderStore);
-    setState(() => _guidedOrderId = createdId);
-    await WidgetsBinding.instance.endOfFrame;
-    return createdId;
-  }
+  Future<String?> _createFirstOrderForGuide() => createFirstWorkspaceGuideOrder(
+    context: context,
+    orderStore: _orderStore,
+    openOrders: () => _goToGuideDestination(QuickStartGuideDestination.orders),
+    buildOrderPage: () => buildQuickStartAddOrderPage(
+      accountId: _accountId,
+      orderStore: _orderStore,
+      nodePresetStore: _nodePresetStore,
+      pricingPresetStore: _pricingPresetStore,
+      featureStore: widget.featureStore,
+      guideTargets: _quickStartGuideTargets,
+    ),
+    pushOrderEditor: (route) async {
+      await Navigator.of(context).push(route);
+    },
+    onCreated: (id) => setState(() => _guidedOrderId = id),
+  );
 
   Future<bool> _waitForFirstOrderArchive(String orderId) {
     if (!mounted) return Future<bool>.value(false);

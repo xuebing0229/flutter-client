@@ -142,6 +142,14 @@ void main() {
       expect(native, contains('onViewsChanged: _setCollectionViews'));
       expect(native, contains('goToWorkspaceGuideDestination('));
       expect(web, contains('goToWorkspaceGuideDestination('));
+      for (final host in [native, web]) {
+        expect(host, contains('createFirstWorkspaceGuideOrder('));
+        expect(host, isNot(contains('findNewGuideOrderId(')));
+      }
+      expect(
+        source('lib/features/home/presentation/quick_start_guide_helpers.dart'),
+        contains('final createdId = findNewGuideOrderId(beforeIds, orderStore);'),
+      );
       for (final token in ['buildGuildWorkspaceTabs(', 'buildGuildWorkspaceTabStack(', 'GuildWorkspaceMenus(', 'buildGuildWorkspaceAddAction(']) {
         expect(web, contains(token));
         expect(native, contains(token));

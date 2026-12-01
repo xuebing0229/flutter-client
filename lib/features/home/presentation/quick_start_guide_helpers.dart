@@ -151,3 +151,29 @@ Future<void> goToWorkspaceGuideDestination({
   }
   if (context.mounted && afterTool != null) await afterTool();
 }
+
+
+// Both workspace hosts use the same create-order exercise. Only the route
+// presentation differs (native desktop can have a nested editor navigator).
+Future<String?> createFirstWorkspaceGuideOrder({
+  required BuildContext context,
+  required OrderStore orderStore,
+  required Future<void> Function() openOrders,
+  required Widget Function() buildOrderPage,
+  required Future<void> Function(Route<void>) pushOrderEditor,
+  required ValueChanged<String?> onCreated,
+}) async {
+  await openOrders();
+  if (!context.mounted) return null;
+
+  final beforeIds = orderStore.orders.map((order) => order.id).toSet();
+  await pushOrderEditor(
+    MaterialPageRoute<void>(builder: (_) => buildOrderPage()),
+  );
+  if (!context.mounted) return null;
+
+  final createdId = findNewGuideOrderId(beforeIds, orderStore);
+  onCreated(createdId);
+  await WidgetsBinding.instance.endOfFrame;
+  return createdId;
+}
