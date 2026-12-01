@@ -1,0 +1,73 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_app/core/account/account_models.dart';
+import 'package:flutter_app/core/portability/app_backup_data.dart';
+import 'package:flutter_app/features/home/presentation/full_backup_confirmation.dart';
+
+AppBackupData backup({Map<String, dynamic> settings = const {}}) {
+  final now = DateTime.utc(2026, 12, 1);
+  return AppBackupData(
+    exportedAt: now,
+    orders: const [],
+    products: const [],
+    nodePresets: const [],
+    syncRecords: const [],
+    accountSyncState: AccountSyncState(
+      accountId: 'account-a',
+      accountName: 'test',
+      password: 'test',
+      accountNameUpdatedAt: now,
+      passwordUpdatedAt: now,
+      devices: const {},
+      revocations: const {},
+    ),
+    settings: settings,
+  );
+}
+
+void main() {
+  testWidgets('wrong account and invalid metadata never open confirmation',
+      (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (value) {
+      context = value;
+      return const Scaffold();
+    })));
+    await expectLater(
+      confirmValidatedFullBackupRestore(context,
+        backup: backup(), currentAccountId: 'account-b', includesAssets: true),
+      throwsFormatException,
+    );
+    await expectLater(
+      confirmValidatedFullBackupRestore(context,
+        backup: backup(settings: {'screenshotImportHistory': [42]}),
+        currentAccountId: 'account-a', includesAssets: true),
+      throwsFormatException,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('valid backup uses the existing confirmation and respects cancel',
+      (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (value) {
+      context = value;
+      return const Scaffold();
+    })));
+    final result = confirmValidatedFullBackupRestore(context,
+      backup: backup(), currentAccountId: 'account-a', includesAssets: true);
+    await tester.pumpAndSettle();
+    expect(find.text('导入完整备份？'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(await result, isFalse);
+  });
+
+  test('restore errors retain format-specific native wording', () {
+    expect(fullBackupRestoreErrorMessage(const FormatException('错误')),
+      '备份文件无效：错误');
+    expect(fullBackupRestoreErrorMessage(StateError('错误')),
+      startsWith('导入失败：'));
+  });
+}
