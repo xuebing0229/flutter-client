@@ -5,7 +5,6 @@ import 'package:archive/archive.dart';
 import 'package:file_selector/file_selector.dart';
 
 import 'app_backup_data.dart';
-import 'backup_asset_rules.dart';
 import 'backup_archive_validation.dart';
 
 class WebImportedBackup {
@@ -73,14 +72,11 @@ class WebBackupReader {
       assets[image.relativePath] = _archiveFileBytes(file!);
     }
 
-    final desktopPetPaths =
-        BackupAssetRules.desktopPetAssetPaths(backup.settings['desktopPetBackup'], strict: true);
+    final desktopPetPaths = validateBackupDesktopPetAssets(
+      backup: backup, archivedFilePaths: files.keys.toSet(),
+    );
     for (final path in desktopPetPaths) {
-      final file = files[path];
-      if (file == null) {
-        throw FormatException('桌宠备份缺少素材：$path');
-      }
-      assets[path] = _archiveFileBytes(file);
+      assets[path] = _archiveFileBytes(files[path]!);
     }
 
     return WebImportedBackup(
