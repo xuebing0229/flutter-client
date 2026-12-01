@@ -655,3 +655,87 @@ String formatDateTimeValue(DateTime value) {
 }
 
 String _two(int number) => number.toString().padLeft(2, '0');
+
+
+/// Shared commission fields for new and existing orders/products.
+/// Each form retains ownership of its own save, validation and navigation.
+mixin CommissionDraftFields<T extends StatefulWidget> on State<T> {
+  final commissionOnlineController = TextEditingController(text: '100');
+  final commissionOfflineController = TextEditingController(text: '0');
+  CommissionPlatform commissionPlatform = CommissionPlatform.mihuashi;
+  bool commissionFeeEnabled = CommissionPlatform.mihuashi.defaultFeeEnabled;
+  HuajiaLoveLevel commissionLoveLevel = HuajiaLoveLevel.none;
+  double commissionOnlinePercent = 100;
+
+  void loadCommissionFields({
+    required CommissionPlatform platform,
+    required bool feeEnabled,
+    required HuajiaLoveLevel loveLevel,
+    required double onlinePercent,
+  }) {
+    commissionPlatform = platform;
+    commissionFeeEnabled = feeEnabled;
+    commissionLoveLevel = loveLevel;
+    _writeCommissionPercent(onlinePercent);
+  }
+
+  void _writeCommissionPercent(double value) {
+    commissionOnlinePercent = value.clamp(0, 100).toDouble();
+    commissionOnlineController.text = formatPercentValue(commissionOnlinePercent);
+    commissionOfflineController.text = formatPercentValue(100 - commissionOnlinePercent);
+  }
+
+  void setCommissionOnlinePercent(double value) {
+    setState(() => _writeCommissionPercent(value));
+  }
+
+  void setCommissionPlatform(CommissionPlatform value) {
+    setState(() {
+      commissionPlatform = value;
+      commissionFeeEnabled = value.defaultFeeEnabled;
+      commissionLoveLevel = HuajiaLoveLevel.none;
+      if (!value.usesOnlineOfflineSplit) {
+        _writeCommissionPercent(100);
+      }
+    });
+  }
+
+  Widget buildCommissionFields({
+    required TextEditingController priceController,
+    required String priceLabel,
+    GlobalKey? platformKey,
+    GlobalKey? priceKey,
+  }) => CommissionSettingsEditor(
+    platform: commissionPlatform,
+    feeEnabled: commissionFeeEnabled,
+    huajiaLoveLevel: commissionLoveLevel,
+    onlineController: commissionOnlineController,
+    offlineController: commissionOfflineController,
+    platformKey: platformKey,
+    onPlatformChanged: setCommissionPlatform,
+    onFeeEnabledChanged: (value) => setState(() => commissionFeeEnabled = value),
+    onHuajiaLoveLevelChanged: (value) => setState(() => commissionLoveLevel = value),
+    onOnlinePercentChanged: setCommissionOnlinePercent,
+    afterPlatform: SpotlightTarget(
+      targetKey: priceKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FormFieldLabel(priceLabel),
+          TextField(
+            controller: priceController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(prefixText: '¥ '),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  @override
+  void dispose() {
+    commissionOnlineController.dispose();
+    commissionOfflineController.dispose();
+    super.dispose();
+  }
+}

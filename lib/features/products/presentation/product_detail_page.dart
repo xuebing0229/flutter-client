@@ -42,7 +42,7 @@ class ProductDetailPage extends StatefulWidget {
   State<ProductDetailPage> createState() => _ProductDetailPageState();
 }
 
-class _ProductDetailPageState extends State<ProductDetailPage> {
+class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDraftFields<ProductDetailPage> {
   final _referenceImageStore = OrderReferenceImageStore();
   final _referenceImages = <OrderReferenceImage>[];
   final _pricingAdjustments = <PricingAdjustment>[];
@@ -55,16 +55,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   late final TextEditingController _priceController;
   late final TextEditingController _descriptionController;
   late final TextEditingController _soldCountController;
-  late final TextEditingController _onlineController;
-  late final TextEditingController _offlineController;
 
-  late CommissionPlatform _platform;
   late ProductSaleType _saleType;
   late int _soldCount;
   late FinishedProduct _draftBaseline;
-  bool _feeEnabled = false;
-  HuajiaLoveLevel _huajiaLoveLevel = HuajiaLoveLevel.none;
-  double _onlinePercent = 100;
 
   FinishedProduct get _product => widget.store.byId(widget.productId);
 
@@ -78,8 +72,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     _priceController = TextEditingController();
     _descriptionController = TextEditingController();
     _soldCountController = TextEditingController();
-    _onlineController = TextEditingController();
-    _offlineController = TextEditingController();
     _loadDraft(product);
   }
 
@@ -97,8 +89,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     _priceController.dispose();
     _descriptionController.dispose();
     _soldCountController.dispose();
-    _onlineController.dispose();
-    _offlineController.dispose();
     if (widget.pricingPresetStore == null) {
       _effectivePricingPresetStore.dispose();
     }
@@ -119,24 +109,16 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       ..clear()
       ..addAll(product.pricingAdjustments.map((item) => item.snapshot()));
     _soldCountController.text = product.soldCount.toString();
-    _platform = product.platform;
     _saleType = product.saleType;
     _soldCount = product.soldCount;
-    _feeEnabled = product.feeEnabled;
-    _huajiaLoveLevel = product.huajiaLoveLevel;
-    _onlinePercent = product.normalizedOnlinePercent;
-    _onlineController.text = formatPercentValue(_onlinePercent);
-    _offlineController.text = formatPercentValue(100 - _onlinePercent);
+    loadCommissionFields(
+      platform: product.platform,
+      feeEnabled: product.feeEnabled,
+      loveLevel: product.huajiaLoveLevel,
+      onlinePercent: product.normalizedOnlinePercent,
+    );
   }
 
-  void _setOnlinePercent(double value) {
-    final clamped = value.clamp(0, 100).toDouble();
-    setState(() {
-      _onlinePercent = clamped;
-      _onlineController.text = formatPercentValue(clamped);
-      _offlineController.text = formatPercentValue(100 - clamped);
-    });
-  }
 
   void _startEditing() {
     _sessionAddedReferenceImages.clear();
@@ -286,7 +268,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
 
     final current = _product;
     final titleChanged = title != _draftBaseline.title;
-    final platformChanged = _platform != _draftBaseline.platform;
+    final platformChanged = commissionPlatform != _draftBaseline.platform;
     final saleTypeChanged = _saleType != _draftBaseline.saleType;
     final price = double.tryParse(_priceController.text.trim()) ?? 0;
     if (!price.isFinite || price < 0) {
@@ -299,10 +281,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       return;
     }
     final priceChanged = price != _draftBaseline.price;
-    final feeChanged = _feeEnabled != _draftBaseline.feeEnabled;
-    final loveLevelChanged = _huajiaLoveLevel != _draftBaseline.huajiaLoveLevel;
+    final feeChanged = commissionFeeEnabled != _draftBaseline.feeEnabled;
+    final loveLevelChanged = commissionLoveLevel != _draftBaseline.huajiaLoveLevel;
     final onlinePercentChanged =
-        _onlinePercent != _draftBaseline.normalizedOnlinePercent;
+        commissionOnlinePercent != _draftBaseline.normalizedOnlinePercent;
     final descriptionChanged =
         _descriptionController.text.trim() != _draftBaseline.description;
     final soldCountChanged = soldCount != _draftBaseline.soldCount;
@@ -359,10 +341,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
           latest.normalizedOnlinePercent !=
               _draftBaseline.normalizedOnlinePercent;
       final localCommissionMatchesCurrent =
-          _platform == latest.platform &&
-          _feeEnabled == latest.feeEnabled &&
-          _huajiaLoveLevel == latest.huajiaLoveLevel &&
-          _onlinePercent == latest.normalizedOnlinePercent;
+          commissionPlatform == latest.platform &&
+          commissionFeeEnabled == latest.feeEnabled &&
+          commissionLoveLevel == latest.huajiaLoveLevel &&
+          commissionOnlinePercent == latest.normalizedOnlinePercent;
       if (localCommissionChanged &&
           remoteCommissionChanged &&
           !localCommissionMatchesCurrent) {
@@ -525,16 +507,16 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       currentForSave.copyWith(
         title: applyTitle ? title : currentForSave.title,
         platform:
-            platformChanged && applyCommission ? _platform : currentForSave.platform,
+            platformChanged && applyCommission ? commissionPlatform : currentForSave.platform,
         saleType: applySaleType ? _saleType : currentForSave.saleType,
         price: applyPrice ? price : currentForSave.price,
         feeEnabled:
-            feeChanged && applyCommission ? _feeEnabled : currentForSave.feeEnabled,
+            feeChanged && applyCommission ? commissionFeeEnabled : currentForSave.feeEnabled,
         huajiaLoveLevel: loveLevelChanged && applyCommission
-            ? _huajiaLoveLevel
+            ? commissionLoveLevel
             : currentForSave.huajiaLoveLevel,
         onlinePercent: onlinePercentChanged && applyCommission
-            ? _onlinePercent
+            ? commissionOnlinePercent
             : currentForSave.onlinePercent,
         pricingAdjustments: applyPricing
             ? <PricingAdjustment>[
@@ -718,44 +700,9 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                 const FormFieldLabel('图名'),
                 TextField(controller: _titleController),
                 const SizedBox(height: 14),
-                CommissionSettingsEditor(
-                  platform: _platform,
-                  feeEnabled: _feeEnabled,
-                  huajiaLoveLevel: _huajiaLoveLevel,
-                  onlineController: _onlineController,
-                  offlineController: _offlineController,
-                  onPlatformChanged: (value) {
-                    setState(() {
-                      _platform = value;
-                      _feeEnabled = value.defaultFeeEnabled;
-                      _huajiaLoveLevel = HuajiaLoveLevel.none;
-                      if (!value.usesOnlineOfflineSplit) {
-                        _onlinePercent = 100;
-                        _onlineController.text = '100';
-                        _offlineController.text = '0';
-                      }
-                    });
-                  },
-                  onFeeEnabledChanged: (value) {
-                    setState(() => _feeEnabled = value);
-                  },
-                  onHuajiaLoveLevelChanged: (value) {
-                    setState(() => _huajiaLoveLevel = value);
-                  },
-                  onOnlinePercentChanged: _setOnlinePercent,
-                  afterPlatform: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const FormFieldLabel('基础稿价'),
-                      TextField(
-                        controller: _priceController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: const InputDecoration(prefixText: '¥ '),
-                      ),
-                    ],
-                  ),
+                buildCommissionFields(
+                  priceController: _priceController,
+                  priceLabel: '基础稿价',
                 ),
                 const SizedBox(height: 14),
                 PricingPresetSelector(

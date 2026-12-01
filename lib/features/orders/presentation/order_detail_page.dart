@@ -44,7 +44,7 @@ class OrderDetailPage extends StatefulWidget {
   State<OrderDetailPage> createState() => _OrderDetailPageState();
 }
 
-class _OrderDetailPageState extends State<OrderDetailPage> {
+class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftFields<OrderDetailPage> {
   final _referenceImageStore = OrderReferenceImageStore();
   final _referenceImages = <OrderReferenceImage>[];
   final _tags = <String>[];
@@ -59,10 +59,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   late final TextEditingController _clientController;
   late final TextEditingController _priceController;
   late final TextEditingController _descriptionController;
-  late final TextEditingController _onlineController;
-  late final TextEditingController _offlineController;
 
-  late CommissionPlatform _platform;
   late String _presetId;
   late NodePreset _presetSnapshot;
   late String _currentNodeId;
@@ -70,9 +67,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   DateTime? _deadline;
   late QueueOrder _draftBaseline;
 
-  bool _feeEnabled = false;
-  HuajiaLoveLevel _huajiaLoveLevel = HuajiaLoveLevel.none;
-  double _onlinePercent = 100;
 
   QueueOrder get _order => widget.store.byId(widget.orderId);
 
@@ -86,8 +80,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     _clientController = TextEditingController();
     _priceController = TextEditingController();
     _descriptionController = TextEditingController();
-    _onlineController = TextEditingController();
-    _offlineController = TextEditingController();
     _loadDraft(order);
   }
 
@@ -107,8 +99,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     _clientController.dispose();
     _priceController.dispose();
     _descriptionController.dispose();
-    _onlineController.dispose();
-    _offlineController.dispose();
     if (widget.pricingPresetStore == null) {
       _effectivePricingPresetStore.dispose();
     }
@@ -128,26 +118,18 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     _pricingAdjustments
       ..clear()
       ..addAll(order.pricingAdjustments.map((item) => item.snapshot()));
-    _platform = order.platform;
     _presetId = order.nodePresetId;
     _presetSnapshot = order.nodePresetSnapshot.snapshot();
     _currentNodeId = order.currentNodeId;
     _deadline = order.deadline;
-    _feeEnabled = order.feeEnabled;
-    _huajiaLoveLevel = order.huajiaLoveLevel;
-    _onlinePercent = order.normalizedOnlinePercent;
-    _onlineController.text = formatPercentValue(_onlinePercent);
-    _offlineController.text = formatPercentValue(100 - _onlinePercent);
+    loadCommissionFields(
+      platform: order.platform,
+      feeEnabled: order.feeEnabled,
+      loveLevel: order.huajiaLoveLevel,
+      onlinePercent: order.normalizedOnlinePercent,
+    );
   }
 
-  void _setOnlinePercent(double value) {
-    final clamped = value.clamp(0, 100).toDouble();
-    setState(() {
-      _onlinePercent = clamped;
-      _onlineController.text = formatPercentValue(clamped);
-      _offlineController.text = formatPercentValue(100 - clamped);
-    });
-  }
 
   void _startEditing() {
     _sessionAddedReferenceImages.clear();
@@ -261,7 +243,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     }
     final titleChanged = title != _draftBaseline.title;
     final clientChanged = client != _draftBaseline.clientName;
-    final platformChanged = _platform != _draftBaseline.platform;
+    final platformChanged = commissionPlatform != _draftBaseline.platform;
     final deadlineChanged = _deadline != _draftBaseline.deadline;
     final presetChanged = _presetId != _draftBaseline.nodePresetId;
     final nodeChanged =
@@ -271,10 +253,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     final tagsChanged = widget.featureStore.customTags &&
         !listEquals(_tags, _draftBaseline.tags);
     final priceChanged = price != _draftBaseline.price;
-    final feeChanged = _feeEnabled != _draftBaseline.feeEnabled;
-    final loveLevelChanged = _huajiaLoveLevel != _draftBaseline.huajiaLoveLevel;
+    final feeChanged = commissionFeeEnabled != _draftBaseline.feeEnabled;
+    final loveLevelChanged = commissionLoveLevel != _draftBaseline.huajiaLoveLevel;
     final onlinePercentChanged =
-        _onlinePercent != _draftBaseline.normalizedOnlinePercent;
+        commissionOnlinePercent != _draftBaseline.normalizedOnlinePercent;
     final referenceImagesChanged = !sameReferenceImages(
       _referenceImages,
       _draftBaseline.referenceImages,
@@ -337,10 +319,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           latest.normalizedOnlinePercent !=
               _draftBaseline.normalizedOnlinePercent;
       final localCommissionMatchesCurrent =
-          _platform == latest.platform &&
-          _feeEnabled == latest.feeEnabled &&
-          _huajiaLoveLevel == latest.huajiaLoveLevel &&
-          _onlinePercent == latest.normalizedOnlinePercent;
+          commissionPlatform == latest.platform &&
+          commissionFeeEnabled == latest.feeEnabled &&
+          commissionLoveLevel == latest.huajiaLoveLevel &&
+          commissionOnlinePercent == latest.normalizedOnlinePercent;
       if (localCommissionChanged &&
           remoteCommissionChanged &&
           !localCommissionMatchesCurrent) {
@@ -451,7 +433,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       title: applyTitle ? title : currentForSave.title,
       clientName: applyClient ? client : currentForSave.clientName,
       platform:
-          platformChanged && applyCommission ? _platform : currentForSave.platform,
+          platformChanged && applyCommission ? commissionPlatform : currentForSave.platform,
       deadline: applyDeadline ? _deadline : currentForSave.deadline,
       clearDeadline: applyDeadline && _deadline == null,
       nodePresetId:
@@ -470,12 +452,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       clearCompletedAt: reopenDeliveredOrder,
       price: applyPrice ? price : currentForSave.price,
       feeEnabled:
-          feeChanged && applyCommission ? _feeEnabled : currentForSave.feeEnabled,
+          feeChanged && applyCommission ? commissionFeeEnabled : currentForSave.feeEnabled,
       huajiaLoveLevel: loveLevelChanged && applyCommission
-          ? _huajiaLoveLevel
+          ? commissionLoveLevel
           : currentForSave.huajiaLoveLevel,
       onlinePercent: onlinePercentChanged && applyCommission
-          ? _onlinePercent
+          ? commissionOnlinePercent
           : currentForSave.onlinePercent,
       pricingAdjustments: applyPricing
           ? <PricingAdjustment>[
@@ -765,44 +747,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                   TextField(controller: _clientController),
                 ],
                 const SizedBox(height: 14),
-                CommissionSettingsEditor(
-                  platform: _platform,
-                  feeEnabled: _feeEnabled,
-                  huajiaLoveLevel: _huajiaLoveLevel,
-                  onlineController: _onlineController,
-                  offlineController: _offlineController,
-                  onPlatformChanged: (value) {
-                    setState(() {
-                      _platform = value;
-                      _feeEnabled = value.defaultFeeEnabled;
-                      _huajiaLoveLevel = HuajiaLoveLevel.none;
-                      if (!value.usesOnlineOfflineSplit) {
-                        _onlinePercent = 100;
-                        _onlineController.text = '100';
-                        _offlineController.text = '0';
-                      }
-                    });
-                  },
-                  onFeeEnabledChanged: (value) {
-                    setState(() => _feeEnabled = value);
-                  },
-                  onHuajiaLoveLevelChanged: (value) {
-                    setState(() => _huajiaLoveLevel = value);
-                  },
-                  onOnlinePercentChanged: _setOnlinePercent,
-                  afterPlatform: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const FormFieldLabel('基础稿价'),
-                      TextField(
-                        controller: _priceController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: const InputDecoration(prefixText: '¥ '),
-                      ),
-                    ],
-                  ),
+                buildCommissionFields(
+                  priceController: _priceController,
+                  priceLabel: '基础稿价',
                 ),
                 const SizedBox(height: 14),
                 PricingPresetSelector(

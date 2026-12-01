@@ -38,7 +38,7 @@ class AddOrderPage extends StatefulWidget {
   State<AddOrderPage> createState() => _AddOrderPageState();
 }
 
-class _AddOrderPageState extends State<AddOrderPage> {
+class _AddOrderPageState extends State<AddOrderPage> with CommissionDraftFields<AddOrderPage> {
   final _referenceImageStore = OrderReferenceImageStore();
   final _referenceImages = <OrderReferenceImage>[];
   final _tags = <String>[];
@@ -49,13 +49,7 @@ class _AddOrderPageState extends State<AddOrderPage> {
   final _clientController = TextEditingController();
   final _priceController = TextEditingController();
   final _descriptionController = TextEditingController();
-  final _onlineController = TextEditingController(text: '100');
-  final _offlineController = TextEditingController(text: '0');
 
-  CommissionPlatform _platform = CommissionPlatform.mihuashi;
-  bool _feeEnabled = CommissionPlatform.mihuashi.defaultFeeEnabled;
-  HuajiaLoveLevel _huajiaLoveLevel = HuajiaLoveLevel.none;
-  double _onlinePercent = 100;
   String _presetId = defaultNodePreset.id;
   late String _currentNodeId;
   bool _nodeTouched = false;
@@ -155,22 +149,12 @@ class _AddOrderPageState extends State<AddOrderPage> {
     _clientController.dispose();
     _priceController.dispose();
     _descriptionController.dispose();
-    _onlineController.dispose();
-    _offlineController.dispose();
     if (widget.pricingPresetStore == null) {
       _effectivePricingPresetStore.dispose();
     }
     super.dispose();
   }
 
-  void _setOnlinePercent(double value) {
-    final clamped = value.clamp(0, 100).toDouble();
-    setState(() {
-      _onlinePercent = clamped;
-      _onlineController.text = formatPercentValue(clamped);
-      _offlineController.text = formatPercentValue(100 - clamped);
-    });
-  }
 
   Future<void> _addReferenceImages() async {
     if (_pickingReferenceImages) return;
@@ -257,7 +241,7 @@ class _AddOrderPageState extends State<AddOrderPage> {
 
     final order = QueueOrder(
       id: _draftOrderId,
-      platform: _platform,
+      platform: commissionPlatform,
       title: title,
       clientName: client,
       deadline: _deadline,
@@ -266,14 +250,14 @@ class _AddOrderPageState extends State<AddOrderPage> {
       currentNodeId: currentNodeId,
       workStarted: _nodeTouched,
       price: price,
-      feeEnabled: _feeEnabled,
-      huajiaLoveLevel: _huajiaLoveLevel,
-      onlinePercent: _onlinePercent,
-      supplementFeeEnabled: _platform.defaultAdjustmentFeeEnabled,
+      feeEnabled: commissionFeeEnabled,
+      huajiaLoveLevel: commissionLoveLevel,
+      onlinePercent: commissionOnlinePercent,
+      supplementFeeEnabled: commissionPlatform.defaultAdjustmentFeeEnabled,
       pricingAdjustments: List<PricingAdjustment>.unmodifiable(
         _pricingAdjustments.map((item) => item.snapshot()),
       ),
-      deductionFeeEnabled: _platform.defaultAdjustmentFeeEnabled,
+      deductionFeeEnabled: commissionPlatform.defaultAdjustmentFeeEnabled,
       description: _descriptionController.text.trim(),
       tags: normalizeOrderTags(_tags),
       defaultOrder: DateTime.now().microsecondsSinceEpoch,
@@ -346,53 +330,11 @@ class _AddOrderPageState extends State<AddOrderPage> {
             ),
           ],
           const SizedBox(height: 14),
-          CommissionSettingsEditor(
-            platform: _platform,
-            feeEnabled: _feeEnabled,
-            huajiaLoveLevel: _huajiaLoveLevel,
-            onlineController: _onlineController,
-            offlineController: _offlineController,
+          buildCommissionFields(
+            priceController: _priceController,
+            priceLabel: '原始稿价',
             platformKey: widget.guideTargets?.addOrderPlatformKey,
-            onPlatformChanged: (value) {
-              setState(() {
-                _platform = value;
-                _feeEnabled = value.defaultFeeEnabled;
-                _huajiaLoveLevel = HuajiaLoveLevel.none;
-                if (!value.usesOnlineOfflineSplit) {
-                  _onlinePercent = 100;
-                  _onlineController.text = '100';
-                  _offlineController.text = '0';
-                }
-              });
-            },
-            onFeeEnabledChanged: (value) {
-              setState(() => _feeEnabled = value);
-            },
-            onHuajiaLoveLevelChanged: (value) {
-              setState(() => _huajiaLoveLevel = value);
-            },
-            onOnlinePercentChanged: _setOnlinePercent,
-            afterPlatform: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SpotlightTarget(
-                  targetKey: widget.guideTargets?.addOrderPriceKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const FormFieldLabel('原始稿价'),
-                      TextField(
-                        controller: _priceController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: const InputDecoration(prefixText: '¥ '),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+            priceKey: widget.guideTargets?.addOrderPriceKey,
           ),
           const SizedBox(height: 14),
           PricingPresetSelector(
