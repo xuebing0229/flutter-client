@@ -340,6 +340,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
     required Future<void> Function() applyWorkspace,
     required Future<void> Function() rollbackAssets,
     required Future<void> Function() commitAssets,
+    required Future<void> Function() commitWorkspaceSnapshot,
   }) async {
     if (!_initialized || _disposed) {
       throw StateError('同步协调器尚未准备好，不能恢复同步历史。');
@@ -367,6 +368,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
           },
           commitSyncHistory: () async {
             _replaceRecordsFromWorkspace(backup.syncRecords!);
+            await commitWorkspaceSnapshot();
           },
           rollbackWorkspace: () async {
             for (final kind in SyncEntityKind.values) {
@@ -376,10 +378,10 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
             _lastSuccessfulSyncAt = previousLastSuccess;
             previous.restoreInto(orderStore: orderStore, productStore: productStore,
                 nodePresetStore: nodePresetStore, focusStore: focusStore);
+            await rollbackAssets();
             await applySettings(previous.settings);
             _lastEntityValues = _workspaceEngine.captureEntities();
             _rebuildConflicts();
-            await rollbackAssets();
             _persistRecords();
           },
         );

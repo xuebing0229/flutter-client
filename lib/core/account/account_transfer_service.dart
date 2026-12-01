@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../sync/embedded_syncthing_bridge.dart';
 import 'account_transfer_protocol.dart';
+import 'account_transfer_relay_receiver.dart';
 import 'device_descriptor.dart';
 
 export 'account_transfer_protocol.dart';
@@ -764,29 +765,23 @@ class SyncthingAccountTransferClientSession {
   final File _ackFile;
   final _AccountTransferDiagnostics _diagnostics;
 
-  AccountTransferRelaySession? _relaySession;
-  String? _relayClearPayload;
-  bool _relayAckReceived = false;
-  bool _relayPayloadObserved = false;
+  late final AccountTransferRelayReceiver _relayReceiver =
+      AccountTransferRelayReceiver(
+        descriptor: descriptor,
+        response: response,
+        onDiagnostic: (event, [details]) =>
+            _diagnostics.event(event, details ?? const <String, Object?>{}),
+      );
   bool _closed = false;
 
-  bool get relayAvailable => _relaySession?.connected == true;
-  bool get relayFallbackObserved => _relayPayloadObserved;
+  bool get relayAvailable => _relayReceiver.connected;
+  bool get relayFallbackObserved => _relayReceiver.payloadObserved;
+  String? get _relayClearPayload => _relayReceiver.clearPayload;
   String get diagnosticReport => _diagnostics.report();
 
   Future<bool> _startRelayListener() async {
     try {
-      final relay = await AccountTransferRelaySession.connect(
-        descriptor: descriptor,
-        localDeviceId: response.receiverDeviceId,
-        onFrame: _handleRelayFrame,
-      );
-      if (_closed) {
-        await relay.close();
-        return false;
-      }
-      _relaySession = relay;
-      _diagnostics.event('client.relay.connected');
+      await _relayReceiver.connect();
       return true;
     } catch (error) {
       _diagnostics.event('client.relay.connect.error', <String, Object?>{
@@ -796,94 +791,13 @@ class SyncthingAccountTransferClientSession {
     }
   }
 
-  Future<void> _handleRelayFrame(AccountTransferRelayFrame frame) async {
-    if (_closed || frame.receiverDeviceId != response.receiverDeviceId) return;
-    try {
-      if (frame.type == 'payload') {
-        final clear = await decryptAccountTransferPayload(
-          frame.body,
-          descriptor.encryptionKey,
-        );
-        _relayClearPayload = clear;
-        _relayPayloadObserved = true;
-        _diagnostics.event('client.relay.payload.received');
-        return;
-      }
-      if (frame.type == 'ack') {
-        final clear = await decryptAccountTransferPayload(
-          frame.body,
-          descriptor.encryptionKey,
-        );
-        final expected = accountTransferRelayControlMessage(
-          type: 'ack',
-          folderId: descriptor.folderId,
-          receiverDeviceId: response.receiverDeviceId,
-        );
-        if (clear == expected) {
-          _relayAckReceived = true;
-          _diagnostics.event('client.relay.ack.received');
-        }
-      }
-    } catch (error) {
-      _diagnostics.event('client.relay.frame.invalid', <String, Object?>{
-        'type': frame.type,
-        'error': '$error',
-      });
-    }
-  }
-
-  Future<String> _finishRelayReceive(String clear) async {
-    final relay = _relaySession;
-    if (relay == null || !relay.connected) {
-      throw const FormatException('备用设备连接已经断开，请保持两台设备在线后重试。');
-    }
-    final keyBytes = decodeAccountTransferKey(descriptor.encryptionKey);
-    if (keyBytes == null) {
-      throw const FormatException('设备加入二维码的加密密钥无效。');
-    }
-    final doneBody = await encryptAccountTransferPayload(
-      accountTransferRelayControlMessage(
-        type: 'done',
-        folderId: descriptor.folderId,
-        receiverDeviceId: response.receiverDeviceId,
-      ),
-      keyBytes,
-    );
-    final ackDeadline = DateTime.now().add(const Duration(minutes: 2));
-    var lastDonePublishAt = DateTime.fromMillisecondsSinceEpoch(0);
-    while (!_closed && DateTime.now().isBefore(ackDeadline)) {
-      if (_relayAckReceived) return clear;
-      if (DateTime.now().difference(lastDonePublishAt) >=
-          const Duration(seconds: 1)) {
-        relay.publish(
-          targetDeviceId: descriptor.sourceDeviceId,
-          frame: AccountTransferRelayFrame(
-            type: 'done',
-            folderId: descriptor.folderId,
-            receiverDeviceId: response.receiverDeviceId,
-            body: doneBody,
-          ),
-        );
-        lastDonePublishAt = DateTime.now();
-        _diagnostics.event('client.relay.done.publish');
-      }
-      if (await _ackFile.exists()) {
-        _diagnostics.event('client.nativeAck.detected.afterRelay');
-        return clear;
-      }
-      try {
-        await _bridge.requestScanFolder(descriptor.folderId);
-      } catch (_) {}
-      await Future<void>.delayed(const Duration(milliseconds: 250));
-    }
-    if (_closed) {
-      throw const FormatException('设备加入已取消。');
-    }
-    throw const FormatException(
-      '账号数据已经通过备用连接收到，但原设备没有完成最终确认。'
-      '请让原设备继续停留在“添加设备”页面后重试。',
-    );
-  }
+  Future<String> _finishRelayReceive(String clear) =>
+      _relayReceiver.finishReceive(clear,
+        nativeAck: _ackFile.exists,
+        requestScan: () async {
+          await _bridge.requestScanFolder(descriptor.folderId);
+        },
+      );
 
   Future<String> captureDiagnosticReport() async {
     try {
@@ -1130,7 +1044,7 @@ class SyncthingAccountTransferClientSession {
           'sourceConnected': sourceConnected,
           'folderReady': folderReady,
           'relayAvailable': relayAvailable,
-          'relayPayloadObserved': _relayPayloadObserved,
+          'relayPayloadObserved': _relayReceiver.payloadObserved,
         });
         throw const FormatException(
           '等待原设备确认超时。请确认两台设备都保持在设备加入页面并保持联网。',
@@ -1192,10 +1106,8 @@ class SyncthingAccountTransferClientSession {
     if (_closed) return;
     _closed = true;
     _diagnostics.event('client.close.begin');
-    final relay = _relaySession;
-    _relaySession = null;
     try {
-      await relay?.close();
+      await _relayReceiver.close();
     } catch (_) {}
     try {
       await _bridge.removeFolderById(descriptor.folderId);

@@ -530,6 +530,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   DateTime? _focusRecoveryCutoff;
   String get _focusExitKey => 'adventurers-guild.web.focus-exit.v1.$_accountId';
   bool _busy = false;
+  bool _restoringBackup = false;
   bool _bootstrapOnlyWorkspace = false;
   late final AbstractModeSession _abstractModeSession;
   String _selectedTab = 'orders';
@@ -606,7 +607,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       mergeAccountState: widget.accountStore.mergeCurrentAccountState,
       exportRecords: _syncUi.exportPeerRecords,
       mergeRecords: (incoming) async {
-        if (!_busy && !_syncUi.syncPaused) {
+        if (!_restoringBackup && !_syncUi.syncPaused) {
           await _syncUi.mergePeerRecords(incoming);
         }
       },
@@ -902,7 +903,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   }
 
   void _scheduleSave() {
-    if (!_ready || !_localDataHealthy || _busy) return;
+    if (!_ready || !_localDataHealthy || _restoringBackup) return;
     _syncUi.notifySettingsChanged();
     _saveDebounce?.cancel();
     _saveDebounce = Timer(const Duration(milliseconds: 300), _persistWorkspace);
@@ -910,7 +911,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   }
 
   Future<void> _persistWorkspace() async {
-    if (!_localDataHealthy || _busy) return;
+    if (!_localDataHealthy || _restoringBackup) return;
     try {
       webStorageSet(
         _workspaceKey,
@@ -1475,7 +1476,12 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       );
       if (confirmed != true) return;
 
+      _restoringBackup = true;
+      _saveDebounce?.cancel();
+      _stopPublicPeerSync();
+      await _syncUi.flushNow();
       final previousSettings = Map<String, dynamic>.of(_retainedSettings);
+      final previousLocalSource = webStorageGet(_workspaceKey);
       final screenshotHistory = parseScreenshotImportHistory(backup);
       final oldHistory = await _screenshotImportHistory.read(accountId: _accountId);
       final oldPaths = <String>{
@@ -1508,8 +1514,6 @@ class _WebWorkspaceState extends State<_WebWorkspace>
           }
         }
       }
-      _saveDebounce?.cancel();
-      _stopPublicPeerSync();
       await _syncUi.restorePortableBackupForCurrentWorkspace(
         backup: backup,
         commitAssets: () async {
@@ -1531,8 +1535,16 @@ class _WebWorkspaceState extends State<_WebWorkspace>
               nodePresetStore: _nodePresetStore, focusStore: _focusStore);
           await _applySettings(backup.settings);
         },
+        commitWorkspaceSnapshot: () async {
+          webStorageSet(_workspaceKey, _captureLocalBackup().encode(pretty: false));
+        },
         rollbackAssets: () async {
           _retainedSettings = previousSettings;
+          if (previousLocalSource == null) {
+            webStorageRemove(_workspaceKey);
+          } else {
+            webStorageSet(_workspaceKey, previousLocalSource);
+          }
           for (final entry in oldAssets.entries) {
             final bytes = entry.value;
             if (bytes == null) {
@@ -1557,8 +1569,6 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       if (backupAccount != null) {
         await widget.accountStore.mergeCurrentAccountState(backupAccount);
       }
-      webStorageSet(_workspaceKey, _captureLocalBackup().encode(pretty: false));
-
       if (!context.mounted) return;
       setState(() => _selectedTab = 'orders');
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1577,7 +1587,9 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       );
     } finally {
       if (mounted) {
+        _restoringBackup = false;
         setState(() => _busy = false);
+        _scheduleSave();
         _startPublicPeerSync();
       }
     }

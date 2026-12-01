@@ -151,6 +151,10 @@ void main() {
         expect(source(path), contains('GuildPairingResponse('));
         expect(source(path), isNot(contains('QrImageView(')));
       }
+      expect(source('lib/core/account/account_transfer_service.dart'),
+          contains('AccountTransferRelayReceiver('));
+      expect(source('lib/core/account/web_account_transfer_client.dart'),
+          contains('AccountTransferRelayReceiver('));
       expect(web, contains('GuildSyncAutoControl('));
       expect(source('lib/features/sync/presentation/device_sync_page.dart'),
           contains('GuildSyncAutoControl('));
