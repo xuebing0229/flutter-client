@@ -28,6 +28,7 @@ import '../core/sync/sync_coordinator_web.dart';
 import '../core/theme/app_theme_store.dart';
 import '../core/web/web_platform_bridge.dart';
 import '../features/home/presentation/about_page.dart';
+import '../features/home/presentation/abstract_mode_guide.dart';
 import '../features/home/presentation/adventurer_news_dialog.dart';
 import '../features/home/presentation/app_drawer.dart';
 import '../features/home/presentation/first_run_guide.dart';
@@ -520,6 +521,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   bool _ready = false;
   bool _busy = false;
   bool _bootstrapOnlyWorkspace = false;
+  late final AbstractModeSession _abstractModeSession;
   String _selectedTab = 'orders';
   String? _desktopToolSelection;
   CollectionViewPreferences _collectionViews =
@@ -542,6 +544,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _abstractModeSession = AbstractModeSession(widget.featureStore.abstractMode);
     _syncUi = SyncCoordinator.web(
       accountId: _accountId,
       deviceId: _webDeviceId,
@@ -602,12 +605,18 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   }
 
   void _onFeatureStoreChanged() {
-    if (mounted) {
-      final allowed = _tabs().map((item) => item.id).toSet();
+    if (!mounted) return;
+    final entered = _abstractModeSession.update(widget.featureStore.abstractMode);
+    final allowed = _tabs().map((item) => item.id).toSet();
+    setState(() {
       if (!allowed.contains(_selectedTab)) _selectedTab = 'orders';
-      setState(() {});
-    }
+      if (!widget.featureStore.enabled(AppFeature.focus) &&
+          _desktopToolSelection == AppToolMenu.desktopPetTool) {
+        _desktopToolSelection = null;
+      }
+    });
     _scheduleSave();
+    if (_ready && entered) unawaited(_showAbstractModeGuideOnce());
   }
 
   Future<void> _restoreWorkspace() async {
@@ -1058,8 +1067,15 @@ class _WebWorkspaceState extends State<_WebWorkspace>
 
   bool _isGuideDestinationAvailable(
     QuickStartGuideDestination destination,
-  ) =>
-      quickStartDestinationAvailable(destination, widget.featureStore);
+  ) {
+    if (destination == QuickStartGuideDestination.featureToggle) {
+      return _abstractModeSession.featureToggleVisible(
+        widget.featureStore.abstractMode,
+        widget.featureStore.abstractEffects,
+      );
+    }
+    return quickStartDestinationAvailable(destination, widget.featureStore);
+  }
 
   int? _guideTabIndex(QuickStartGuideDestination destination) {
     final id = quickStartTabId(destination);
@@ -1213,15 +1229,44 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   Future<void> _showNewsHistory() => showAdventurerNewsHistory(context);
 
   void _showTutorial() {
-    unawaited(
-      showFirstRunGuide(
-        context,
-        detailed: true,
-        targets: _quickStartGuideTargets,
-        prepareQuickStart: _prepareQuickStartGuide,
-        actions: _quickStartGuideActions,
-      ),
+    unawaited(_abstractModeSession.showTutorial(
+      context,
+      abstractMode: widget.featureStore.abstractMode,
+      showDetailedGuide: () async {
+        await showFirstRunGuide(
+          context,
+          detailed: true,
+          targets: _quickStartGuideTargets,
+          prepareQuickStart: _prepareQuickStartGuide,
+          actions: _quickStartGuideActions,
+        );
+      },
+    ));
+  }
+
+  Future<void> _showAbstractModeGuideOnce() async {
+    final key = 'adventurers-guild.web.abstract-mode-guide.v1.$_accountId';
+    await _abstractModeSession.showOnce(
+      context,
+      isAbstractMode: () => widget.featureStore.abstractMode,
+      hasSeen: () async => webStorageGet(key) == '1',
+      markSeen: () async => webStorageSet(key, '1'),
     );
+  }
+
+  void _hideFeatureToggleForAbstractSession() {
+    if (!mounted ||
+        !_abstractModeSession.hideFeatureToggle(
+          widget.featureStore.abstractMode,
+          widget.featureStore.abstractEffects,
+        )) {
+      return;
+    }
+    setState(() {
+      if (_desktopToolSelection == AppToolMenu.featureToggleTool) {
+        _desktopToolSelection = null;
+      }
+    });
   }
 
   Widget _buildWebToolPage(String tool) {
@@ -1238,6 +1283,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       syncCoordinator: _syncUi,
       guideTargets: _quickStartGuideTargets,
       guideOrderId: _guidedOrderId,
+      onHideFeatureToggle: _hideFeatureToggleForAbstractSession,
     );
     if (common != null) return common;
 
@@ -1577,6 +1623,10 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     final selectedIndex = tabs.indexWhere((tab) => tab.id == _selectedTab);
     final current = tabs[selectedIndex];
     final showFocus = widget.featureStore.enabled(AppFeature.focus);
+    final showFeatureToggle = _abstractModeSession.featureToggleVisible(
+      widget.featureStore.abstractMode,
+      widget.featureStore.abstractEffects,
+    );
 
     final title = _desktopToolSelection == AppToolMenu.feedbackTool
         ? '问题反馈'
@@ -1605,7 +1655,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     final drawer = AppDrawer(
       onSelectTool: _openMobileTool,
       onShowTutorial: _showTutorial,
-      showFeatureToggle: true,
+      showFeatureToggle: showFeatureToggle,
       showPetFocusEntry: showFocus,
       showDesktopPet: false,
       accountSubtitle: widget.accountStore.accountName ?? '当前账号',
@@ -1614,7 +1664,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     final desktopMenu = AppToolMenu(
       onSelectTool: _selectDesktopTool,
       onShowTutorial: _showTutorial,
-      showFeatureToggle: true,
+      showFeatureToggle: showFeatureToggle,
       showPetFocusEntry: showFocus,
       showDesktopPet: false,
       accountSubtitle: widget.accountStore.accountName ?? '当前账号',

@@ -97,6 +97,9 @@ void main() {
       expect(web, contains('editAccountAvatar('));
       expect(nativeAccount, contains('editAccountAvatar('));
       expect(web, contains('const FeedbackPage()'));
+      expect(web, contains('AbstractModeSession('));
+      expect(source('lib/features/home/presentation/home_page.dart'),
+          contains('AbstractModeSession('));
       expect(web, contains('showPendingAdventurerNews('));
       expect(source('lib/features/home/presentation/home_page.dart'),
           contains('showPendingAdventurerNews('));

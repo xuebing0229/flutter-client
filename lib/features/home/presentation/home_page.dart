@@ -150,9 +150,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _saveAgain = false;
   bool _notificationPermissionChecked = false;
   bool _localDataHealthy = true;
-  bool _abstractFeatureToggleHidden = false;
-  bool _abstractGuidePromptVisible = false;
-  bool _lastAbstractMode = false;
+  late final AbstractModeSession _abstractModeSession;
   bool _newsPromptAttempted = false;
   bool _syncConflictPromptVisible = false;
   bool _syncConflictPromptedUntilClear = false;
@@ -171,7 +169,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _onDesktopNavigatorNestedStateChanged,
     );
     _accountSyncSnapshot = widget.accountStore.syncSnapshot;
-    _lastAbstractMode = widget.featureStore.abstractMode;
+    _abstractModeSession = AbstractModeSession(widget.featureStore.abstractMode);
 
     var deviceName = '本机';
     final currentDeviceId = widget.accountStore.currentDeviceId!;
@@ -401,9 +399,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   ) {
     if (destination == QuickStartGuideDestination.pwaInstall) return false;
     if (destination == QuickStartGuideDestination.featureToggle) {
-      return !widget.featureStore.abstractMode ||
-          !widget.featureStore.abstractEffects ||
-          !_abstractFeatureToggleHidden;
+      return _abstractModeSession.featureToggleVisible(
+        widget.featureStore.abstractMode,
+        widget.featureStore.abstractEffects,
+      );
     }
     return quickStartDestinationAvailable(destination, widget.featureStore);
   }
@@ -576,43 +575,36 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _showTutorial() async {
-    if (!mounted) return;
-    if (widget.featureStore.abstractMode) {
-      await showAbstractModeGuide(context);
-    } else {
-      await showFirstRunGuide(
+  Future<void> _showTutorial() => _abstractModeSession.showTutorial(
         context,
-        detailed: true,
-        targets: _quickStartGuideTargets,
-        prepareQuickStart: _prepareQuickStartGuide,
-        actions: _quickStartGuideActions,
+        abstractMode: widget.featureStore.abstractMode,
+        showDetailedGuide: () async {
+          await showFirstRunGuide(
+            context,
+            detailed: true,
+            targets: _quickStartGuideTargets,
+            prepareQuickStart: _prepareQuickStartGuide,
+            actions: _quickStartGuideActions,
+          );
+        },
       );
-    }
-  }
 
-  Future<void> _showAbstractModeGuideOnce() async {
-    if (_abstractGuidePromptVisible || !mounted) return;
-    if (await _hintStore.hasSeenAbstractModeGuide(widget.accountId)) return;
-    if (!mounted || !widget.featureStore.abstractMode) return;
-
-    _abstractGuidePromptVisible = true;
-    try {
-      await showAbstractModeGuide(context, forced: true);
-      await _hintStore.markAbstractModeGuideSeen(widget.accountId);
-    } finally {
-      _abstractGuidePromptVisible = false;
-    }
-  }
+  Future<void> _showAbstractModeGuideOnce() => _abstractModeSession.showOnce(
+        context,
+        isAbstractMode: () => widget.featureStore.abstractMode,
+        hasSeen: () => _hintStore.hasSeenAbstractModeGuide(widget.accountId),
+        markSeen: () => _hintStore.markAbstractModeGuideSeen(widget.accountId),
+      );
 
   void _hideFeatureToggleForAbstractSession() {
     if (!mounted ||
-        !widget.featureStore.abstractMode ||
-        !widget.featureStore.abstractEffects) {
+        !_abstractModeSession.hideFeatureToggle(
+          widget.featureStore.abstractMode,
+          widget.featureStore.abstractEffects,
+        )) {
       return;
     }
     setState(() {
-      _abstractFeatureToggleHidden = true;
       if (_desktopToolSelection == AppToolMenu.featureToggleTool) {
         _desktopToolSelection = null;
         _replaceDesktopContentNavigator();
@@ -849,9 +841,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (!mounted) return;
 
     final abstractMode = widget.featureStore.abstractMode;
-    final enteredAbstractMode = !_lastAbstractMode && abstractMode;
-    final leftAbstractMode = _lastAbstractMode && !abstractMode;
-    _lastAbstractMode = abstractMode;
+    final enteredAbstractMode = _abstractModeSession.update(abstractMode);
 
     if (!widget.featureStore.deadlineReminders) {
       _notificationPermissionChecked = false;
@@ -859,9 +849,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
     setState(() {
       _index = 0;
-      if (leftAbstractMode) {
-        _abstractFeatureToggleHidden = false;
-      }
       final petFocusAvailable =
           (Platform.isWindows &&
               widget.featureStore.enabled(AppFeature.desktopPet)) ||
@@ -1813,10 +1800,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         Platform.isWindows &&
         widget.featureStore.enabled(AppFeature.desktopPet);
     final showFocus = widget.featureStore.enabled(AppFeature.focus);
-    final showFeatureToggle =
-        !widget.featureStore.abstractMode ||
-        !widget.featureStore.abstractEffects ||
-        !_abstractFeatureToggleHidden;
+    final showFeatureToggle = _abstractModeSession.featureToggleVisible(
+      widget.featureStore.abstractMode,
+      widget.featureStore.abstractEffects,
+    );
     final title = switch (_desktopToolSelection) {
       AppToolMenu.desktopPetTool => showDesktopPet ? '桌宠' : '专注',
       AppToolMenu.feedbackTool => '问题反馈',

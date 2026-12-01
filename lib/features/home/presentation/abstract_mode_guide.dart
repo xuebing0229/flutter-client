@@ -1,5 +1,62 @@
 import 'package:flutter/material.dart';
 
+/// Shared session behavior: only persistence and workspace navigation vary
+/// by platform.
+class AbstractModeSession {
+  AbstractModeSession(bool initialMode) : _lastMode = initialMode;
+
+  bool _lastMode;
+  bool _hidden = false;
+  bool _guideVisible = false;
+
+  bool update(bool mode) {
+    final entered = !_lastMode && mode;
+    if (_lastMode && !mode) _hidden = false;
+    _lastMode = mode;
+    return entered;
+  }
+
+  bool featureToggleVisible(bool abstractMode, bool abstractEffects) =>
+      !abstractMode || !abstractEffects || !_hidden;
+
+  bool hideFeatureToggle(bool abstractMode, bool abstractEffects) {
+    if (!abstractMode || !abstractEffects) return false;
+    _hidden = true;
+    return true;
+  }
+
+  Future<void> showTutorial(
+    BuildContext context, {
+    required bool abstractMode,
+    required Future<void> Function() showDetailedGuide,
+  }) async {
+    if (!context.mounted) return;
+    if (abstractMode) {
+      await showAbstractModeGuide(context);
+    } else {
+      await showDetailedGuide();
+    }
+  }
+
+  Future<void> showOnce(
+    BuildContext context, {
+    required bool Function() isAbstractMode,
+    required Future<bool> Function() hasSeen,
+    required Future<void> Function() markSeen,
+  }) async {
+    if (_guideVisible || !context.mounted) return;
+    _guideVisible = true;
+    try {
+      if (await hasSeen()) return;
+      if (!context.mounted || !isAbstractMode()) return;
+      await showAbstractModeGuide(context, forced: true);
+      await markSeen();
+    } finally {
+      _guideVisible = false;
+    }
+  }
+}
+
 class _AbstractGuideSection {
   const _AbstractGuideSection({
     required this.icon,
