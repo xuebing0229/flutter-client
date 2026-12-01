@@ -4,6 +4,35 @@ import 'package:flutter/material.dart';
 
 import '../../../core/changelog/adventurer_news.dart';
 
+/// Shared installation-level update prompt, including acknowledgement.
+Future<void> showPendingAdventurerNews(
+  BuildContext context,
+  AdventurerNewsStore store,
+) async {
+  try {
+    final notice = await store.pending();
+    if (!context.mounted || notice == null) return;
+    final acknowledged = await showAdventurerNewsDialog(context, notice: notice);
+    if (acknowledged) await store.acknowledge(notice.currentBuild);
+  } catch (_) {
+    // A changelog popup must never break or overwrite work data.
+  }
+}
+
+Future<void> showAdventurerNewsHistory(BuildContext context) async {
+  final build = await const AdventurerNewsStore().installedBuild();
+  if (!context.mounted) return;
+  await showAdventurerNewsDialog(
+    context,
+    history: true,
+    notice: AdventurerNewsNotice(
+      previousBuild: 0,
+      currentBuild: build,
+      entries: newsBetweenBuilds(0, build),
+    ),
+  );
+}
+
 /// Returns true only if the user deliberately dismisses the notice.
 Future<bool> showAdventurerNewsDialog(
   BuildContext context, {

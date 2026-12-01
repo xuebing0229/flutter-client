@@ -732,30 +732,8 @@ class AccountStore extends ChangeNotifier {
   Future<void> renameAccount(String name) =>
       _sessionController().renameAccount(name);
 
-  Future<void> setAccountAvatarBytes(List<int> bytes) async {
-    if (bytes.isEmpty) {
-      throw const FormatException('头像图片为空。');
-    }
-    if (bytes.length > 256 * 1024) {
-      throw const FormatException('头像处理后仍超过 256 KB，请换一张图片。');
-    }
-
-    final record = _selectedRecord;
-    if (record == null || !isUnlocked) {
-      throw const FormatException('当前账号未登录，不能修改头像。');
-    }
-
-    final now = DateTime.now().toUtc();
-    _accounts[record.syncState.accountId] = record.copyWith(
-      syncState: record.syncState.copyWith(
-        avatarBase64: base64Encode(bytes),
-        avatarUpdatedAt: now,
-      ),
-    );
-
-    await _save();
-    notifyListeners();
-  }
+  Future<void> setAccountAvatarBytes(List<int> bytes) =>
+      _sessionController().setAccountAvatarBytes(bytes);
 
   Future<void> changePassword({
     required String currentPassword,

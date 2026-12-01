@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'account_local_state.dart';
 import 'account_models.dart';
 import 'account_session_logic.dart';
@@ -125,6 +127,31 @@ class AccountSessionController {
     accounts[record.syncState.accountId] = record.copyWith(
       syncState: renameAccountState(record.syncState, name),
     );
+    await persist();
+    notify();
+  }
+
+  Future<void> setAccountAvatarBytes(List<int> bytes) async {
+    if (bytes.isEmpty) {
+      throw const FormatException('头像图片为空。');
+    }
+    if (bytes.length > 256 * 1024) {
+      throw const FormatException('头像处理后仍超过 256 KB，请换一张图片。');
+    }
+
+    final record = selectedRecord;
+    if (record == null || getStatus() != AccountStatus.unlocked) {
+      throw const FormatException('当前账号未登录，不能修改头像。');
+    }
+
+    final now = DateTime.now().toUtc();
+    accounts[record.syncState.accountId] = record.copyWith(
+      syncState: record.syncState.copyWith(
+        avatarBase64: base64Encode(bytes),
+        avatarUpdatedAt: now,
+      ),
+    );
+
     await persist();
     notify();
   }

@@ -84,6 +84,24 @@ void main() {
       }
     });
 
+    test('settings, sync, avatar and feedback use shared implementations', () {
+      final web = source('lib/app/app_web.dart');
+      final nativeSettings = source('lib/features/home/presentation/settings_page.dart');
+      final nativeSync = source('lib/features/sync/presentation/device_sync_page.dart');
+      final nativeAccount = source('lib/features/account/presentation/account_page.dart');
+      expect(web, contains('GuildSettingsPageLayout('));
+      expect(nativeSettings, contains('GuildSettingsPageLayout('));
+      expect(web, contains('GuildDeviceSyncPageLayout('));
+      expect(nativeSync, contains('GuildDeviceSyncPageLayout('));
+      expect(web.substring(web.indexOf('class _WebDataPage')), isNot(contains('GuildSettingsDataCard(')));
+      expect(web, contains('editAccountAvatar('));
+      expect(nativeAccount, contains('editAccountAvatar('));
+      expect(web, contains('const FeedbackPage()'));
+      expect(web, contains('showPendingAdventurerNews('));
+      expect(source('lib/features/home/presentation/home_page.dart'),
+          contains('showPendingAdventurerNews('));
+    });
+
     test('reference image UI has no platform copy', () {
       expect(
         source(
@@ -376,9 +394,11 @@ void main() {
       // Settings only has a handful of cards. Keeping them mounted allows the
       // real PWA ListTile GlobalKey to exist before ensureVisible is called,
       // instead of trying to scroll to a lazy child that has no context yet.
-      expect(web, contains('body: SingleChildScrollView('));
+      final settings = source('lib/features/home/presentation/settings_common.dart');
+      expect(web, contains('GuildSettingsPageLayout('));
+      expect(settings, contains('body: SingleChildScrollView('));
       expect(
-        web,
+        settings,
         contains('crossAxisAlignment: CrossAxisAlignment.stretch'),
       );
     });

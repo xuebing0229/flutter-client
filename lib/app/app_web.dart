@@ -12,6 +12,7 @@ import '../core/account/account_models.dart';
 import '../core/account/web_account_store.dart';
 import '../core/changelog/adventurer_news.dart';
 import '../features/account/presentation/account_common_views.dart';
+import '../features/account/presentation/account_avatar_editor.dart';
 import '../features/account/presentation/web_existing_account_join_page.dart';
 import '../core/features/app_feature_store.dart';
 import '../core/finance/pricing_preset_store.dart';
@@ -30,6 +31,7 @@ import '../features/home/presentation/about_page.dart';
 import '../features/home/presentation/adventurer_news_dialog.dart';
 import '../features/home/presentation/app_drawer.dart';
 import '../features/home/presentation/first_run_guide.dart';
+import '../features/home/presentation/feedback_page.dart';
 import '../features/home/presentation/settings_common.dart';
 import '../features/home/presentation/workspace_shell.dart';
 import '../features/home/presentation/workspace_main_pages.dart';
@@ -74,6 +76,13 @@ class _AppState extends State<App> {
       _featureStore.load(),
       _accountStore.load(),
     ]);
+    try {
+      await const AdventurerNewsStore().initialize(
+        hasExistingAccounts: _accountStore.localAccounts.isNotEmpty,
+      );
+    } catch (_) {
+      // News storage is independent of account access.
+    }
     if (mounted) setState(() {});
   }
 
@@ -700,13 +709,19 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       setState(() => _ready = true);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        unawaited(
-          foundWorkspace
-              ? _showDailyBackupReminder()
-              : _showMissingWorkspaceRecoveryPrompt(),
-        );
+        unawaited(_showWorkspaceStartupNotices(foundWorkspace));
       });
     }
+  }
+
+  Future<void> _showWorkspaceStartupNotices(bool foundWorkspace) async {
+    if (foundWorkspace) {
+      await _showDailyBackupReminder();
+    } else {
+      await _showMissingWorkspaceRecoveryPrompt();
+    }
+    if (!mounted) return;
+    await showPendingAdventurerNews(context, const AdventurerNewsStore());
   }
 
   Future<void> _showMissingWorkspaceRecoveryPrompt() async {
@@ -1195,19 +1210,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     await WidgetsBinding.instance.endOfFrame;
   }
 
-  Future<void> _showNewsHistory() async {
-    final build = await const AdventurerNewsStore().installedBuild();
-    if (!mounted) return;
-    await showAdventurerNewsDialog(
-      context,
-      history: true,
-      notice: AdventurerNewsNotice(
-        previousBuild: 0,
-        currentBuild: build,
-        entries: newsBetweenBuilds(0, build),
-      ),
-    );
-  }
+  Future<void> _showNewsHistory() => showAdventurerNewsHistory(context);
 
   void _showTutorial() {
     unawaited(
@@ -1252,6 +1255,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
             onOpenOrder: _openFocusOrder,
           ),
         ),
+      AppToolMenu.feedbackTool => const FeedbackPage(),
       AppToolMenu.syncTool => _WebDataPage(
           linkedAccountName: _accountState.accountName,
           peerSync: _peerSync,
@@ -1574,7 +1578,9 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     final current = tabs[selectedIndex];
     final showFocus = widget.featureStore.enabled(AppFeature.focus);
 
-    final title = _desktopToolSelection == null
+    final title = _desktopToolSelection == AppToolMenu.feedbackTool
+        ? '问题反馈'
+        : _desktopToolSelection == null
         ? current.label
         : workspaceToolTitle(
             _desktopToolSelection!,
@@ -1602,7 +1608,6 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       showFeatureToggle: true,
       showPetFocusEntry: showFocus,
       showDesktopPet: false,
-      showFeedback: false,
       accountSubtitle: widget.accountStore.accountName ?? '当前账号',
     );
 
@@ -1612,7 +1617,6 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       showFeatureToggle: true,
       showPetFocusEntry: showFocus,
       showDesktopPet: false,
-      showFeedback: false,
       accountSubtitle: widget.accountStore.accountName ?? '当前账号',
       selectedTool: _desktopToolSelection,
       showTrailing: false,
@@ -1695,7 +1699,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   }
 }
 
-class _WebAccountPage extends StatelessWidget {
+class _WebAccountPage extends StatefulWidget {
   const _WebAccountPage({
     required this.store,
     required this.peerSync,
@@ -1705,6 +1709,29 @@ class _WebAccountPage extends StatelessWidget {
   final WebAccountStore store;
   final PublicPeerSyncService? peerSync;
   final QuickStartGuideTargets? guideTargets;
+
+  @override
+  State<_WebAccountPage> createState() => _WebAccountPageState();
+}
+
+class _WebAccountPageState extends State<_WebAccountPage> {
+  WebAccountStore get store => widget.store;
+  PublicPeerSyncService? get peerSync => widget.peerSync;
+  QuickStartGuideTargets? get guideTargets => widget.guideTargets;
+  bool _avatarBusy = false;
+
+  Future<void> _pickAvatar() async {
+    if (_avatarBusy) return;
+    setState(() => _avatarBusy = true);
+    try {
+      await editAccountAvatar(context, save: (bytes) async {
+        await store.setAccountAvatarBytes(bytes);
+        peerSync?.requestSync(immediate: true);
+      });
+    } finally {
+      if (mounted) setState(() => _avatarBusy = false);
+    }
+  }
 
   Uint8List? _avatarBytes() {
     final raw = store.syncSnapshot?.avatarBase64;
@@ -1766,9 +1793,8 @@ class _WebAccountPage extends StatelessWidget {
   }
 
   Future<void> _signOut(BuildContext context) async {
-    await store.lock();
-    if (!context.mounted) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
+    await store.returnToAccountChooser();
   }
 
   @override
@@ -1779,6 +1805,7 @@ class _WebAccountPage extends StatelessWidget {
         accountName: store.accountName ?? '',
         password: store.accountPassword,
         avatarBytes: _avatarBytes(),
+        onEditAvatar: _avatarBusy ? null : _pickAvatar,
         devices: store.activeDevices,
         currentDeviceId: store.currentDeviceId,
         onRenameAccount: _renameAccount,

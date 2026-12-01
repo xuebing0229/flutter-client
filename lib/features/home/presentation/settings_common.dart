@@ -54,19 +54,23 @@ class GuildSettingsPageLayout extends StatelessWidget {
       appBar: AppBar(
         title: const Text('设置', style: TextStyle(fontWeight: FontWeight.w700)),
       ),
-      body: ListView(
+      // Tutorial targets must be mounted before ensureVisible is called.
+      body: SingleChildScrollView(
         padding: AppLayoutSpacing.pageScrollPadding(
           context,
           left: 16,
           top: 8,
           right: 16,
         ),
-        children: [
-          for (var i = 0; i < cards.length; i++) ...[
-            if (i != 0) const SizedBox(height: 14),
-            cards[i],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < cards.length; i++) ...[
+              if (i != 0) const SizedBox(height: 14),
+              cards[i],
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

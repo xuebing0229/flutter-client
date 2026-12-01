@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -12,7 +11,7 @@ class AvatarCropPage extends StatefulWidget {
     super.key,
   });
 
-  final Future<String?> Function() pickImage;
+  final Future<Uint8List?> Function() pickImage;
 
   @override
   State<AvatarCropPage> createState() => _AvatarCropPageState();
@@ -36,13 +35,13 @@ class _AvatarCropPageState extends State<AvatarCropPage> {
 
   Future<void> _selectAndPrepareImage() async {
     try {
-      final path = await widget.pickImage();
+      final bytes = await widget.pickImage();
       if (!mounted) return;
-      if (path == null) {
+      if (bytes == null) {
         Navigator.of(context).pop();
         return;
       }
-      await _prepareImage(path);
+      await _prepareImage(bytes);
     } on FormatException catch (error) {
       if (!mounted) return;
       setState(() => _loadError = error.message);
@@ -52,9 +51,8 @@ class _AvatarCropPageState extends State<AvatarCropPage> {
     }
   }
 
-  Future<void> _prepareImage(String path) async {
+  Future<void> _prepareImage(Uint8List source) async {
     try {
-      final source = await File(path).readAsBytes();
       final decoded = img.decodeImage(source);
       if (decoded == null) {
         throw const FormatException('无法识别这张图片。');
@@ -78,15 +76,6 @@ class _AvatarCropPageState extends State<AvatarCropPage> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _loadError = '图片加载失败：$error');
-    } finally {
-      if (Platform.isAndroid) {
-        try {
-          final temp = File(path);
-          if (await temp.exists()) await temp.delete();
-        } catch (_) {
-          // Selected Android images are temporary cache files.
-        }
-      }
     }
   }
 
@@ -154,7 +143,13 @@ class _AvatarCropPageState extends State<AvatarCropPage> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
                       child: Text(
-                        '拖动图片调整位置，双指缩放。圆框里的部分会作为头像。',
+                        switch (Theme.of(context).platform) {
+                          TargetPlatform.windows ||
+                          TargetPlatform.macOS ||
+                          TargetPlatform.linux =>
+                            '拖动图片调整位置，滚轮缩放。圆框里的部分会作为头像。',
+                          _ => '拖动图片调整位置，双指缩放。圆框里的部分会作为头像。',
+                        },
                         textAlign: TextAlign.center,
                         style: TextStyle(color: colors.onSurfaceVariant),
                       ),

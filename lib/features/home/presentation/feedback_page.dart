@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -6,7 +5,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-import '../../../core/portability/data_portability_file_bridge.dart';
+import '../../shared/data/receipt_style_image_bridge.dart';
+import 'feedback_link_opener.dart';
 
 /// Public feedback form. This is a fixed, non-user-generated destination.
 const feedbackFormUrl = 'https://v.wjx.cn/vm/YXtnlrL.aspx';
@@ -19,10 +19,9 @@ class FeedbackPage extends StatefulWidget {
 }
 
 class _FeedbackPageState extends State<FeedbackPage> {
-  static const _externalLink = MethodChannel('app.feedback');
   final GlobalKey _posterKey = GlobalKey();
-  final DataPortabilityFileBridge _fileBridge =
-      const DataPortabilityFileBridge();
+  final ReceiptStyleImageBridge _fileBridge =
+      const ReceiptStyleImageBridge();
   bool _saving = false;
 
   void _message(String message) {
@@ -34,20 +33,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
 
   Future<void> _openForm() async {
     try {
-      if (Platform.isAndroid) {
-        await _externalLink.invokeMethod<void>(
-          'openUrl',
-          <String, String>{'url': feedbackFormUrl},
-        );
-      } else if (Platform.isWindows) {
-        await Process.start(
-          'explorer.exe',
-          <String>[feedbackFormUrl],
-          mode: ProcessStartMode.detached,
-        );
-      } else {
-        throw UnsupportedError('暂不支持在当前设备打开浏览器');
-      }
+      await openFeedbackLink(feedbackFormUrl);
     } catch (error) {
       _message('无法打开反馈链接：$error');
     }

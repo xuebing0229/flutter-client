@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import '../../../core/account/account_store.dart';
-import '../../../core/changelog/adventurer_news.dart';
 import '../../../core/desktop_pet/desktop_pet_service.dart';
 import '../../../core/features/app_feature_store.dart';
 import '../../../core/notifications/order_deadline_reminder_service.dart';
@@ -114,19 +113,7 @@ class _SettingsPageState extends State<SettingsPage>
     }
   }
 
-  Future<void> _showNewsHistory() async {
-    final build = await const AdventurerNewsStore().installedBuild();
-    if (!mounted) return;
-    await showAdventurerNewsDialog(
-      context,
-      history: true,
-      notice: AdventurerNewsNotice(
-        previousBuild: 0,
-        currentBuild: build,
-        entries: newsBetweenBuilds(0, build),
-      ),
-    );
-  }
+  Future<void> _showNewsHistory() => showAdventurerNewsHistory(context);
 
   @override
   void dispose() {

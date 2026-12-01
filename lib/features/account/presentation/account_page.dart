@@ -1,15 +1,11 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
-import 'package:image/image.dart' as img;
 
 import '../../../core/account/account_models.dart';
 import '../../../core/account/account_store.dart';
-import '../../../core/portability/data_portability_file_bridge.dart';
 import '../../../core/sync/sync_coordinator.dart';
 import '../../shared/presentation/spotlight_guide.dart';
 import 'account_common_views.dart';
-import 'avatar_crop_page.dart';
+import 'account_avatar_editor.dart';
 import 'share_account_device_page.dart';
 
 class AccountPage extends StatefulWidget {
@@ -35,62 +31,13 @@ class AccountPage extends StatefulWidget {
 }
 
 class _AccountPageState extends State<AccountPage> {
-  static const DataPortabilityFileBridge _fileBridge =
-      DataPortabilityFileBridge();
-
   bool _avatarBusy = false;
 
   Future<void> _pickAvatar() async {
     if (_avatarBusy) return;
     setState(() => _avatarBusy = true);
     try {
-      final cropped = await Navigator.of(context).push<Uint8List>(
-        MaterialPageRoute<Uint8List>(
-          builder: (_) => AvatarCropPage(
-            pickImage: _fileBridge.pickImage,
-          ),
-        ),
-      );
-      if (!mounted || cropped == null) return;
-
-      final croppedImage = img.decodeImage(cropped);
-      if (croppedImage == null) {
-        throw const FormatException('头像裁剪结果无效。');
-      }
-
-      var processed = croppedImage;
-      if (processed.width > 320 || processed.height > 320) {
-        processed = processed.width >= processed.height
-            ? img.copyResize(processed, width: 320)
-            : img.copyResize(processed, height: 320);
-      }
-
-      var encoded = img.encodeJpg(processed, quality: 82);
-      if (encoded.length > 192 * 1024) {
-        encoded = img.encodeJpg(processed, quality: 72);
-      }
-      if (encoded.length > 192 * 1024) {
-        processed = processed.width >= processed.height
-            ? img.copyResize(processed, width: 256)
-            : img.copyResize(processed, height: 256);
-        encoded = img.encodeJpg(processed, quality: 72);
-      }
-
-      await widget.store.setAccountAvatarBytes(encoded);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('头像已更新，并会随账号数据同步')),
-      );
-    } on FormatException catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('头像更新失败：$error')),
-      );
+      await editAccountAvatar(context, save: widget.store.setAccountAvatarBytes);
     } finally {
       if (mounted) setState(() => _avatarBusy = false);
     }

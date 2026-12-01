@@ -287,6 +287,9 @@ class WebAccountStore extends ChangeNotifier {
   Future<void> renameAccount(String name) =>
       _sessionController().renameAccount(name);
 
+  Future<void> setAccountAvatarBytes(List<int> bytes) =>
+      _sessionController().setAccountAvatarBytes(bytes);
+
   Future<void> changePassword({
     required String currentPassword,
     required String newPassword,

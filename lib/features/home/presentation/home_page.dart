@@ -377,19 +377,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _showAdventurerNewsOnce() async {
     if (_newsPromptAttempted || !mounted) return;
     _newsPromptAttempted = true;
-    try {
-      final notice = await widget.newsStore.pending();
-      if (!mounted || notice == null) return;
-      final acknowledged = await showAdventurerNewsDialog(
-        context,
-        notice: notice,
-      );
-      if (acknowledged) {
-        await widget.newsStore.acknowledge(notice.currentBuild);
-      }
-    } catch (_) {
-      // A changelog popup must never break or overwrite work data.
-    }
+    await showPendingAdventurerNews(context, widget.newsStore);
   }
 
   Future<void> _prepareQuickStartGuide() async {

@@ -622,8 +622,8 @@ const adventurerNewsCatalog = <AdventurerNewsEntry>[
   ),
   AdventurerNewsEntry(
     introducedBuild: 265,
-    title: '设置与同步页面统一',
-    description: '网页版和客户端使用同一套设置与设备同步页面布局，完整备份统一保留在设置中，同步操作入口一致。',
+    title: '网页版与客户端功能统一',
+    description: '设置与设备同步共用页面布局，完整备份统一保留在设置中。网页版可修改头像、查看更新见闻提示和提交问题反馈，复用客户端界面。',
   ),
 ];
 
