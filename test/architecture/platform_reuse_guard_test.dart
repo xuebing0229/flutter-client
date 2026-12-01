@@ -517,6 +517,11 @@ void main() {
         expect(host, contains('buildWorkspaceDesktopContent('));
         expect(host, contains('pushEditor: pushWorkspaceOrderEditor'));
         expect(host, contains('desktopEditorBlocksAdd'));
+        expect(host, contains('selectWorkspaceTab('));
+        expect(host, contains('selectWorkspaceTool('));
+        expect(host, contains('openWorkspaceMobileTool('));
+        expect(host, contains('refreshWorkspaceFeatureNavigation('));
+        expect(host, contains('finishWorkspaceGuide('));
         expect(host, isNot(contains('class _DesktopContentNavigatorObserver')));
       }
       final shared = source('lib/features/home/presentation/workspace_desktop_navigation.dart');

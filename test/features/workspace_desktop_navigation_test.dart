@@ -43,9 +43,6 @@ class _Harness extends StatefulWidget {
 class _HarnessState extends State<_Harness>
     with WorkspaceDesktopNavigation<_Harness> {
   @override
-  String? get desktopToolSelection => null;
-
-  @override
   void initState() {
     super.initState();
     initializeWorkspaceDesktopNavigation();

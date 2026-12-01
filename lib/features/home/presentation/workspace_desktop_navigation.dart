@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 /// Native nested desktop navigator, shared by every workspace host.
 /// Narrow screens still push editors on the main navigator.
 mixin WorkspaceDesktopNavigation<T extends StatefulWidget> on State<T> {
-  String? get desktopToolSelection;
+  String? desktopToolSelection;
 
   bool _guidePreviewRouteOpen = false;
   bool _guidePreviewUsesDesktopNavigator = false;
@@ -30,6 +30,62 @@ mixin WorkspaceDesktopNavigation<T extends StatefulWidget> on State<T> {
   bool get desktopEditorBlocksAdd =>
       desktopAddEditorOpen || _desktopContentHasNestedRoute ||
       _desktopRootRefreshPending;
+
+  /// Same native route reset on either a tab or a tool selection.
+  void selectWorkspaceTab(VoidCallback selectTab) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      selectTab();
+      desktopToolSelection = null;
+      desktopAddEditorOpen = false;
+      replaceDesktopContentNavigator();
+    });
+  }
+
+  void selectWorkspaceTool(String? tool) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      desktopToolSelection = tool;
+      desktopAddEditorOpen = false;
+      replaceDesktopContentNavigator();
+    });
+  }
+
+  void openWorkspaceMobileTool(String tool, Widget Function(String) buildPage) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => buildPage(tool)),
+    );
+  }
+
+  /// Close an unavailable tool, otherwise retain the current editor when
+  /// feature settings change. Tab availability is resolved by the host.
+  void refreshWorkspaceFeatureNavigation({
+    required VoidCallback repairTab,
+    required bool petFocusAvailable,
+    required String petFocusTool,
+  }) {
+    setState(() {
+      repairTab();
+      if (!petFocusAvailable && desktopToolSelection == petFocusTool) {
+        desktopToolSelection = null;
+        replaceDesktopContentNavigator();
+      } else {
+        refreshDesktopCollectionRootIfNeeded();
+      }
+    });
+  }
+
+  Future<void> finishWorkspaceGuide({
+    required VoidCallback clearGuidedOrder,
+    required VoidCallback openOrders,
+  }) async {
+    await closeGuidePreviewRoute();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    setState(clearGuidedOrder);
+    openOrders();
+    await WidgetsBinding.instance.endOfFrame;
+  }
 
   Widget buildWorkspaceDesktopContent({
     required Widget tabBody,

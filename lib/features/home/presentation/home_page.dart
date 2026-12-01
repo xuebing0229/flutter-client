@@ -124,8 +124,6 @@ class _HomePageState extends State<HomePage>
       const CollectionViewPreferences();
 
   bool _desktopNavigationOpen = true;
-  @override
-  String? desktopToolSelection;
   Timer? _saveDebounce;
   Timer? _reminderDebounce;
   Timer? _focusPersistenceHeartbeat;
@@ -443,16 +441,10 @@ class _HomePageState extends State<HomePage>
     );
   }
 
-  Future<void> _finishGuideNavigation() async {
-    await closeGuidePreviewRoute();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    if (_guidedOrderId != null) {
-      setState(() => _guidedOrderId = null);
-    }
-    _selectDesktopTab(0);
-    await WidgetsBinding.instance.endOfFrame;
-  }
+  Future<void> _finishGuideNavigation() => finishWorkspaceGuide(
+    clearGuidedOrder: () => _guidedOrderId = null,
+    openOrders: () => _selectDesktopTab(0),
+  );
 
   Future<void> _showFirstRunGuideOnce() async {
     if (await _hintStore.hasSeenFirstRunGuide(widget.accountId)) return;
@@ -744,20 +736,13 @@ class _HomePageState extends State<HomePage>
       _notificationPermissionChecked = false;
     }
 
-    setState(() {
-      _index = 0;
-      final petFocusAvailable =
-          (Platform.isWindows &&
-              widget.featureStore.enabled(AppFeature.desktopPet)) ||
-          widget.featureStore.enabled(AppFeature.focus);
-      if (!petFocusAvailable &&
-          desktopToolSelection == AppToolMenu.desktopPetTool) {
-        desktopToolSelection = null;
-        replaceDesktopContentNavigator();
-      } else {
-        refreshDesktopCollectionRootIfNeeded();
-      }
-    });
+    refreshWorkspaceFeatureNavigation(
+      repairTab: () => _index = 0,
+      petFocusAvailable:
+          (Platform.isWindows && widget.featureStore.enabled(AppFeature.desktopPet)) ||
+          widget.featureStore.enabled(AppFeature.focus),
+      petFocusTool: AppToolMenu.desktopPetTool,
+    );
 
     _scheduleSave();
     _scheduleReminderSync();
@@ -1242,15 +1227,8 @@ class _HomePageState extends State<HomePage>
     _syncCoordinator.notifySettingsChanged();
   }
 
-  void _selectDesktopTab(int value) {
-    FocusManager.instance.primaryFocus?.unfocus();
-    setState(() {
-      _index = value;
-      desktopToolSelection = null;
-      desktopAddEditorOpen = false;
-      replaceDesktopContentNavigator();
-    });
-  }
+  void _selectDesktopTab(int value) =>
+      selectWorkspaceTab(() => _index = value);
 
   Future<void> _openOrderFromFocus(String orderId) => openWorkspaceFocusOrder(
     context: context,
@@ -1263,14 +1241,7 @@ class _HomePageState extends State<HomePage>
     featureStore: widget.featureStore,
   );
 
-  void _selectDesktopTool(String? tool) {
-    FocusManager.instance.primaryFocus?.unfocus();
-    setState(() {
-      desktopToolSelection = tool;
-      desktopAddEditorOpen = false;
-      replaceDesktopContentNavigator();
-    });
-  }
+  void _selectDesktopTool(String? tool) => selectWorkspaceTool(tool);
 
   Widget _buildDesktopToolPage(String tool) {
     final common = buildWorkspaceCommonToolPage(
@@ -1337,13 +1308,8 @@ class _HomePageState extends State<HomePage>
   }
 
 
-  void _openMobileTool(String tool) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => _buildDesktopToolPage(tool),
-      ),
-    );
-  }
+  void _openMobileTool(String tool) =>
+      openWorkspaceMobileTool(tool, _buildDesktopToolPage);
 
   Widget _mainTabPage(String id) {
     return buildWorkspaceMainPage(
