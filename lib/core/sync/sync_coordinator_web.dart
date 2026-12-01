@@ -14,6 +14,7 @@ import 'sync_record_local_change.dart';
 import 'sync_coordinator_view.dart';
 import 'sync_workspace_engine.dart';
 import 'sync_operation_queue.dart';
+import 'sync_record_maintenance.dart';
 import 'workspace_restore_transaction.dart';
 import '../portability/app_backup_data.dart';
 import 'portable_sync_workspace_validator.dart';
@@ -134,6 +135,14 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
     ];
   }
 
+  SyncRecordMaintenance get _recordMaintenance => SyncRecordMaintenance(
+    accountId: accountId, deviceId: deviceId, mergeEngine: _mergeEngine,
+    settingsRecordId: settingsRecordId,
+    writeRecord: (record) {
+      _records[record.kind]![record.id] = record;
+    },
+  );
+
   Future<void> initialize({
     bool seedLocalWorkspace = true,
     bool seedLocalSettings = true,
@@ -164,23 +173,11 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
         }
       }
 
-      final current = _workspaceEngine.captureEntities();
       if (!_awaitingInitialRemoteWorkspace) {
-        for (final kind in SyncEntityKind.values) {
-          if (kind == SyncEntityKind.settings && !seedLocalSettings) continue;
-          final records = _records[kind]!;
-          for (final entry in current[kind]!.entries) {
-            records.putIfAbsent(
-              entry.key,
-              () => SyncRecord.bootstrap(
-                kind: kind,
-                id: entry.key,
-                values: entry.value,
-                deviceId: deviceId,
-              ).copyWith(accountId: accountId),
-            );
-          }
-        }
+        await _recordMaintenance.seedWorkspace(
+          local: _workspaceEngine.captureEntities(), records: _records,
+          seedSettings: seedLocalSettings,
+        );
       }
 
       _initialized = true;
@@ -300,7 +297,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
     await _enqueue(() async => _replaceRecordsFromWorkspace(incoming));
   }
 
-  void _replaceRecordsFromWorkspace(List<Map<String, dynamic>>? incoming) {
+  Future<void> _replaceRecordsFromWorkspace(List<Map<String, dynamic>>? incoming) async {
     _awaitingInitialRemoteWorkspace = false;
     for (final kind in SyncEntityKind.values) {
       _records[kind]!.clear();
@@ -311,20 +308,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
     }
 
     final current = _workspaceEngine.captureEntities();
-    for (final kind in SyncEntityKind.values) {
-      final records = _records[kind]!;
-      for (final entry in current[kind]!.entries) {
-        records.putIfAbsent(
-          entry.key,
-          () => SyncRecord.bootstrap(
-            kind: kind,
-            id: entry.key,
-            values: entry.value,
-            deviceId: deviceId,
-          ).copyWith(accountId: accountId),
-        );
-      }
-    }
+    await _recordMaintenance.seedWorkspace(local: current, records: _records);
 
     _lastEntityValues = current;
     _rebuildConflicts();
@@ -368,7 +352,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
             await applyWorkspace();
           },
           commitSyncHistory: () async {
-            _replaceRecordsFromWorkspace(backup.syncRecords!);
+            await _replaceRecordsFromWorkspace(backup.syncRecords!);
             await commitWorkspaceSnapshot();
           },
           rollbackWorkspace: () async {
@@ -490,6 +474,12 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
   }
 
   Future<void> _applyAllRecords() async {
+    final maintenance = _recordMaintenance;
+    await maintenance.prepareForApply(
+      records: _records,
+      captureLocal: _workspaceEngine.captureEntities,
+      awaitingInitialRemoteWorkspace: _awaitingInitialRemoteWorkspace,
+    );
     for (final kind in SyncEntityKind.values) {
       final error = await _workspaceEngine.applyEntityRecords(
         kind,
@@ -497,6 +487,9 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
       );
       if (error != null) _lastError = error;
     }
+    await maintenance.persistFocusNormalization(
+      _records[SyncEntityKind.focusSession]!, focusStore.sessions,
+    );
   }
 
   void _rebuildConflicts() {

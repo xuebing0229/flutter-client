@@ -20,7 +20,6 @@ import '../../features/products/state/product_store.dart';
 import 'account_sync_record_store.dart';
 import 'embedded_syncthing_bridge.dart';
 import 'portable_sync_workspace_validator.dart';
-import 'sync_entity_codec.dart';
 import 'sync_gc_ack_store.dart';
 import 'sync_merge_engine.dart';
 import 'sync_models.dart';
@@ -29,6 +28,7 @@ import 'sync_record_local_change.dart';
 import 'sync_reference_image_gc.dart';
 import 'sync_workspace_engine.dart';
 import 'sync_operation_queue.dart';
+import 'sync_record_maintenance.dart';
 
 import 'workspace_restore_transaction.dart';
 
@@ -1470,39 +1470,19 @@ class SyncCoordinator extends ChangeNotifier {
       recordsByKind[kind] = records;
     }
 
+    final maintenance = _recordMaintenance;
     if (seedMissing && !_awaitingInitialRemoteWorkspace) {
-      final localEntities = _captureEntities();
-      for (final kind in SyncEntityKind.values) {
-        if (kind == SyncEntityKind.settings && !seedSettings) continue;
-        await _seedMissing(
-          kind: kind,
-          local: localEntities[kind]!,
-          records: recordsByKind[kind]!,
-        );
-      }
-    }
-
-    await _migrateLegacyFeatureSettings(recordsByKind[SyncEntityKind.settings]!);
-
-    // Schema upgrades can add fields to an existing entity. If the local
-    // object already has the new field but the older sync record does not,
-    // normal change detection sees no edit (for example missing vs null) and
-    // would leave the record permanently incomplete. Backfill those fields
-    // before applying/exporting so the portable history exactly represents
-    // the current workspace.
-    if (!_awaitingInitialRemoteWorkspace) {
-      final localEntities = _captureEntities();
-      for (final kind in SyncEntityKind.values) {
-        await _backfillMissingRecordFields(
-          kind: kind,
-          local: localEntities[kind]!,
-          records: recordsByKind[kind]!,
-        );
-      }
-      await _removeSupersededLegacySettings(
-        recordsByKind[SyncEntityKind.settings]!,
+      await maintenance.seedWorkspace(
+        local: _captureEntities(), records: recordsByKind,
+        seedSettings: seedSettings,
       );
     }
+
+    await maintenance.prepareForApply(
+      records: recordsByKind,
+      captureLocal: _captureEntities,
+      awaitingInitialRemoteWorkspace: _awaitingInitialRemoteWorkspace,
+    );
 
     _applyingRemote = true;
     try {
@@ -1513,8 +1493,8 @@ class SyncCoordinator extends ChangeNotifier {
       _applyingRemote = false;
     }
 
-    await _persistFocusNormalization(
-      recordsByKind[SyncEntityKind.focusSession]!,
+    await maintenance.persistFocusNormalization(
+      recordsByKind[SyncEntityKind.focusSession]!, focusStore.sessions,
     );
 
     var gcChanged = false;
@@ -1851,120 +1831,13 @@ class SyncCoordinator extends ChangeNotifier {
     }
   }
 
-  Future<void> _seedMissing({
-    required SyncEntityKind kind,
-    required Map<String, Map<String, dynamic>> local,
-    required Map<String, SyncRecord> records,
-  }) async {
-    for (final entry in local.entries) {
-      if (records.containsKey(entry.key)) continue;
-      final record = SyncRecord.bootstrap(
-        kind: kind,
-        id: entry.key,
-        values: entry.value,
-        deviceId: deviceId,
-      );
-      await _recordStore.write(accountId: accountId, record: record);
-      records[entry.key] = record;
-    }
-  }
-
-  Future<void> _backfillMissingRecordFields({
-    required SyncEntityKind kind,
-    required Map<String, Map<String, dynamic>> local,
-    required Map<String, SyncRecord> records,
-  }) async {
-    for (final entry in local.entries) {
-      final record = records[entry.key];
-      if (record == null || record.isDeleted) continue;
-
-      final fields = <String, SyncFieldValue>{...record.fields};
-      var changed = false;
-      for (final valueEntry in entry.value.entries) {
-        final field = valueEntry.key;
-        if (field == 'id' || fields.containsKey(field)) continue;
-        fields[field] = SyncFieldValue(
-          value: valueEntry.value,
-          clock: SyncClock.empty().tick(deviceId),
-          updatedBy: deviceId,
-        );
-        changed = true;
-      }
-      if (!changed) continue;
-
-      final migrated = SyncRecord(
-        accountId: record.accountId,
-        kind: kind,
-        id: record.id,
-        fields: Map<String, SyncFieldValue>.unmodifiable(fields),
-        operations: record.operations,
-        conflicts: record.conflicts,
-      );
-      await _recordStore.write(accountId: accountId, record: migrated);
-      records[entry.key] = migrated;
-    }
-  }
-
-  Future<void> _removeSupersededLegacySettings(
-    Map<String, SyncRecord> records,
-  ) async {
-    final record = records[settingsRecordId];
-    if (record == null || !record.fields.containsKey('uiStyle')) return;
-    if (!record.fields.containsKey('uiTexture') &&
-        !record.conflicts.containsKey('uiTexture')) {
-      return;
-    }
-
-    final fields = <String, SyncFieldValue>{...record.fields}
-      ..remove('uiTexture');
-    final conflicts = <String, SyncConflict>{...record.conflicts}
-      ..remove('uiTexture');
-    final migrated = SyncRecord(
-      accountId: record.accountId,
-      kind: record.kind,
-      id: record.id,
-      fields: Map<String, SyncFieldValue>.unmodifiable(fields),
-      operations: record.operations,
-      conflicts: Map<String, SyncConflict>.unmodifiable(conflicts),
-    );
-    await _recordStore.write(accountId: accountId, record: migrated);
-    records[settingsRecordId] = migrated;
-  }
-
-  Future<void> _migrateLegacyFeatureSettings(
-    Map<String, SyncRecord> records,
-  ) async {
-    final record = records[settingsRecordId];
-    if (record == null) return;
-
-    final legacy = record.fields['features']?.value;
-    if (legacy is! Map) return;
-
-    final before = _mergeEngine.materialize(record);
-    if (before == null) return;
-    final next = <String, dynamic>{...before};
-    var changed = false;
-
-    for (final entry in legacy.entries) {
-      final name = entry.key;
-      final value = entry.value;
-      if (name is! String || value is! bool) continue;
-      final field = 'feature.$name';
-      if (record.fields.containsKey(field)) continue;
-      next[field] = value;
-      changed = true;
-    }
-    if (!changed) return;
-
-    final migrated = _mergeEngine.applyLocalSnapshot(
-      record: record,
-      previousValues: before,
-      nextValues: next,
-      deviceId: deviceId,
-    );
-    await _recordStore.write(accountId: accountId, record: migrated);
-    records[settingsRecordId] = migrated;
-  }
+  SyncRecordMaintenance get _recordMaintenance => SyncRecordMaintenance(
+    accountId: accountId, deviceId: deviceId, mergeEngine: _mergeEngine,
+    settingsRecordId: settingsRecordId,
+    writeRecord: (record) => _recordStore.write(
+      accountId: accountId, record: record,
+    ),
+  );
 
   Future<void> _applyEntityRecords(
     SyncEntityKind kind,
@@ -1972,28 +1845,6 @@ class SyncCoordinator extends ChangeNotifier {
   ) async {
     final error = await _workspaceEngine.applyEntityRecords(kind, records);
     if (error != null) _lastError = error;
-  }
-
-  Future<void> _persistFocusNormalization(
-    Map<String, SyncRecord> records,
-  ) async {
-    for (final session in focusStore.sessions) {
-      final record = records[session.id];
-      if (record == null) continue;
-      final previous = _mergeEngine.materialize(record);
-      if (previous == null) continue;
-      final next = SyncEntityCodec.focusSessionToFields(session);
-      if (syncJsonEquals(previous, next)) continue;
-
-      final updated = _mergeEngine.applyLocalSnapshot(
-        record: record,
-        previousValues: previous,
-        nextValues: next,
-        deviceId: deviceId,
-      );
-      await _recordStore.write(accountId: accountId, record: updated);
-      records[session.id] = updated;
-    }
   }
 
   List<SyncConflictView> _collectConflicts(

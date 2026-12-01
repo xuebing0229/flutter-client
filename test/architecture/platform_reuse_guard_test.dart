@@ -44,6 +44,10 @@ void main() {
         final text = source(path);
         expect(text, contains('SyncWorkspaceEngine'));
         expect(text, contains('SyncOperationQueue()'));
+        expect(text, contains('SyncRecordMaintenance('));
+        expect(text, contains('.seedWorkspace('));
+        expect(text, contains('.prepareForApply('));
+        expect(text, contains('.persistFocusNormalization('));
         expect(text, contains('_operationQueue.enqueue('));
         expect(text, isNot(contains('final completer = Completer<T>();')));
         expect(text, contains('flushLocalSyncKind('));
