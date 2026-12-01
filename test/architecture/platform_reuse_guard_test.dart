@@ -159,6 +159,11 @@ void main() {
       for (final platform in ['native', 'web']) {
         expect(source('lib/features/orders/data/order_reference_image_store_$platform.dart'),
             contains('ReferenceImageRules.createMetadata('));
+        final referenceStore = source(
+          'lib/features/orders/data/order_reference_image_store_$platform.dart',
+        );
+        expect(referenceStore, contains('importReferenceImageBatch<'));
+        expect(referenceStore, contains('deleteReferenceAssetBatch('));
         expect(source('lib/features/imports/data/screenshot_import_history_$platform.dart'),
             contains('validScreenshotPrices('));
       }

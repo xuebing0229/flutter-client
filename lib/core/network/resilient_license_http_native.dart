@@ -43,15 +43,9 @@ class LicenseHttpTransport {
         }
       }
     } on TimeoutException {
-      throw const LicenseHttpTransportException(
-        '连接激活服务器超时，请检查网络后重试。',
-        code: 'timeout',
-      );
+      throw LicenseHttpTransportException.timeout;
     } on SocketException {
-      throw const LicenseHttpTransportException(
-        '暂时无法连接激活服务器，请检查网络后重试。',
-        code: 'network_unavailable',
-      );
+      throw LicenseHttpTransportException.unavailable;
     } on HandshakeException {
       throw const LicenseHttpTransportException(
         '激活服务器的安全连接失败，请稍后重试。',

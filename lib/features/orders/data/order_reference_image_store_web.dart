@@ -31,29 +31,21 @@ class OrderReferenceImageStore {
     final files = await openFiles(
       acceptedTypeGroups: const <XTypeGroup>[typeGroup],
     );
-    if (files.isEmpty) return const <OrderReferenceImage>[];
-
-    final imported = <OrderReferenceImage>[];
-
-    try {
-      for (final file in files) {
+    final imported = await importReferenceImageBatch<XFile>(
+      picked: files,
+      importOne: (file) async {
         final bytes = await file.readAsBytes();
         final metadata = ReferenceImageRules.createMetadata(
           orderId: orderId, name: file.name,
           sizeBytes: bytes.length, random: _random,
         );
         await writeAssetBytes(
-          accountId: accountId,
-          relativePath: metadata.relativePath,
-          bytes: bytes,
+          accountId: accountId, relativePath: metadata.relativePath, bytes: bytes,
         );
-        imported.add(metadata);
-      }
-    } catch (_) {
-      await deleteImages(accountId: accountId, images: imported);
-      rethrow;
-    }
-
+        return metadata;
+      },
+      rollback: (images) => deleteImages(accountId: accountId, images: images),
+    );
     return List<OrderReferenceImage>.unmodifiable(imported);
   }
 
@@ -61,11 +53,14 @@ class OrderReferenceImageStore {
     required String accountId,
     required OrderReferenceImage image,
   }) async {
-    return (await readAssetBytes(
-          accountId: accountId,
-          relativePath: image.relativePath,
-        )) !=
-        null;
+    try {
+      ReferenceImageRules.validateReferencePath(image.relativePath);
+      return (await readAssetBytes(
+        accountId: accountId, relativePath: image.relativePath,
+      )) != null;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<Uint8List?> readAssetBytes({
@@ -90,28 +85,22 @@ class OrderReferenceImageStore {
     required Iterable<OrderReferenceImage> images,
     bool requestScan = true,
   }) async {
-    for (final image in images) {
-      try {
-        ReferenceImageRules.validateAssetPath(image.relativePath);
-        await webAssetDelete(_assetKey(accountId, image.relativePath));
-      } catch (_) {
-        // Stale metadata should not block normal editing.
-      }
-    }
+    await deleteReferenceAssetBatch(
+      paths: images.map((image) => image.relativePath),
+      validatePath: ReferenceImageRules.validateReferencePath,
+      deletePath: (path) => webAssetDelete(_assetKey(accountId, path)),
+    );
   }
 
   Future<void> deleteAssetPaths({
     required String accountId,
     required Iterable<String> relativePaths,
   }) async {
-    for (final path in relativePaths.toSet()) {
-      try {
-        ReferenceImageRules.validateAssetPath(path);
-        await webAssetDelete(_assetKey(accountId, path));
-      } catch (_) {
-        // A stale optional bundle asset must not block the rest of import.
-      }
-    }
+    await deleteReferenceAssetBatch(
+      paths: relativePaths,
+      validatePath: ReferenceImageRules.validateAssetPath,
+      deletePath: (path) => webAssetDelete(_assetKey(accountId, path)),
+    );
   }
 
   Future<void> clearAccountAssets(String accountId) async {

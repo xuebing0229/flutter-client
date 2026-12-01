@@ -26,15 +26,9 @@ class LicenseHttpTransport {
         body: request.responseText ?? '',
       );
     } on TimeoutException {
-      throw const LicenseHttpTransportException(
-        '连接激活服务器超时，请检查网络后重试。',
-        code: 'timeout',
-      );
+      throw LicenseHttpTransportException.timeout;
     } catch (_) {
-      throw const LicenseHttpTransportException(
-        '暂时无法连接激活服务器，请检查网络后重试。',
-        code: 'network_unavailable',
-      );
+      throw LicenseHttpTransportException.unavailable;
     }
   }
 }

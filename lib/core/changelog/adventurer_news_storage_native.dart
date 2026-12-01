@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 
 import '../storage/atomic_file.dart';
+import 'adventurer_news_storage_common.dart';
 
 class AdventurerNewsStorage {
   const AdventurerNewsStorage();
@@ -17,8 +18,7 @@ class AdventurerNewsStorage {
   Future<int?> readLastSeen() async {
     final file = await _file();
     if (!await file.exists()) return null;
-    final value = int.tryParse((await file.readAsString()).trim());
-    return value != null && value >= 0 ? value : null;
+    return parseLastSeenBuild(await file.readAsString());
   }
 
   Future<void> writeLastSeen(int build) async {

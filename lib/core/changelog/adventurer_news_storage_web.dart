@@ -1,4 +1,5 @@
 import '../web/web_platform_bridge.dart';
+import 'adventurer_news_storage_common.dart';
 
 class AdventurerNewsStorage {
   const AdventurerNewsStorage();
@@ -6,10 +7,7 @@ class AdventurerNewsStorage {
   static const _key = 'adventurers-guild.news.last-seen-build.v1';
 
   Future<int?> readLastSeen() async {
-    final raw = webStorageGet(_key);
-    if (raw == null) return null;
-    final value = int.tryParse(raw.trim());
-    return value != null && value >= 0 ? value : null;
+    return parseLastSeenBuild(webStorageGet(_key));
   }
 
   Future<void> writeLastSeen(int build) async {

@@ -28,41 +28,21 @@ class OrderReferenceImageStore {
     required String orderId,
   }) async {
     final picked = await _fileBridge.pickImages();
-    if (picked.isEmpty) return const <OrderReferenceImage>[];
-
-    final imported = <OrderReferenceImage>[];
-    try {
-      for (final image in picked) {
-        imported.add(
-          await _importOne(
-            accountId: accountId,
-            orderId: orderId,
-            picked: image,
-          ),
-        );
-      }
-
-      await _requestScan(accountId);
-      return imported;
-    } catch (_) {
-      await deleteImages(
-        accountId: accountId,
-        images: imported,
-        requestScan: false,
-      );
-      rethrow;
-    } finally {
-      for (final image in picked) {
-        if (!image.temporary) continue;
-        try {
-          final source = File(image.path);
-          if (await source.exists()) await source.delete();
-        } catch (_) {
-          // Android picker copies are cache files. A lingering handle can be
-          // left for normal cache cleanup without affecting the imported copy.
-        }
-      }
-    }
+    return importReferenceImageBatch<PickedLocalImage>(
+      picked: picked,
+      importOne: (image) => _importOne(
+        accountId: accountId, orderId: orderId, picked: image,
+      ),
+      rollback: (images) => deleteImages(
+        accountId: accountId, images: images, requestScan: false,
+      ),
+      afterImport: () => _requestScan(accountId),
+      releasePicked: (image) async {
+        if (!image.temporary) return;
+        final source = File(image.path);
+        if (await source.exists()) await source.delete();
+      },
+    );
   }
 
   Future<OrderReferenceImage> _importOne({
@@ -158,23 +138,19 @@ class OrderReferenceImageStore {
     required Iterable<OrderReferenceImage> images,
     bool requestScan = true,
   }) async {
-    for (final image in images) {
-      try {
-        final file = await localFile(accountId: accountId, image: image);
-        if (await file.exists()) {
-          await file.delete();
-        }
+    await deleteReferenceAssetBatch(
+      paths: images.map((image) => image.relativePath),
+      validatePath: ReferenceImageRules.validateReferencePath,
+      deletePath: (path) async {
+        final file = await _localAssetFile(accountId: accountId, relativePath: path);
+        if (await file.exists()) await file.delete();
         final parent = file.parent;
-        if (await parent.exists()) {
-          final remaining = await parent.list(followLinks: false).isEmpty;
-          if (remaining) {
-            await parent.delete();
-          }
+        if (await parent.exists() &&
+            await parent.list(followLinks: false).isEmpty) {
+          await parent.delete();
         }
-      } catch (_) {
-        // Missing or malformed stale files should not block order editing.
-      }
-    }
+      },
+    );
 
     if (requestScan) {
       await _requestScan(accountId);
@@ -185,18 +161,14 @@ class OrderReferenceImageStore {
     required String accountId,
     required Iterable<String> relativePaths,
   }) async {
-    for (final relativePath in relativePaths.toSet()) {
-      try {
-        final segments = ReferenceImageRules.validateAssetPath(relativePath);
-        final root = await _syncRecordStore.rootDirectory(accountId);
-        final file = File(
-          <String>[root.path, ...segments].join(Platform.pathSeparator),
-        );
+    await deleteReferenceAssetBatch(
+      paths: relativePaths,
+      validatePath: ReferenceImageRules.validateAssetPath,
+      deletePath: (path) async {
+        final file = await _localAssetFile(accountId: accountId, relativePath: path);
         if (await file.exists()) await file.delete();
-      } catch (_) {
-        // A stale optional bundle asset must not block the rest of restore.
-      }
-    }
+      },
+    );
     await _requestScan(accountId);
   }
 

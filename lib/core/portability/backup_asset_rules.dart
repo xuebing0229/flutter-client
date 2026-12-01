@@ -22,7 +22,7 @@ class BackupAssetRules {
     return segments.length == 4 &&
         segments[0] == 'desktop-pet' &&
         segments[1] == 'presets' &&
-        segments.skip(2).every(_safeSegment);
+        segments.skip(2).every(isSafeSegment);
   }
 
   static bool isReferenceAssetPath(String value) {
@@ -31,7 +31,7 @@ class BackupAssetRules {
     return segments.length == 4 &&
         segments[0] == 'assets' &&
         segments[1] == 'order-reference-images' &&
-        segments.skip(2).every(_safeSegment);
+        segments.skip(2).every(isSafeSegment);
   }
 
   static bool isAllowedAssetPath(String value) =>
@@ -71,7 +71,7 @@ class BackupAssetRules {
     return result;
   }
 
-  static bool _safeSegment(String segment) =>
+  static bool isSafeSegment(String segment) =>
       segment.isNotEmpty &&
       segment != '.' &&
       segment != '..' &&

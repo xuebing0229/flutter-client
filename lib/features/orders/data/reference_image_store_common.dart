@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import '../../../core/portability/backup_asset_rules.dart';
 import '../domain/queue_order.dart';
 
 class ReferenceImageRules {
@@ -78,42 +79,69 @@ class ReferenceImageRules {
   }
 
   static List<String> validateReferencePath(String value) {
-    final segments = _safeFourSegmentPath(value, error: '参考图路径无效。');
-    if (segments[0] != 'assets' ||
-        segments[1] != 'order-reference-images') {
+    if (!BackupAssetRules.isReferenceAssetPath(value)) {
       throw const FormatException('参考图路径无效。');
     }
-    return segments;
+    return value.split('/');
   }
 
   static List<String> validateAssetPath(String value) {
-    final segments = _safeFourSegmentPath(value, error: '本地素材路径无效。');
-    final referenceImage =
-        segments[0] == 'assets' && segments[1] == 'order-reference-images';
-    final desktopPet =
-        segments[0] == 'desktop-pet' && segments[1] == 'presets';
-    if (!referenceImage && !desktopPet) {
+    if (!BackupAssetRules.isAllowedAssetPath(value)) {
       throw const FormatException('本地素材路径无效。');
     }
-    return segments;
+    return value.split('/');
   }
 
-  static List<String> _safeFourSegmentPath(
-    String value, {
-    required String error,
-  }) {
-    if (value.contains('\\') || value.startsWith('/')) {
-      throw FormatException(error);
-    }
-    final segments = value.split('/');
-    if (segments.length != 4 || !segments.skip(2).every(isSafeSegment)) {
-      throw FormatException(error);
-    }
-    return segments;
-  }
+  static bool isSafeSegment(String value) =>
+      BackupAssetRules.isSafeSegment(value);
+}
 
-  static bool isSafeSegment(String value) {
-    if (value.isEmpty || value == '.' || value == '..') return false;
-    return RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(value);
+
+/// Native batch-import and cleanup sequence. Storage adapters only supply
+/// the actual file copy or byte write; the transaction is shared.
+Future<List<OrderReferenceImage>> importReferenceImageBatch<T>({
+  required Iterable<T> picked,
+  required Future<OrderReferenceImage> Function(T) importOne,
+  required Future<void> Function(Iterable<OrderReferenceImage>) rollback,
+  Future<void> Function()? afterImport,
+  Future<void> Function(T)? releasePicked,
+}) async {
+  if (picked.isEmpty) return const <OrderReferenceImage>[];
+  final imported = <OrderReferenceImage>[];
+  try {
+    for (final item in picked) {
+      imported.add(await importOne(item));
+    }
+    if (afterImport != null) await afterImport();
+    return imported;
+  } catch (_) {
+    await rollback(imported);
+    rethrow;
+  } finally {
+    if (releasePicked != null) {
+      for (final item in picked) {
+        try {
+          await releasePicked(item);
+        } catch (_) {
+          // Temporary picker files can be reclaimed by the OS.
+        }
+      }
+    }
+  }
+}
+
+/// Missing or malformed stale assets must never prevent normal editing.
+Future<void> deleteReferenceAssetBatch({
+  required Iterable<String> paths,
+  required Future<void> Function(String) deletePath,
+  required List<String> Function(String) validatePath,
+}) async {
+  for (final path in paths.toSet()) {
+    try {
+      validatePath(path);
+      await deletePath(path);
+    } catch (_) {
+      // Keep processing the remaining assets.
+    }
   }
 }
