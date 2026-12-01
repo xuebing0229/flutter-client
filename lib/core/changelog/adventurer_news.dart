@@ -615,6 +615,11 @@ const adventurerNewsCatalog = <AdventurerNewsEntry>[
     title: '网页版玻璃滑动显示修复',
     description: '网页版复用手机端的玻璃滑动保护，避免拉动列表边缘时玻璃模糊效果突然消失。其他主题和正常滚动保持原样。',
   ),
+  AdventurerNewsEntry(
+    introducedBuild: 264,
+    title: '网页设备记录与同步恢复优化',
+    description: '网页恢复登录时刷新当前设备的最后使用时间；重新回到应用或主动同步时核对双方记录，补齐之前错过的同步内容，不反复发送完整数据。',
+  ),
 ];
 
 List<AdventurerNewsEntry> newsBetweenBuilds(

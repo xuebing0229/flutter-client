@@ -97,6 +97,7 @@ class PublicPeerSyncService extends ChangeNotifier {
   bool _disposed = false;
   bool _starting = false;
   bool _syncing = false;
+  bool _reconciliationPending = false;
   bool _connected = false;
   String? _lastError;
   DateTime? _lastSuccessfulSyncAt;
@@ -202,6 +203,32 @@ class PublicPeerSyncService extends ChangeNotifier {
     await _connectRelay();
     if (_relay?.connected == true) {
       await _publishManifest();
+    }
+  }
+
+  /// Explicit sync and foreground resume must reconcile record fingerprints
+  /// even when this device has no local edits. A relay socket being open does
+  /// not imply that the peer received our previous manifest.
+  void requestReconciliation() {
+    if (_disposed || _starting) return;
+    if (_relay == null) {
+      unawaited(start());
+      return;
+    }
+    if (_syncing) {
+      _reconciliationPending = true;
+      return;
+    }
+    unawaited(_publishManifest());
+  }
+
+  void _finishSending() {
+    _syncing = false;
+    if (_disposed) return;
+    notifyListeners();
+    if (_reconciliationPending) {
+      _reconciliationPending = false;
+      requestReconciliation();
     }
   }
 
@@ -315,8 +342,7 @@ class PublicPeerSyncService extends ChangeNotifier {
     } catch (error) {
       _lastError = '发送同步摘要失败：$error';
     } finally {
-      _syncing = false;
-      if (!_disposed) notifyListeners();
+      _finishSending();
     }
   }
 
@@ -384,8 +410,7 @@ class PublicPeerSyncService extends ChangeNotifier {
     } catch (error) {
       _lastError = '发送同步增量失败：$error';
     } finally {
-      _syncing = false;
-      if (!_disposed) notifyListeners();
+      _finishSending();
     }
   }
 
@@ -449,8 +474,7 @@ class PublicPeerSyncService extends ChangeNotifier {
     } catch (error) {
       _lastError = '发送同步数据失败：$error';
     } finally {
-      _syncing = false;
-      if (!_disposed) notifyListeners();
+      _finishSending();
     }
   }
 

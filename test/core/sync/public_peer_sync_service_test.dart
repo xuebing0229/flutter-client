@@ -128,6 +128,88 @@ void main() {
     },
   );
 
+  test('manual reconciliation repairs a missed handshake without local edits',
+      () async {
+    final hub = _RelayHub()..dropMessages = true;
+    final nativeDevice = AccountDevice(
+      id: 'native',
+      name: '手机',
+      platform: 'android',
+      firstSeenAt: DateTime.utc(2026, 1, 1),
+      lastSeenAt: DateTime.utc(2026, 1, 1),
+    );
+    final webDevice = AccountDevice(
+      id: 'web',
+      name: '网页设备',
+      platform: 'web',
+      firstSeenAt: DateTime.utc(2026, 1, 2),
+      lastSeenAt: DateTime.utc(2026, 1, 2),
+    );
+    final updatedWebDevice = webDevice.copyWith(
+      lastSeenAt: DateTime.utc(2026, 12, 1),
+    );
+    var nativeState = _state(devices: {
+      nativeDevice.id: nativeDevice,
+      webDevice.id: webDevice,
+    });
+    var webState = _state(devices: {
+      nativeDevice.id: nativeDevice,
+      webDevice.id: updatedWebDevice,
+    });
+    final records = <Map<String, dynamic>>[
+      {'kind': 'order', 'id': 'order-1', 'value': 2},
+    ];
+    final received = Completer<void>();
+    final webRecords = <Map<String, dynamic>>[];
+    final native = PublicPeerSyncService(
+      accountId: nativeState.accountId,
+      deviceId: nativeDevice.id,
+      captureAccountState: () => nativeState,
+      mergeAccountState: (incoming) async {
+        nativeState = nativeState.merge(incoming);
+      },
+      exportRecords: () async => records,
+      mergeRecords: (_) async {},
+      shouldTargetDevice: (device) => device.platform == 'web',
+      relayFactory: hub.createClient,
+      heartbeatInterval: const Duration(milliseconds: 20),
+    );
+    final web = PublicPeerSyncService(
+      accountId: webState.accountId,
+      deviceId: webDevice.id,
+      captureAccountState: () => webState,
+      mergeAccountState: (incoming) async {
+        webState = webState.merge(incoming);
+      },
+      exportRecords: () async => webRecords,
+      mergeRecords: (incoming) async {
+        webRecords.addAll(incoming);
+        if (!received.isCompleted) received.complete();
+      },
+      relayFactory: hub.createClient,
+      heartbeatInterval: const Duration(milliseconds: 20),
+    );
+    addTearDown(native.dispose);
+    addTearDown(web.dispose);
+    await native.start();
+    await web.start();
+    expect(native.connected, isTrue);
+    expect(web.connected, isTrue);
+    expect(webRecords, isEmpty);
+
+    hub.dropMessages = false;
+    web.requestReconciliation();
+    await received.future.timeout(const Duration(seconds: 2));
+    expect(webRecords, records);
+    expect(nativeState.devices[webDevice.id]!.lastSeenAt,
+        updatedWebDevice.lastSeenAt);
+
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    final count = hub.publishCount;
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(hub.publishCount, count);
+  });
+
   test('daily relay sends only changed SyncRecords', () async {
     final hub = _RelayHub();
     final aDevice = AccountDevice(
@@ -323,6 +405,7 @@ AccountSyncState _state({
 
 class _RelayHub {
   int publishCount = 0;
+  bool dropMessages = false;
 
   final Map<String, Set<_FakeRelayClient>> _listeners =
       <String, Set<_FakeRelayClient>>{};
@@ -350,6 +433,7 @@ class _RelayHub {
     String payload,
   ) {
     publishCount += 1;
+    if (dropMessages) return;
     final targets = List<_FakeRelayClient>.from(
       _listeners[topic] ?? const <_FakeRelayClient>{},
     );

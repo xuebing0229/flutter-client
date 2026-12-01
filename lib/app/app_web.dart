@@ -477,7 +477,8 @@ class _WebWorkspace extends StatefulWidget {
   State<_WebWorkspace> createState() => _WebWorkspaceState();
 }
 
-class _WebWorkspaceState extends State<_WebWorkspace> {
+class _WebWorkspaceState extends State<_WebWorkspace>
+    with WidgetsBindingObserver {
   final QuickStartGuideTargets _quickStartGuideTargets =
       QuickStartGuideTargets();
   String? _guidedOrderId;
@@ -532,6 +533,7 @@ class _WebWorkspaceState extends State<_WebWorkspace> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _syncUi = SyncCoordinator.web(
       accountId: _accountId,
       deviceId: _webDeviceId,
@@ -675,7 +677,8 @@ class _WebWorkspaceState extends State<_WebWorkspace> {
         seedLocalWorkspace: !bootstrapOnly,
         seedLocalSettings: !bootstrapOnly,
       );
-      _startPublicPeerSync();
+      await widget.accountStore.touchCurrentDevice();
+      if (mounted) _startPublicPeerSync();
     } catch (error) {
       if (mounted) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1521,7 +1524,24 @@ class _WebWorkspaceState extends State<_WebWorkspace> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _ready) {
+      unawaited(_resumePeerSync());
+    }
+  }
+
+  Future<void> _resumePeerSync() async {
+    try {
+      await widget.accountStore.touchCurrentDevice();
+    } catch (_) {
+      // A local storage failure must not stop the existing sync connection.
+    }
+    if (mounted) _peerSync?.requestReconciliation();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _saveDebounce?.cancel();
     _orderStore.removeListener(_scheduleSave);
     _productStore.removeListener(_scheduleSave);
@@ -2023,7 +2043,7 @@ class _WebDataPage extends StatelessWidget {
                     label: connected ? '立即同步' : '重新连接并同步',
                     onPressed: peerSync == null
                         ? null
-                        : () => peerSync!.requestSync(immediate: true),
+                        : () => peerSync!.requestReconciliation(),
                   ),
                 ],
               ),

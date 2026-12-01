@@ -248,6 +248,24 @@ class WebAccountStore extends ChangeNotifier {
     );
   }
 
+  /// Local session activity only; never touch timestamps during remote merges.
+  Future<void> touchCurrentDevice() async {
+    final record = _selectedRecord;
+    if (!isUnlocked || record == null) return;
+    final touched = touchAccountDeviceState(
+      record.syncState,
+      deviceId: record.currentDeviceId,
+      createIfMissing: true,
+      defaultName: '网页设备',
+      platform: 'web',
+    );
+    if (identical(touched, record.syncState)) return;
+    _accounts[record.syncState.accountId] =
+        record.copyWith(syncState: touched);
+    await _persist();
+    notifyListeners();
+  }
+
   Future<void> selectLocalAccount(String accountId) =>
       _sessionController().selectLocalAccount(accountId);
 

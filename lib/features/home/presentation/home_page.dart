@@ -1267,6 +1267,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       ++_syncLifecycleGeneration;
       unawaited(_syncCoordinator.activateTransport());
+      _publicPeerSync?.requestReconciliation();
       return;
     }
     if (state == AppLifecycleState.inactive) {
