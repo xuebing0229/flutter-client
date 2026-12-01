@@ -10,6 +10,9 @@ class FocusStore extends ChangeNotifier {
   final List<FocusSession> _sessions = <FocusSession>[];
   final Random _random = Random.secure();
 
+  // JavaScript bitwise shifts are 32-bit; shifting by 32 yields zero.
+  static const int _randomIdLimit = 4294967296;
+
   UnmodifiableListView<FocusSession> get sessions =>
       UnmodifiableListView(_sessions);
 
@@ -35,7 +38,7 @@ class FocusStore extends ChangeNotifier {
     }
     final now = DateTime.now();
     final session = FocusSession(
-      id: 'focus_${now.toUtc().microsecondsSinceEpoch.toRadixString(36)}_${_random.nextInt(1 << 32).toRadixString(36)}',
+      id: 'focus_${now.toUtc().microsecondsSinceEpoch.toRadixString(36)}_${_random.nextInt(_randomIdLimit).toRadixString(36)}',
       startedAt: now,
       endedAt: null,
       orderId: order?.id,
