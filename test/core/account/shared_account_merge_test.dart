@@ -1,5 +1,4 @@
 import 'package:flutter_app/core/account/account_local_state.dart';
-import 'package:flutter_app/core/account/account_models.dart';
 import 'package:flutter_app/core/account/account_session_controller.dart';
 import 'package:flutter_app/core/account/account_session_logic.dart';
 import 'package:flutter_app/core/account/account_state_mutations.dart';

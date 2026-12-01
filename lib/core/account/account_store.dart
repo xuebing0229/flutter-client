@@ -730,32 +730,16 @@ class AccountStore extends ChangeNotifier {
         break;
       }
     }
-    final preferredId = preferredDeviceId?.trim();
-    final safePreferredId =
-        preferredId != null &&
-            preferredId.length >= 16 &&
-            !incoming.isRevoked(preferredId)
-        ? preferredId
-        : null;
-    final newDeviceId =
-        safePreferredId ??
-        (installationDeviceId != null &&
-                !incoming.isRevoked(installationDeviceId)
-            ? installationDeviceId
-            : rememberedDeviceId != null &&
-                  !incoming.isRevoked(rememberedDeviceId)
-            ? rememberedDeviceId
-            : _randomId());
-
-    // A locally removed account keeps only its device marker so rejoining the
-    // same account can reuse the existing app-device identity. A revoked
-    // physical device still rejoins under a fresh app-device ID, while its
-    // locally known tombstones are still authoritative safety history. Do not
-    // replace that history with an older transfer/backup snapshot, otherwise
-    // a stale package could resurrect devices that were already unshared.
+    // Keep locally known revocations even when an older package is adopted.
     final baseState = existing == null
         ? incoming
         : existing.syncState.merge(incoming);
+    final newDeviceId = selectAccountAdoptionDeviceId(
+      state: baseState, preferredDeviceId: preferredDeviceId,
+      installationDeviceId: installationDeviceId,
+      rememberedDeviceId: rememberedDeviceId,
+      newDeviceId: _randomId,
+    );
     final devices = <String, AccountDevice>{...baseState.devices};
 
     devices[newDeviceId] = AccountDevice(

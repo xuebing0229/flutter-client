@@ -152,9 +152,15 @@ class WebAccountStore extends ChangeNotifier {
     bool stayLoggedIn = false,
     String? preferredDeviceId,
   }) async {
+    if (!incoming.hasCredentials) {
+      throw const FormatException('同步账号缺少登录信息，不能加入。');
+    }
     final existing = _accounts[incoming.accountId];
-    if (existing != null) {
-      final merged = existing.syncState.merge(incoming);
+    final previousSelected = _selectedAccountId;
+    final previousStatus = status;
+    final merged = existing == null ? incoming : existing.syncState.merge(incoming);
+    String? adoptedDeviceId;
+    if (existing != null && isActiveLocalAccount(existing)) {
       _accounts[incoming.accountId] = existing.copyWith(
         syncState: touchAccountDeviceState(
           merged,
@@ -166,24 +172,17 @@ class WebAccountStore extends ChangeNotifier {
         stayLoggedIn: stayLoggedIn,
       );
     } else {
-      final preferred = preferredDeviceId?.trim();
-      var deviceId =
-          preferred != null &&
-              preferred.length >= 16 &&
-              !incoming.isRevoked(preferred)
-          ? preferred
-          : _deviceIdForAccount(incoming.accountId);
-      if (incoming.isRevoked(deviceId)) {
-        deviceId = _randomDeviceId();
-      }
-      _rememberDeviceId(incoming.accountId, deviceId);
+      final deviceId = selectAccountAdoptionDeviceId(
+        state: merged, preferredDeviceId: preferredDeviceId,
+        rememberedDeviceId: existing == null
+            ? _deviceIdForAccount(incoming.accountId) : null,
+        newDeviceId: _randomDeviceId,
+      );
+      adoptedDeviceId = deviceId;
       _accounts[incoming.accountId] = LocalAccountRecord(
         syncState: touchAccountDeviceState(
-          incoming,
-          deviceId: deviceId,
-          createIfMissing: true,
-          defaultName: '网页设备',
-          platform: 'web',
+          merged, deviceId: deviceId, createIfMissing: true,
+          defaultName: '网页设备', platform: 'web',
         ),
         currentDeviceId: deviceId,
         stayLoggedIn: stayLoggedIn,
@@ -194,7 +193,21 @@ class WebAccountStore extends ChangeNotifier {
       _selectedAccountId = incoming.accountId;
       _restoreStatus();
     }
-    await _persist();
+    try {
+      await _persist();
+    } catch (_) {
+      if (existing == null) {
+        _accounts.remove(incoming.accountId);
+      } else {
+        _accounts[incoming.accountId] = existing;
+      }
+      _selectedAccountId = previousSelected;
+      status = previousStatus;
+      rethrow;
+    }
+    if (adoptedDeviceId != null) {
+      _rememberDeviceId(incoming.accountId, adoptedDeviceId);
+    }
     notifyListeners();
   }
 

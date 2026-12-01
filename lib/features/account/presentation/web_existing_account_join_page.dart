@@ -12,7 +12,6 @@ import '../../../core/account/web_account_transfer_client.dart';
 import '../../../core/account/web_account_store.dart';
 import '../../../core/portability/app_backup_data.dart';
 import '../../../core/portability/web_backup_restore.dart';
-import '../../../core/web/web_platform_bridge.dart';
 import 'account_pairing_widgets.dart';
 
 class WebExistingAccountJoinPage extends StatefulWidget {

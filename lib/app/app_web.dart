@@ -170,7 +170,7 @@ class _WebAccountGateState extends State<_WebAccountGate> {
       AppBackupData? previousBackup;
       try {
         previousBackup = readWebWorkspaceBackup(accountId);
-      } on FormatException {
+      } catch (_) {
         // A damaged old workspace must not block recovery.
       }
       final assets = await prepareWebBackupRestoreAssets(
@@ -461,8 +461,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   String get _accountId => widget.accountStore.accountId!;
   AccountSyncState get _accountState => widget.accountStore.syncSnapshot!;
   String get _webDeviceId => widget.accountStore.currentDeviceId!;
-  String get _workspaceKey =>
-      'adventurers-guild.web.workspace.v2.$_accountId';
+  String get _workspaceKey => webWorkspaceStorageKey(_accountId);
 
   bool _ready = false;
   bool _localDataHealthy = true;

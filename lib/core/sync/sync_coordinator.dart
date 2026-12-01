@@ -399,6 +399,7 @@ class SyncCoordinator extends ChangeNotifier {
     required AppBackupData backup,
     required Future<void> Function() applyWorkspace,
     Directory? assetSourceDirectory,
+    Future<void> Function(Directory staging)? prepareStaging,
   }) {
     if (_disposed || !_initialized) {
       throw StateError('同步协调器尚未准备好，不能恢复同步历史。');
@@ -428,6 +429,7 @@ class SyncCoordinator extends ChangeNotifier {
           backup: backup,
           applyWorkspace: applyWorkspace,
           assetSourceDirectory: assetSourceDirectory,
+          prepareStaging: prepareStaging,
         );
 
         _lastEntityValues = _captureEntities();
@@ -467,6 +469,7 @@ class SyncCoordinator extends ChangeNotifier {
     required AppBackupData backup,
     required Future<void> Function()? applyWorkspace,
     Directory? assetSourceDirectory,
+    Future<void> Function(Directory staging)? prepareStaging,
   }) async {
     PortableSyncWorkspaceValidator.validateBackup(
       backup: backup,
@@ -494,6 +497,7 @@ class SyncCoordinator extends ChangeNotifier {
         accountId: accountId,
         records: records,
         assetSourceDirectory: assetSourceDirectory,
+        prepareStaging: prepareStaging,
         requiredIds: requiredIds,
       );
       return;
@@ -515,6 +519,7 @@ class SyncCoordinator extends ChangeNotifier {
           accountId: accountId,
           records: records,
           assetSourceDirectory: assetSourceDirectory,
+          prepareStaging: prepareStaging,
           requiredIds: requiredIds,
         ),
         rollbackWorkspace: () => applyWorkspaceRestoreSnapshot(

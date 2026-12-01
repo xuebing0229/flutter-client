@@ -28,13 +28,13 @@ class ScreenshotImportHistory {
     );
   }
 
-  Future<Directory> _syncDirectory(String accountId) async {
-    final root = await _store.rootDirectory(accountId);
-    return Directory(
-      '${root.path}${Platform.pathSeparator}auxiliary'
-      '${Platform.pathSeparator}screenshot-import-history-v2',
-    );
-  }
+  Directory _syncDirectoryAt(Directory root) => Directory(
+    '${root.path}${Platform.pathSeparator}auxiliary'
+    '${Platform.pathSeparator}screenshot-import-history-v2',
+  );
+
+  Future<Directory> _syncDirectory(String accountId) async =>
+      _syncDirectoryAt(await _store.rootDirectory(accountId));
 
   Future<Directory> _priceMemoryDirectory(String accountId) async {
     final root = await _store.rootDirectory(accountId);
@@ -50,10 +50,12 @@ class ScreenshotImportHistory {
   Future<void> _writeMarkers({
     required String accountId,
     required Iterable<String> fingerprints,
+    Directory? targetDirectory,
+    bool requestScan = true,
   }) async {
     final values = fingerprints.where((key) => key.isNotEmpty).toSet();
     if (values.isEmpty) return;
-    final directory = await _syncDirectory(accountId);
+    final directory = targetDirectory ?? await _syncDirectory(accountId);
     await directory.create(recursive: true);
     var wrote = false;
     for (final fingerprint in values) {
@@ -68,7 +70,7 @@ class ScreenshotImportHistory {
       );
       wrote = true;
     }
-    if (wrote) {
+    if (wrote && requestScan) {
       try {
         await syncBridge.requestScan(accountId: accountId);
       } catch (_) {
@@ -129,16 +131,44 @@ class ScreenshotImportHistory {
     return synced;
   }
 
+  Future<void> _replaceMarkers({
+    required String accountId,
+    required Iterable<String> fingerprints,
+    required Directory directory,
+    required bool requestScan,
+  }) async {
+    if (await directory.exists()) {
+      await directory.delete(recursive: true);
+    }
+    await _writeMarkers(
+      accountId: accountId, fingerprints: fingerprints,
+      targetDirectory: directory, requestScan: requestScan,
+    );
+  }
+
   Future<void> replaceAll({
     required String accountId,
     required Iterable<String> fingerprints,
   }) async {
-    final values = fingerprints.where((key) => key.isNotEmpty).toSet();
-    final directory = await _syncDirectory(accountId);
-    if (await directory.exists()) {
-      await directory.delete(recursive: true);
-    }
-    await _writeMarkers(accountId: accountId, fingerprints: values);
+    await _replaceMarkers(
+      accountId: accountId, fingerprints: fingerprints,
+      directory: await _syncDirectory(accountId), requestScan: true,
+    );
+    await finishStagedReplacement(accountId);
+  }
+
+  /// The same marker writer, directed into the native atomic restore staging
+  /// directory. Do not notify Syncthing until the complete directory commits.
+  Future<void> stageReplacement({
+    required String accountId,
+    required Iterable<String> fingerprints,
+    required Directory stagingRoot,
+  }) => _replaceMarkers(
+    accountId: accountId, fingerprints: fingerprints,
+    directory: _syncDirectoryAt(stagingRoot), requestScan: false,
+  );
+
+  Future<void> finishStagedReplacement(String accountId) async {
     try {
       final legacy = await _legacyFile(accountId);
       if (await legacy.exists()) await legacy.delete();

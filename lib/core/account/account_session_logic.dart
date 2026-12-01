@@ -4,6 +4,27 @@ import 'dart:typed_data';
 import 'account_local_state.dart';
 import 'account_models.dart';
 
+/// Use the native identity precedence on both platforms, checking the merged
+/// revocation history so an older package cannot resurrect a removed device.
+String selectAccountAdoptionDeviceId({
+  required AccountSyncState state,
+  String? preferredDeviceId,
+  String? installationDeviceId,
+  String? rememberedDeviceId,
+  required String Function() newDeviceId,
+}) {
+  final preferred = preferredDeviceId?.trim();
+  if (preferred != null && preferred.length >= 16 &&
+      !state.isRevoked(preferred)) return preferred;
+  if (installationDeviceId != null && !state.isRevoked(installationDeviceId)) {
+    return installationDeviceId;
+  }
+  if (rememberedDeviceId != null && !state.isRevoked(rememberedDeviceId)) {
+    return rememberedDeviceId;
+  }
+  return newDeviceId();
+}
+
 bool isActiveLocalAccount(LocalAccountRecord? record) =>
     record != null && !record.syncState.isRevoked(record.currentDeviceId);
 

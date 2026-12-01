@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../account/account_models.dart';
+import '../portability/backup_asset_rules.dart';
 import '../storage/atomic_file.dart';
 import '../sync/embedded_syncthing_bridge.dart';
 import '../sync/sync_record_store.dart';
@@ -1436,14 +1437,14 @@ class DesktopPetAccountSync {
     return completer.future;
   }
 
-  Future<File> _manifestFile(String accountId) async {
-    final root = await _recordStore.rootDirectory(accountId);
-    return File(
-      '${root.path}${Platform.pathSeparator}auxiliary'
-      '${Platform.pathSeparator}desktop-pet'
-      '${Platform.pathSeparator}manifest.json',
-    );
-  }
+  File _manifestFileAt(Directory root) => File(
+    '${root.path}${Platform.pathSeparator}auxiliary'
+    '${Platform.pathSeparator}desktop-pet'
+    '${Platform.pathSeparator}manifest.json',
+  );
+
+  Future<File> _manifestFile(String accountId) async =>
+      _manifestFileAt(await _recordStore.rootDirectory(accountId));
 
   Future<void> publish(String accountId) {
     return _enqueue(() => _publishUnlocked(accountId));
@@ -1486,21 +1487,8 @@ class DesktopPetAccountSync {
     }
   }
 
-  Iterable<String> _manifestAssetPaths(Map raw) sync* {
-    final presets = raw['presets'];
-    if (presets is! List) return;
-    for (final preset in presets) {
-      if (preset is! Map) continue;
-      for (final key in const <String>['imageA', 'imageB', 'bubbleImage']) {
-        final value = preset[key];
-        if (value is String &&
-            value.startsWith('desktop-pet/presets/') &&
-            !value.contains('..')) {
-          yield value;
-        }
-      }
-    }
-  }
+  Iterable<String> _manifestAssetPaths(Map raw) =>
+      BackupAssetRules.desktopPetAssetPaths(raw, strict: true);
 
   Future<DesktopPetBackupExport> exportForFullBackup(String accountId) {
     return _enqueue(() async {
@@ -1531,6 +1519,54 @@ class DesktopPetAccountSync {
     });
   }
 
+  /// Reuse the native desktop-pet backup writer for both normal restoration
+  /// and the atomic staging directory used by a full workspace restore.
+  Future<Map<String, dynamic>> _writeFullBackupToRoot({
+    required Object? rawManifest,
+    required Directory extractedRoot,
+    required Directory root,
+    required DateTime revision,
+  }) async {
+    if (rawManifest is! Map || rawManifest['schema'] != 1) {
+      throw const FormatException('桌宠备份设置格式无效。');
+    }
+    final manifest = <String, dynamic>{
+      for (final entry in rawManifest.entries) entry.key.toString(): entry.value,
+      'syncRevision': revision.toIso8601String(),
+    };
+    for (final relative in _manifestAssetPaths(manifest)) {
+      final source = File(
+        <String>[extractedRoot.path, ...relative.split('/')].join(Platform.pathSeparator),
+      );
+      if (!await source.exists()) {
+        throw FormatException('桌宠备份缺少素材：$relative');
+      }
+      final destination = File(
+        <String>[root.path, ...relative.split('/')].join(Platform.pathSeparator),
+      );
+      await destination.parent.create(recursive: true);
+      if (source.absolute.path != destination.absolute.path) {
+        await source.copy(destination.path);
+      }
+    }
+    await atomicWriteString(
+      _manifestFileAt(root),
+      const JsonEncoder.withIndent('  ').convert(manifest),
+    );
+    return manifest;
+  }
+
+  Future<void> stageFullBackup({
+    required Object? rawManifest,
+    required Directory extractedRoot,
+    required Directory stagingRoot,
+  }) async {
+    await _writeFullBackupToRoot(
+      rawManifest: rawManifest, extractedRoot: extractedRoot,
+      root: stagingRoot, revision: DateTime.now().toUtc(),
+    );
+  }
+
   Future<void> restoreFullBackupToAccount({
     required String accountId,
     required Object? rawManifest,
@@ -1538,49 +1574,18 @@ class DesktopPetAccountSync {
     bool applyLocally = false,
   }) {
     return _enqueue(() async {
-      if (rawManifest is! Map || rawManifest['schema'] != 1) {
-        throw const FormatException('桌宠备份设置格式无效。');
-      }
       final root = await _recordStore.rootDirectory(accountId);
       final revision = DateTime.now().toUtc();
-      final manifest = <String, dynamic>{
-        for (final entry in rawManifest.entries)
-          entry.key.toString(): entry.value,
-        'syncRevision': revision.toIso8601String(),
-      };
-
-      for (final relative in _manifestAssetPaths(manifest)) {
-        final source = File(
-          <String>[
-            extractedRoot.path,
-            ...relative.split('/'),
-          ].join(Platform.pathSeparator),
-        );
-        if (!await source.exists()) {
-          throw FormatException('桌宠备份缺少素材：$relative');
-        }
-        final destination = File(
-          <String>[root.path, ...relative.split('/')].join(Platform.pathSeparator),
-        );
-        await destination.parent.create(recursive: true);
-        if (source.absolute.path != destination.absolute.path) {
-          await source.copy(destination.path);
-        }
-      }
-
-      await atomicWriteString(
-        await _manifestFile(accountId),
-        const JsonEncoder.withIndent('  ').convert(manifest),
+      final manifest = await _writeFullBackupToRoot(
+        rawManifest: rawManifest, extractedRoot: extractedRoot,
+        root: root, revision: revision,
       );
-
       if (applyLocally) {
         await settings.restoreFromBackup(
-          rawManifest: manifest,
-          extractedRoot: root,
+          rawManifest: manifest, extractedRoot: root,
         );
         await settings.markAccountSyncRevision(revision);
       }
-
       try {
         await _bridge.requestScan(accountId: accountId);
       } catch (_) {}
@@ -1590,6 +1595,7 @@ class DesktopPetAccountSync {
   Future<void> reconcile(
     String accountId, {
     bool seedLocalIfMissing = false,
+    bool forceRestore = false,
   }) {
     return _enqueue(() async {
       await settings.load();
@@ -1615,7 +1621,8 @@ class DesktopPetAccountSync {
       }
 
       final localRevision = settings.accountSyncRevision;
-      if (localRevision != null && !remoteRevision.isAfter(localRevision)) {
+      if (!forceRestore && localRevision != null &&
+          !remoteRevision.isAfter(localRevision)) {
         return;
       }
 

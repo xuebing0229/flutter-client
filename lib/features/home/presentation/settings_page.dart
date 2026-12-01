@@ -466,9 +466,31 @@ class _SettingsPageState extends State<SettingsPage>
 
       if (!confirmed || !mounted) return;
 
+      final accountId = localAccountId ?? incomingAccount!.accountId;
+      final screenshotHistory = parseScreenshotImportHistory(backup);
+      final desktopPetBackup = backup.settings['desktopPetBackup'];
+      final extractedRoot = importedBundle.extractedDirectory;
+      if (desktopPetBackup != null && extractedRoot == null) {
+        throw const FormatException('桌宠备份缺少随包美术文件。');
+      }
+
       await widget.syncCoordinator.restorePortableBackupForCurrentWorkspace(
         backup: backup,
         assetSourceDirectory: importedBundle.assetDirectory,
+        prepareStaging: (root) async {
+          if (screenshotHistory != null) {
+            await _screenshotImportHistory.stageReplacement(
+              accountId: accountId, fingerprints: screenshotHistory,
+              stagingRoot: root,
+            );
+          }
+          if (desktopPetBackup != null) {
+            await _desktopPetAccountSync.stageFullBackup(
+              rawManifest: desktopPetBackup, extractedRoot: extractedRoot!,
+              stagingRoot: root,
+            );
+          }
+        },
         applyWorkspace: () => applyWorkspaceRestoreSnapshot(
           snapshot: backup,
           orderStore: widget.orderStore,
@@ -483,27 +505,13 @@ class _SettingsPageState extends State<SettingsPage>
         await widget.accountStore.mergeSyncedState(backup.accountSyncState!);
       }
 
-      final screenshotHistory = parseScreenshotImportHistory(backup);
       if (screenshotHistory != null) {
-        await _screenshotImportHistory.replaceAll(
-          accountId: localAccountId ?? incomingAccount!.accountId,
-          fingerprints: screenshotHistory,
-        );
+        await _screenshotImportHistory.finishStagedReplacement(accountId);
       }
-
-      final desktopPetBackup = backup.settings['desktopPetBackup'];
-      if (desktopPetBackup != null) {
-        final extractedRoot = importedBundle.extractedDirectory;
-        if (extractedRoot == null) {
-          throw const FormatException('桌宠备份缺少随包美术文件。');
-        }
-        await _desktopPetAccountSync.restoreFullBackupToAccount(
-          accountId: localAccountId ?? incomingAccount!.accountId,
-          rawManifest: desktopPetBackup,
-          extractedRoot: extractedRoot,
-          applyLocally: Platform.isWindows,
-        );
+      if (desktopPetBackup != null && Platform.isWindows) {
+        await _desktopPetAccountSync.reconcile(accountId, forceRestore: true);
       }
+      if (!mounted) return;
 
       _showMessage(
         importedBundle.includesBundledAssets

@@ -203,6 +203,29 @@ void main() {
     );
   });
 
+  test('failed auxiliary staging preserves the original sync directory', () async {
+    final original = File('${temporary.path}/auxiliary/history.json');
+    await original.parent.create(recursive: true);
+    await original.writeAsString('old');
+    await expectLater(store.replacePortableRecords(
+      accountId: accountId,
+      records: const <Map<String, dynamic>>[],
+      prepareStaging: (root) async {
+        await File('${root.path}/auxiliary/history.json').writeAsString('new');
+        throw StateError('staging failed');
+      },
+    ), throwsStateError);
+    expect(await original.readAsString(), 'old');
+    await store.replacePortableRecords(
+      accountId: accountId,
+      records: const <Map<String, dynamic>>[],
+      prepareStaging: (root) async {
+        await File('${root.path}/auxiliary/history.json').writeAsString('new');
+      },
+    );
+    expect(await original.readAsString(), 'new');
+  });
+
   test('legacy portable restore keeps existing assets when no bundle exists', () async {
     final existing = File(
       '${temporary.path}/assets/order-reference-images/old/old.png',

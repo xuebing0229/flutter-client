@@ -588,6 +588,29 @@ void main() {
       }
     });
 
+    test('backup imports share asset rollback and stage native auxiliary files', () {
+      final web = source('lib/app/app_web.dart');
+      expect(RegExp(r'prepareWebBackupRestoreAssets\(').allMatches(web).length, 2);
+      expect(web, contains('commitWebAccountPackage('));
+      expect(source('lib/features/account/presentation/web_existing_account_join_page.dart'),
+          contains('commitWebAccountPackage('));
+      final adapter = source('lib/core/portability/web_backup_restore.dart');
+      expect(adapter, contains('BackupRestoreAssets.prepare('));
+      expect(adapter, contains('runWorkspaceRestoreTransaction('));
+      final settings = source('lib/features/home/presentation/settings_page.dart');
+      expect(settings, contains('prepareStaging:'));
+      expect(settings, contains('stageReplacement('));
+      expect(settings, contains('stageFullBackup('));
+      expect(source('lib/core/sync/sync_record_store.dart'),
+          contains('await prepareStaging(staging)'));
+      for (final path in [
+        'lib/core/account/account_store.dart',
+        'lib/core/account/web_account_store.dart',
+      ]) {
+        expect(source(path), contains('selectAccountAdoptionDeviceId('));
+      }
+    });
+
     test('backup export validates reference assets with the native rules', () {
       for (final path in [
         'lib/app/app_web.dart',

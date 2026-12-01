@@ -187,6 +187,7 @@ class SyncRecordStore {
     Map<SyncEntityKind, Set<String>> requiredIds =
         const <SyncEntityKind, Set<String>>{},
     Directory? assetSourceDirectory,
+    Future<void> Function(Directory staging)? prepareStaging,
   }) async {
     final safeAccountId = requireValidAccountId(accountId);
     final decoded = decodePortableSyncRecords(
@@ -298,6 +299,7 @@ class SyncRecordStore {
           );
         }
 
+        if (prepareStaging != null) await prepareStaging(staging);
         await staging.rename(target.path);
       } catch (_) {
         if (movedPrevious &&
