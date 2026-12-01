@@ -87,6 +87,7 @@ class GuildJoinOption extends StatelessWidget {
     required this.onTap,
     this.secondaryButtonText,
     this.onSecondaryTap,
+    super.key,
   });
 
   final IconData icon;

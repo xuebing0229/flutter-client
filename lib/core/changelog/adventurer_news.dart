@@ -633,7 +633,7 @@ const adventurerNewsCatalog = <AdventurerNewsEntry>[
   AdventurerNewsEntry(
     introducedBuild: 267,
     title: '跨端备份恢复与同步控制',
-    description: '网页版与客户端统一备份校验和恢复流程、同步暂停控制、配对界面及账号加入确认，工作区菜单和新增入口也采用统一实现。',
+    description: '网页版与客户端统一备份校验和恢复流程、同步暂停控制、配对界面及账号加入确认，工作区菜单、新增入口和账号管理也采用统一实现。',
   ),
 ];
 
