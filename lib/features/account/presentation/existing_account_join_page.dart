@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../core/account/account_transfer_service.dart';
+import '../../../core/account/account_package_adoption.dart';
 import '../../../core/account/qr_image_decoder.dart';
 import '../../../core/portability/app_backup_data.dart';
 import '../../../core/portability/data_portability_file_bridge.dart';
@@ -161,10 +162,7 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
 
     try {
       final backup = AppBackupData.decode(source);
-      final account = backup.accountSyncState;
-      if (account == null || !account.hasCredentials) {
-        throw const FormatException('这份数据包没有可用的账号登录信息。');
-      }
+      final account = validateAccountPackage(backup);
 
       final bootstrapOnly = backup.settings['bootstrapOnly'] == true;
       final confirmed = await showDialog<bool>(
