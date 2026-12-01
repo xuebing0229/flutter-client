@@ -928,18 +928,9 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     }
   }
 
-  List<GuildWorkspaceTab> _tabs() {
-    return <GuildWorkspaceTab>[
-      for (final spec in workspaceTabSpecs(widget.featureStore))
-        GuildWorkspaceTab(
-          id: spec.id,
-          label: spec.label,
-          icon: spec.icon,
-          selectedIcon: spec.selectedIcon,
-          page: _tabBody(spec.id),
-        ),
-    ];
-  }
+  List<GuildWorkspaceTab> _tabs() => buildGuildWorkspaceTabs(
+      workspaceTabSpecs(widget.featureStore), _tabBody,
+    );
 
   Widget _tabBody(String id) {
     return buildWorkspaceMainPage(
@@ -1677,22 +1668,10 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       widget.featureStore.abstractEffects,
     );
 
-    final title = _desktopToolSelection == AppToolMenu.feedbackTool
-        ? '问题反馈'
-        : _desktopToolSelection == null
+    final title = _desktopToolSelection == null
         ? current.label
-        : workspaceToolTitle(
-            _desktopToolSelection!,
-            fallback: current.label,
-          );
-
-    final tabBody = IndexedStack(
-      index: selectedIndex,
-      children: [
-        for (final tab in tabs)
-          KeyedSubtree(key: ValueKey(tab.id), child: tab.page),
-      ],
-    );
+        : workspaceToolTitle(_desktopToolSelection!, fallback: current.label);
+    final tabBody = buildGuildWorkspaceTabStack(tabs, selectedIndex);
 
     final desktopBody = _desktopToolSelection == null
         ? tabBody
@@ -1701,48 +1680,22 @@ class _WebWorkspaceState extends State<_WebWorkspace>
             child: _buildWebToolPage(_desktopToolSelection!),
           );
 
-    final drawer = AppDrawer(
-      onSelectTool: _openMobileTool,
+    final menus = GuildWorkspaceMenus(
+      onOpenMobileTool: _openMobileTool,
+      onSelectDesktopTool: _selectDesktopTool,
       onShowTutorial: _showTutorial,
       showFeatureToggle: showFeatureToggle,
-      showPetFocusEntry: showFocus,
+      showFocus: showFocus,
       showDesktopPet: false,
-      accountSubtitle: widget.accountStore.accountName ?? '当前账号',
-    );
-
-    final desktopMenu = AppToolMenu(
-      onSelectTool: _selectDesktopTool,
-      onShowTutorial: _showTutorial,
-      showFeatureToggle: showFeatureToggle,
-      showPetFocusEntry: showFocus,
-      showDesktopPet: false,
-      accountSubtitle: widget.accountStore.accountName ?? '当前账号',
+      accountSubtitle: widget.accountStore.accountName ?? '本地账号',
       selectedTool: _desktopToolSelection,
-      showTrailing: false,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
     );
-
-    final floatingAction = _busy || _desktopToolSelection != null
-        ? null
-        : switch (current.id) {
-            'orders' => FloatingActionButton.extended(
-                key: _quickStartGuideTargets.addOrderKey,
-                onPressed: () => unawaited(
-                    _chooseAddMethod(products: false),
-                  ),
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('新增排单'),
-              ),
-            'products' => FloatingActionButton.extended(
-                key: _quickStartGuideTargets.addProductKey,
-                onPressed: () => unawaited(
-                    _chooseAddMethod(products: true),
-                  ),
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('新增成品'),
-              ),
-            _ => null,
-          };
+    final floatingAction = buildGuildWorkspaceAddAction(
+      tabId: current.id,
+      available: !_busy && _ready && _localDataHealthy && _desktopToolSelection == null,
+      guideTargets: _quickStartGuideTargets,
+      onChooseAdd: _chooseAddMethod,
+    );
 
     final shell = GuildWorkspaceShell(
       tabs: tabs,
@@ -1754,8 +1707,8 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       unavailableBody: buildLocalDataFailure(context, onReturnToAccounts: () => unawaited(widget.accountStore.returnToAccountChooser())),
       mobileBody: tabBody,
       desktopBody: desktopBody,
-      drawer: drawer,
-      desktopToolMenu: desktopMenu,
+      drawer: menus.drawer,
+      desktopToolMenu: menus.desktopMenu,
       desktopNavigationOpen: _desktopNavigationOpen,
       onDesktopNavigationChanged: (value) {
         setState(() => _desktopNavigationOpen = value);

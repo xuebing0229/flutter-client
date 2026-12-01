@@ -136,6 +136,10 @@ void main() {
       final web = source('lib/app/app_web.dart');
       final native = source('lib/features/home/presentation/home_page.dart');
       expect(web, contains('WorkspacePeerSyncSession()'));
+      for (final token in ['buildGuildWorkspaceTabs(', 'buildGuildWorkspaceTabStack(', 'GuildWorkspaceMenus(', 'buildGuildWorkspaceAddAction(']) {
+        expect(web, contains(token));
+        expect(native, contains(token));
+      }
       expect(native, contains('WorkspacePeerSyncSession()'));
       for (final path in [
         'lib/core/sync/sync_coordinator.dart',

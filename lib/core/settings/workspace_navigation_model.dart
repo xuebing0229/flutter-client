@@ -48,12 +48,13 @@ List<WorkspaceTabSpec> workspaceTabSpecs(AppFeatureStore features) => <Workspace
         ),
     ];
 
-String workspaceToolTitle(String tool, {required String fallback}) {
+String workspaceToolTitle(String tool, {required String fallback, bool showDesktopPet = false}) {
   return switch (tool) {
     AppToolMenu.presetTool => '节点＆加价预设',
     AppToolMenu.receiptTool => '生成小票',
     AppToolMenu.featureToggleTool => '附加功能开关',
-    AppToolMenu.desktopPetTool => '专注',
+    AppToolMenu.desktopPetTool => showDesktopPet ? '桌宠' : '专注',
+    AppToolMenu.feedbackTool => '问题反馈',
     AppToolMenu.archiveTool => '归档',
     AppToolMenu.syncTool => '设备同步',
     AppToolMenu.accountTool => '账号与设备',

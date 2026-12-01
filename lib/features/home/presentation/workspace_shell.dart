@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
+import '../../../core/settings/workspace_navigation_model.dart';
 
 import '../../../core/theme/guild_visual_theme.dart';
 import '../../shared/presentation/spotlight_guide.dart';
@@ -310,3 +314,84 @@ Widget buildLocalDataFailure(BuildContext context, {required VoidCallback onRetu
     );
   }
 
+
+/// Common composition for the already shared workspace chrome. Native and web
+/// pass platform capabilities and callbacks, not their own menu or FAB widgets.
+List<GuildWorkspaceTab> buildGuildWorkspaceTabs(
+  List<WorkspaceTabSpec> specs,
+  Widget Function(String id) buildPage,
+) => [
+  for (final spec in specs)
+    GuildWorkspaceTab(
+      id: spec.id, label: spec.label, icon: spec.icon,
+      selectedIcon: spec.selectedIcon, page: buildPage(spec.id),
+    ),
+];
+
+Widget buildGuildWorkspaceTabStack(List<GuildWorkspaceTab> tabs, int index) =>
+    IndexedStack(
+      index: index,
+      children: [
+        for (final tab in tabs)
+          KeyedSubtree(key: ValueKey(tab.id), child: tab.page),
+      ],
+    );
+
+Widget? buildGuildWorkspaceAddAction({
+  required String tabId,
+  required bool available,
+  required QuickStartGuideTargets guideTargets,
+  required Future<void> Function({required bool products}) onChooseAdd,
+}) {
+  if (!available) return null;
+  return switch (tabId) {
+    'orders' => FloatingActionButton.extended(
+      key: guideTargets.addOrderKey,
+      onPressed: () => unawaited(onChooseAdd(products: false)),
+      icon: const Icon(Icons.add_rounded),
+      label: const Text('新增排单'),
+    ),
+    'products' => FloatingActionButton.extended(
+      key: guideTargets.addProductKey,
+      onPressed: () => unawaited(onChooseAdd(products: true)),
+      icon: const Icon(Icons.add_rounded),
+      label: const Text('新增成品'),
+    ),
+    _ => null,
+  };
+}
+
+class GuildWorkspaceMenus {
+  GuildWorkspaceMenus({
+    required ValueChanged<String> onOpenMobileTool,
+    required ValueChanged<String> onSelectDesktopTool,
+    required VoidCallback onShowTutorial,
+    required bool showFeatureToggle,
+    required bool showFocus,
+    required bool showDesktopPet,
+    required String accountSubtitle,
+    required String? selectedTool,
+  }) : drawer = AppDrawer(
+      onSelectTool: onOpenMobileTool,
+      onShowTutorial: onShowTutorial,
+      showFeatureToggle: showFeatureToggle,
+      showPetFocusEntry: showDesktopPet || showFocus,
+      showDesktopPet: showDesktopPet,
+      accountSubtitle: accountSubtitle,
+    ),
+    desktopMenu = AppToolMenu(
+      onSelectTool: onSelectDesktopTool,
+      onShowTutorial: onShowTutorial,
+      showFeatureToggle: showFeatureToggle,
+      showPetFocusEntry: showDesktopPet || showFocus,
+      showDesktopPet: showDesktopPet,
+      accountSubtitle: accountSubtitle,
+      selectedTool: selectedTool == AppToolMenu.themeColorTool
+          ? AppToolMenu.settingsTool : selectedTool,
+      showTrailing: false,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
+    );
+
+  final Widget drawer;
+  final Widget desktopMenu;
+}

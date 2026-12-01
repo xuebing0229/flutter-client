@@ -1703,16 +1703,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = <GuildWorkspaceTab>[
-      for (final spec in workspaceTabSpecs(widget.featureStore))
-        GuildWorkspaceTab(
-          id: spec.id,
-          label: spec.label,
-          icon: spec.icon,
-          selectedIcon: spec.selectedIcon,
-          page: _mainTabPage(spec.id),
-        ),
-    ];
+    final tabs = buildGuildWorkspaceTabs(
+      workspaceTabSpecs(widget.featureStore), _mainTabPage,
+    );
 
     if (_index >= tabs.length) _index = 0;
 
@@ -1725,21 +1718,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       widget.featureStore.abstractMode,
       widget.featureStore.abstractEffects,
     );
-    final title = switch (_desktopToolSelection) {
-      AppToolMenu.desktopPetTool => showDesktopPet ? '桌宠' : '专注',
-      AppToolMenu.feedbackTool => '问题反馈',
-      null => current.label,
-      final tool => workspaceToolTitle(tool, fallback: current.label),
-    };
+    final title = _desktopToolSelection == null
+        ? current.label
+        : workspaceToolTitle(_desktopToolSelection!,
+            fallback: current.label, showDesktopPet: showDesktopPet);
     final useDesktopLayout = MediaQuery.sizeOf(context).width >= 900;
 
-    final tabBody = IndexedStack(
-      index: _index,
-      children: [
-        for (final tab in tabs)
-          KeyedSubtree(key: ValueKey(tab.id), child: tab.page),
-      ],
-    );
+    final tabBody = buildGuildWorkspaceTabStack(tabs, _index);
 
     final desktopContent = Navigator(
       key: _desktopContentNavigatorKey,
@@ -1754,53 +1739,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
     );
 
-    final drawer = AppDrawer(
-      onSelectTool: _openMobileTool,
+    final menus = GuildWorkspaceMenus(
+      onOpenMobileTool: _openMobileTool,
+      onSelectDesktopTool: _selectDesktopTool,
       onShowTutorial: () => unawaited(_showTutorial()),
       showFeatureToggle: showFeatureToggle,
-      showPetFocusEntry: showDesktopPet || showFocus,
+      showFocus: showFocus,
       showDesktopPet: showDesktopPet,
       accountSubtitle: widget.accountStore.accountName ?? '本地账号',
+      selectedTool: _desktopToolSelection,
     );
-
-    final desktopMenu = AppToolMenu(
-      onSelectTool: _selectDesktopTool,
-      onShowTutorial: () => unawaited(_showTutorial()),
-      showFeatureToggle: showFeatureToggle,
-      showPetFocusEntry: showDesktopPet || showFocus,
-      showDesktopPet: showDesktopPet,
-      accountSubtitle: widget.accountStore.accountName ?? '本地账号',
-      selectedTool: _desktopToolSelection == AppToolMenu.themeColorTool
-          ? AppToolMenu.settingsTool
-          : _desktopToolSelection,
-      showTrailing: false,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
+    final floatingAction = buildGuildWorkspaceAddAction(
+      tabId: current.id,
+      available: _ready && _localDataHealthy &&
+          _desktopToolSelection == null &&
+          !(useDesktopLayout && (_desktopAddEditorOpen ||
+            _desktopContentHasNestedRoute || _desktopRootRefreshPending)),
+      guideTargets: _quickStartGuideTargets,
+      onChooseAdd: _chooseAddMethod,
     );
-
-    final floatingAction = !_ready ||
-            !_localDataHealthy ||
-            _desktopToolSelection != null ||
-            (useDesktopLayout &&
-                (_desktopAddEditorOpen ||
-                    _desktopContentHasNestedRoute ||
-                    _desktopRootRefreshPending))
-        ? null
-        : switch (current.id) {
-            'orders' => FloatingActionButton.extended(
-                key: _quickStartGuideTargets.addOrderKey,
-                onPressed: () =>
-                      unawaited(_chooseAddMethod(products: false)),
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('新增排单'),
-              ),
-            'products' => FloatingActionButton.extended(
-                key: _quickStartGuideTargets.addProductKey,
-                onPressed: () => unawaited(_chooseAddMethod(products: true)),
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('新增成品'),
-              ),
-            _ => null,
-          };
 
     final shell = GuildWorkspaceShell(
       tabs: tabs,
@@ -1812,8 +1769,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       unavailableBody: buildLocalDataFailure(context, onReturnToAccounts: () => unawaited(widget.accountStore.returnToAccountChooser())),
       mobileBody: tabBody,
       desktopBody: desktopContent,
-      drawer: drawer,
-      desktopToolMenu: desktopMenu,
+      drawer: menus.drawer,
+      desktopToolMenu: menus.desktopMenu,
       desktopNavigationOpen: _desktopNavigationOpen,
       onDesktopNavigationChanged: _setDesktopNavigationOpen,
       toolSelected: _desktopToolSelection != null,
