@@ -1319,25 +1319,17 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   Future<void> _importBackup(BuildContext context) async {
     if (_busy) return;
 
-    final imported = await _backupReader.pickAndRead();
-    if (imported == null) return;
-
     setState(() => _busy = true);
     try {
+      final imported = await _backupReader.pickAndRead();
+      if (imported == null || !mounted || !context.mounted) return;
       final backup = imported.backup;
-      validateBackupForCurrentAccount(
-        backup: backup,
-        currentAccountId: _accountId,
-      );
-      PortableSyncWorkspaceValidator.validateBackup(
-        backup: backup, accountId: _accountId,
-      );
       final backupAccount = backup.accountSyncState;
-      if (!context.mounted) return;
-      final confirmed = await confirmFullBackupRestore(
-        context, backup: backup, includesAssets: imported.includesAssets,
+      final confirmed = await confirmValidatedFullBackupRestore(
+        context, backup: backup, currentAccountId: _accountId,
+        includesAssets: imported.includesAssets,
       );
-      if (confirmed != true) return;
+      if (!confirmed || !mounted || !context.mounted) return;
 
       _restoringBackup = true;
       _saveDebounce?.cancel();
@@ -1449,7 +1441,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('导入失败：$error'),
+          content: Text(fullBackupRestoreErrorMessage(error)),
           behavior: SnackBarBehavior.floating,
         ),
       );
