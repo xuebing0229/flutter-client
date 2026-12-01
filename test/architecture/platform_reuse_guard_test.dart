@@ -249,7 +249,32 @@ void main() {
         'lib/core/theme/theme_palette_transfer_service_native.dart',
         'lib/core/theme/theme_palette_transfer_service_web.dart',
       ]) {
-        expect(source(path), contains('ThemePaletteTransferCodec'));
+        expect(source(path), contains('extends ThemePaletteTransferServiceBase'));
+        expect(source(path), contains('readPreset('));
+      }
+      final themeTransfer = source(
+        'lib/core/theme/theme_palette_transfer_service_common.dart',
+      );
+      expect(themeTransfer, contains('codec.encodeShareCode('));
+      expect(themeTransfer, contains('codec.encodeFile('));
+      expect(themeTransfer, contains('validateThemePresetFileName('));
+
+      for (final path in [
+        'lib/features/shared/data/receipt_style_image_bridge_native.dart',
+        'lib/features/shared/data/receipt_style_image_bridge_web.dart',
+      ]) {
+        expect(source(path), contains('PngImageExporter().export('));
+      }
+      expect(
+        source('lib/features/home/presentation/theme_share_image_exporter.dart'),
+        contains('typedef ThemeShareImageExporter = PngImageExporter;'),
+      );
+      for (final path in [
+        'lib/core/portability/png_image_exporter_native.dart',
+        'lib/core/portability/png_image_exporter_web.dart',
+      ]) {
+        expect(source(path), contains('class PngImageExporter'));
+
       }
 
       for (final path in <String>[

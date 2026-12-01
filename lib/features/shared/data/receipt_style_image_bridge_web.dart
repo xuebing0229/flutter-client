@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../../../core/web/web_platform_bridge.dart';
+import '../../../core/portability/png_image_exporter.dart';
 import 'receipt_style_image_types.dart';
 
 class ReceiptStyleImageBridge {
@@ -18,12 +19,5 @@ class ReceiptStyleImageBridge {
   Future<bool> exportImage({
     required String fileName,
     required Uint8List bytes,
-  }) async {
-    webDownloadBytes(
-      fileName: fileName,
-      bytes: bytes,
-      mimeType: 'image/png',
-    );
-    return true;
-  }
+  }) => const PngImageExporter().export(fileName: fileName, bytes: bytes);
 }

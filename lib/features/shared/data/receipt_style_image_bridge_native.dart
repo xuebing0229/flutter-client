@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../../../core/portability/data_portability_file_bridge.dart';
+import '../../../core/portability/png_image_exporter.dart';
 import 'receipt_style_image_types.dart';
 
 class ReceiptStyleImageBridge {
@@ -34,10 +35,5 @@ class ReceiptStyleImageBridge {
   Future<bool> exportImage({
     required String fileName,
     required Uint8List bytes,
-  }) {
-    return _files.exportImage(
-      fileName: fileName,
-      bytes: bytes,
-    );
-  }
+  }) => const PngImageExporter().export(fileName: fileName, bytes: bytes);
 }

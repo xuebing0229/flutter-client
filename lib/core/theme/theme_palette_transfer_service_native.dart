@@ -1,34 +1,33 @@
 import 'dart:io';
 
 import '../portability/data_portability_file_bridge.dart';
-import 'app_theme_palette.dart';
+import 'theme_palette_transfer_service_common.dart';
 import 'theme_palette_transfer_codec.dart';
 
-class ThemePaletteTransferService {
+class ThemePaletteTransferService extends ThemePaletteTransferServiceBase {
   const ThemePaletteTransferService({
     ThemePaletteTransferCodec codec = const ThemePaletteTransferCodec(),
     DataPortabilityFileBridge fileBridge = const DataPortabilityFileBridge(),
-  })  : _codec = codec,
-        _fileBridge = fileBridge;
+  })  : _fileBridge = fileBridge,
+        super(codec);
 
-  final ThemePaletteTransferCodec _codec;
   final DataPortabilityFileBridge _fileBridge;
 
-  String shareCode(AppThemePalette palette) => _codec.encodeShareCode(palette);
-  SharedThemePreset decode(String raw) => _codec.decode(raw);
-
-  Future<bool> exportPalette(AppThemePalette palette) async {
+  @override
+  Future<bool> savePresetFile({
+    required String fileName,
+    required String source,
+  }) async {
     final temporary =
         await Directory.systemTemp.createTemp('adventurers-guild-theme-');
-    final safeName = safeThemePresetFileName(palette.name);
     final file = File(
-      '${temporary.path}${Platform.pathSeparator}$safeName.agtheme',
+      '${temporary.path}${Platform.pathSeparator}$fileName',
     );
     try {
-      await file.writeAsString(_codec.encodeFile(palette), flush: true);
+      await file.writeAsString(source, flush: true);
       return await _fileBridge.exportLocalFile(
         sourcePath: file.path,
-        fileName: '$safeName.agtheme',
+        fileName: fileName,
         mimeType: 'application/json',
       );
     } finally {
@@ -38,13 +37,13 @@ class ThemePaletteTransferService {
     }
   }
 
+  @override
   Future<SharedThemePreset?> importFromFile() async {
     final picked = await _fileBridge.pickThemePresetFile();
     if (picked == null) return null;
     final file = File(picked.path);
     try {
-      validateThemePresetFileName(picked.name);
-      return _codec.decode(await file.readAsString());
+      return await readPreset(fileName: picked.name, read: file.readAsString);
     } finally {
       if (picked.temporary) {
         try {
