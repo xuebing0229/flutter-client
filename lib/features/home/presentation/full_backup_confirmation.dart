@@ -2,6 +2,35 @@ import 'package:flutter/material.dart';
 
 import '../../../core/portability/app_backup_data.dart';
 import '../../../core/portability/full_backup_logic.dart';
+import '../../../core/sync/portable_sync_workspace_validator.dart';
+
+/// Validate the same complete backup before showing confirmation on either host.
+Future<bool> confirmValidatedFullBackupRestore(BuildContext context, {
+  required AppBackupData backup,
+  required String? currentAccountId,
+  required bool includesAssets,
+}) async {
+  validateBackupForCurrentAccount(
+    backup: backup, currentAccountId: currentAccountId,
+  );
+  final accountId = currentAccountId ?? backup.accountSyncState?.accountId;
+  if (accountId == null) {
+    throw const FormatException('这份备份没有账号归属信息，不能恢复。');
+  }
+  PortableSyncWorkspaceValidator.validateBackup(
+    backup: backup, accountId: accountId,
+  );
+  // Reject malformed auxiliary metadata before any workspace data is replaced.
+  parseScreenshotImportHistory(backup);
+  if (!context.mounted) return false;
+  return confirmFullBackupRestore(
+    context, backup: backup, includesAssets: includesAssets,
+  );
+}
+
+String fullBackupRestoreErrorMessage(Object error) => error is FormatException
+    ? '备份文件无效：${error.message}'
+    : '导入失败：$error';
 
 Future<bool> confirmFullBackupRestore(BuildContext context, {
   required AppBackupData backup,
