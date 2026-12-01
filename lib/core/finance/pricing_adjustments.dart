@@ -119,3 +119,23 @@ String formatPricingNumber(double value) {
   if (value == value.roundToDouble()) return value.toStringAsFixed(0);
   return value.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'[.]$'), '');
 }
+
+bool samePricingAdjustments(
+  List<PricingAdjustment> left,
+  List<PricingAdjustment> right,
+) {
+  if (left.length != right.length) return false;
+  for (var index = 0; index < left.length; index++) {
+    final a = left[index];
+    final b = right[index];
+    if (a.id != b.id ||
+        a.name != b.name ||
+        a.multiplier != b.multiplier ||
+        a.percent != b.percent ||
+        a.fixedAmount != b.fixedAmount) {
+      return false;
+    }
+  }
+  return true;
+}
+

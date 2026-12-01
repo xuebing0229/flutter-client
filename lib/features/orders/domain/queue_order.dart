@@ -143,128 +143,19 @@ class OrderReferenceImage {
   final int sizeBytes;
 }
 
-class QueueOrder {
-  const QueueOrder({
-    required this.id,
-    required this.platform,
-    required this.title,
-    required this.clientName,
-    required this.deadline,
-    required this.nodePresetId,
-    required this.nodePresetSnapshot,
-    required this.currentNodeId,
-    this.currentNodeProgress = 0,
-    this.workStarted = false,
-    this.price = 0,
-    this.feeEnabled = false,
-    this.huajiaLoveLevel = HuajiaLoveLevel.none,
-    this.onlinePercent = 100,
-    this.supplementAmount = 0,
-    this.supplementFeeEnabled = false,
-    this.supplementPricingEnabled = false,
-    this.pricingAdjustments = const <PricingAdjustment>[],
-    this.deductionAmount = 0,
-    this.deductionFeeEnabled = false,
-    this.description = '',
-    this.tags = const <String>[],
-    this.defaultOrder = 0,
-    this.referenceImages = const <OrderReferenceImage>[],
-    this.completedAt,
-    this.settledAt,
-    this.settledIncome,
-    this.archiveOutcome,
-    this.settlementNodeId,
-    this.customRefundAmount,
-    this.isArchived = false,
-    this.isPinned = false,
-  });
-
-  final String id;
-  final CommissionPlatform platform;
-  final String title;
-  final String clientName;
-  final DateTime? deadline;
-  final String nodePresetId;
-  final NodePreset nodePresetSnapshot;
-  final String currentNodeId;
-
-  /// Progress inside the current node, in 10% steps from 0 to 100.
-  final int currentNodeProgress;
-  final bool workStarted;
-
-  /// Older records lack explicit interaction history; infer from surviving progress.
-  bool get hasStarted => workStarted || isCompleted || currentNodeProgress > 0 ||
-      (currentNodeId != notStartedNodeId &&
-          nodePresetSnapshot.nodes.isNotEmpty &&
-          currentNodeId != nodePresetSnapshot.nodes.first.id);
-
-  /// 原始稿价，仅详情页展示。
-  final double price;
-
-  /// 基础稿价是否参与 5% 手续费。
-  final bool feeEnabled;
-
-  /// 画加“真爱永恒”手续费折扣等级。
-  final HuajiaLoveLevel huajiaLoveLevel;
-
-  /// 留档线下时的线上比例。普通平台始终按 100% 参与手续费。
-  final double onlinePercent;
-
-  final double supplementAmount;
-  final bool supplementFeeEnabled;
-
-  /// Whether proportional pricing presets (×N / ±N%) also apply to the supplement.
-  /// Fixed ¥ adjustments never apply to supplements through this switch.
-  final bool supplementPricingEnabled;
-
-  /// Snapshot of the pricing presets applied to this order. Editing the global
-  /// preset library later must not silently change an existing order.
-  final List<PricingAdjustment> pricingAdjustments;
-
-  final double deductionAmount;
-  final bool deductionFeeEnabled;
-
-  final String description;
-
-  /// User-defined labels belong to the order, not to a device's UI state.
-  final List<String> tags;
-
-  /// Stable cross-device order used by the default list sort.
-  ///
-  /// Older records derive this from their timestamp-like entity ID.
-  final int defaultOrder;
-  int get effectiveDefaultOrder =>
-      defaultOrder == 0 ? defaultOrderFromId(id) : defaultOrder;
-
-  final List<OrderReferenceImage> referenceImages;
-  final DateTime? completedAt;
-
-  /// Timestamp when income was finalized by manual archive settlement.
-  final DateTime? settledAt;
-
-  /// Frozen real-income snapshot captured when the order is archived/settled.
-  final double? settledIncome;
-
-  /// Why the order was archived. Null while the order is still active.
-  final OrderArchiveOutcome? archiveOutcome;
-
-  /// Final settlement node used when an order is terminated midway.
-  final String? settlementNodeId;
-
-  /// Manually negotiated refund amount used for custom termination settlement.
-  final double? customRefundAmount;
-
-  final bool isArchived;
-  final bool isPinned;
-
-  bool get isCompleted => completedAt != null;
-
-  NodeDefinition get currentNode =>
-      currentNodeId == notStartedNodeId
-          ? notStartedNode
-          : nodePresetSnapshot.nodeById(currentNodeId);
-
-  int get progressPercent => currentNode.progressPercent;
+/// Shared original commission calculations for orders and products.
+mixin CommissionIncome {
+  CommissionPlatform get platform;
+  double get price;
+  bool get feeEnabled;
+  HuajiaLoveLevel get huajiaLoveLevel;
+  double get onlinePercent;
+  double get supplementAmount;
+  bool get supplementFeeEnabled;
+  bool get supplementPricingEnabled;
+  List<PricingAdjustment> get pricingAdjustments;
+  double get deductionAmount;
+  bool get deductionFeeEnabled;
 
   double get normalizedOnlinePercent => onlinePercent.clamp(0, 100).toDouble();
 
@@ -313,6 +204,142 @@ class QueueOrder {
         deductionAmount: deductionAmount,
         deductionFee: deductionFeeAmount,
       );
+
+}
+
+class QueueOrder with CommissionIncome {
+  const QueueOrder({
+    required this.id,
+    required this.platform,
+    required this.title,
+    required this.clientName,
+    required this.deadline,
+    required this.nodePresetId,
+    required this.nodePresetSnapshot,
+    required this.currentNodeId,
+    this.currentNodeProgress = 0,
+    this.workStarted = false,
+    this.price = 0,
+    this.feeEnabled = false,
+    this.huajiaLoveLevel = HuajiaLoveLevel.none,
+    this.onlinePercent = 100,
+    this.supplementAmount = 0,
+    this.supplementFeeEnabled = false,
+    this.supplementPricingEnabled = false,
+    this.pricingAdjustments = const <PricingAdjustment>[],
+    this.deductionAmount = 0,
+    this.deductionFeeEnabled = false,
+    this.description = '',
+    this.tags = const <String>[],
+    this.defaultOrder = 0,
+    this.referenceImages = const <OrderReferenceImage>[],
+    this.completedAt,
+    this.settledAt,
+    this.settledIncome,
+    this.archiveOutcome,
+    this.settlementNodeId,
+    this.customRefundAmount,
+    this.isArchived = false,
+    this.isPinned = false,
+  });
+
+  final String id;
+  @override
+  final CommissionPlatform platform;
+  final String title;
+  final String clientName;
+  final DateTime? deadline;
+  final String nodePresetId;
+  final NodePreset nodePresetSnapshot;
+  final String currentNodeId;
+
+  /// Progress inside the current node, in 10% steps from 0 to 100.
+  final int currentNodeProgress;
+  final bool workStarted;
+
+  /// Older records lack explicit interaction history; infer from surviving progress.
+  bool get hasStarted => workStarted || isCompleted || currentNodeProgress > 0 ||
+      (currentNodeId != notStartedNodeId &&
+          nodePresetSnapshot.nodes.isNotEmpty &&
+          currentNodeId != nodePresetSnapshot.nodes.first.id);
+
+  /// 原始稿价，仅详情页展示。
+  @override
+  final double price;
+
+  /// 基础稿价是否参与 5% 手续费。
+  @override
+  final bool feeEnabled;
+
+  /// 画加“真爱永恒”手续费折扣等级。
+  @override
+  final HuajiaLoveLevel huajiaLoveLevel;
+
+  /// 留档线下时的线上比例。普通平台始终按 100% 参与手续费。
+  @override
+  final double onlinePercent;
+
+  @override
+  final double supplementAmount;
+  @override
+  final bool supplementFeeEnabled;
+
+  /// Whether proportional pricing presets (×N / ±N%) also apply to the supplement.
+  /// Fixed ¥ adjustments never apply to supplements through this switch.
+  @override
+  final bool supplementPricingEnabled;
+
+  /// Snapshot of the pricing presets applied to this order. Editing the global
+  /// preset library later must not silently change an existing order.
+  @override
+  final List<PricingAdjustment> pricingAdjustments;
+
+  @override
+  final double deductionAmount;
+  @override
+  final bool deductionFeeEnabled;
+
+  final String description;
+
+  /// User-defined labels belong to the order, not to a device's UI state.
+  final List<String> tags;
+
+  /// Stable cross-device order used by the default list sort.
+  ///
+  /// Older records derive this from their timestamp-like entity ID.
+  final int defaultOrder;
+  int get effectiveDefaultOrder =>
+      defaultOrder == 0 ? defaultOrderFromId(id) : defaultOrder;
+
+  final List<OrderReferenceImage> referenceImages;
+  final DateTime? completedAt;
+
+  /// Timestamp when income was finalized by manual archive settlement.
+  final DateTime? settledAt;
+
+  /// Frozen real-income snapshot captured when the order is archived/settled.
+  final double? settledIncome;
+
+  /// Why the order was archived. Null while the order is still active.
+  final OrderArchiveOutcome? archiveOutcome;
+
+  /// Final settlement node used when an order is terminated midway.
+  final String? settlementNodeId;
+
+  /// Manually negotiated refund amount used for custom termination settlement.
+  final double? customRefundAmount;
+
+  final bool isArchived;
+  final bool isPinned;
+
+  bool get isCompleted => completedAt != null;
+
+  NodeDefinition get currentNode =>
+      currentNodeId == notStartedNodeId
+          ? notStartedNode
+          : nodePresetSnapshot.nodeById(currentNodeId);
+
+  int get progressPercent => currentNode.progressPercent;
 
   double get settlementIncome => settledIncome ?? realIncome;
 
@@ -452,3 +479,45 @@ List<String> normalizeOrderTags(Iterable<String> values) {
   }
   return List<String>.unmodifiable(result);
 }
+
+bool sameReferenceImages(
+  List<OrderReferenceImage> left,
+  List<OrderReferenceImage> right,
+) {
+  if (left.length != right.length) return false;
+  for (var index = 0; index < left.length; index++) {
+    final a = left[index];
+    final b = right[index];
+    if (a.id != b.id ||
+        a.fileName != b.fileName ||
+        a.relativePath != b.relativePath ||
+        a.addedAt != b.addedAt ||
+        a.sizeBytes != b.sizeBytes) {
+      return false;
+    }
+  }
+  return true;
+}
+
+
+bool sameNodes(List<NodeDefinition> left, List<NodeDefinition> right) {
+  if (left.length != right.length) return false;
+  for (var index = 0; index < left.length; index++) {
+    final a = left[index];
+    final b = right[index];
+    if (a.id != b.id ||
+        a.name != b.name ||
+        a.iconKey != b.iconKey ||
+        a.colorValue != b.colorValue ||
+        a.progressPercent != b.progressPercent ||
+        a.builtIn != b.builtIn) {
+      return false;
+    }
+  }
+  return true;
+}
+
+
+bool sameNodePresetSnapshot(NodePreset left, NodePreset right) =>
+    left.id == right.id && left.name == right.name &&
+    sameNodes(left.nodes, right.nodes);

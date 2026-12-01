@@ -1233,27 +1233,13 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                     '待收入 ¥${_formatMoney(orders.fold<double>(0, (sum, order) => sum + order.realIncome))}',
                 helpMessage: '长按卡片，可快速进行置顶、归档、删除操作',
                 sortControl: widget.featureStore.sorting
-                    ? PopupMenuButton<_OrderSortMode>(
-                        tooltip: '选择排序方式',
-                        initialValue: _sortMode,
-                        onSelected: (value) {
-                          widget.onSortModeChanged(value.name);
-                        },
-                        itemBuilder: (context) {
-                          return [
-                            for (final mode in _OrderSortMode.values)
-                              PopupMenuItem<_OrderSortMode>(
-                                value: mode,
-                                child: Row(
-                                  children: [
-                                    SizedBox(
-                                      width: 28,
-                                      child: _sortMode == mode
-                                          ? const Icon(
-                                              Icons.check_rounded,
-                                              size: 19,
-                                            )
-                                          : null,
+                    ? collectionSortMenu<_OrderSortMode>(
+                        selected: _sortMode,
+                        modes: _OrderSortMode.values,
+                        label: (mode) => mode.label,
+                        onSelected: (value) => widget.onSortModeChanged(value.name),
+                      )
+                    : null,
                                     ),
                                     Expanded(child: Text(mode.label)),
                                   ],
@@ -1266,109 +1252,20 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                     : null,
                 cardView: widget.cardView,
                 viewControl: widget.featureStore.viewSwitch
-                    ? PopupMenuButton<String>(
-                        tooltip: '切换视图',
-                        initialValue: useOverviewView
-                            ? 'overview'
-                            : useCardView
-                                ? 'card'
-                                : 'list',
-                        onSelected: (value) {
-                          if (value == 'overview') {
-                            widget.onCardViewChanged(false);
-                            widget.onOverviewViewChanged?.call(true);
-                          } else if (value == 'card') {
-                            widget.onOverviewViewChanged?.call(false);
-                            widget.onCardViewChanged(true);
-                          } else {
-                            widget.onOverviewViewChanged?.call(false);
-                            widget.onCardViewChanged(false);
-                          }
-                        },
-                        itemBuilder: (context) => const [
-                          PopupMenuItem(
-                            value: 'list',
-                            child: Text('列表视图'),
-                          ),
-                          PopupMenuItem(
-                            value: 'card',
-                            child: Text('卡片视图'),
-                          ),
-                          PopupMenuItem(
-                            value: 'overview',
-                            child: Text('总概览视图'),
-                          ),
-                        ],
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 8,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                useOverviewView
-                                    ? Icons.view_compact_alt_rounded
-                                    : useCardView
-                                        ? Icons.grid_view_rounded
-                                        : Icons.view_agenda_outlined,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                useOverviewView
-                                    ? '总概览'
-                                    : useCardView
-                                        ? '卡片视图'
-                                        : '列表视图',
-                              ),
-                              const SizedBox(width: 2),
-                              const Icon(
-                                Icons.arrow_drop_down_rounded,
-                                size: 20,
-                              ),
-                            ],
-                          ),
-                        ),
+                    ? collectionViewMenu(
+                        useOverviewView: useOverviewView,
+                        useCardView: useCardView,
+                        onCardViewChanged: widget.onCardViewChanged,
+                        onOverviewViewChanged: widget.onOverviewViewChanged,
                       )
                     : null,
                 ),
               ),
             if (useOverviewView)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Row(
-                  children: [
-                    const Text('每行'),
-                    const SizedBox(width: 8),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: 44,
-                          child: TextFormField(
-                            controller: _overviewColumnsController,
-                            focusNode: _overviewColumnsFocusNode,
-                            keyboardType: TextInputType.number,
-                            textAlign: TextAlign.center,
-                            decoration: const InputDecoration(
-                              isDense: true,
-                            ),
-                            onChanged: (raw) {
-                              final parsed = int.tryParse(raw.trim());
-                              if (parsed == null) return;
-                              widget.onOverviewColumnsChanged
-                                  ?.call(parsed < 1 ? 1 : parsed);
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 5),
-                        const Text('列'),
-                      ],
-                    ),
-                  ],
-                ),
+              CollectionOverviewColumnsField(
+                controller: _overviewColumnsController,
+                focusNode: _overviewColumnsFocusNode,
+                onChanged: widget.onOverviewColumnsChanged,
               ),
           ],
         );

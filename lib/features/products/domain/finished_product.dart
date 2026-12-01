@@ -1,4 +1,3 @@
-import '../../../core/finance/income_calculator.dart';
 import '../../../core/finance/pricing_adjustments.dart';
 import '../../orders/domain/queue_order.dart';
 
@@ -10,7 +9,7 @@ enum ProductSaleType {
   final String label;
 }
 
-class FinishedProduct {
+class FinishedProduct with CommissionIncome {
   const FinishedProduct({
     required this.id,
     required this.title,
@@ -39,19 +38,30 @@ class FinishedProduct {
 
   final String id;
   final String title;
+  @override
   final CommissionPlatform platform;
   final ProductSaleType saleType;
 
   /// 原始售价，仅详情页展示。
+  @override
   final double price;
+  @override
   final bool feeEnabled;
+  @override
   final HuajiaLoveLevel huajiaLoveLevel;
+  @override
   final double onlinePercent;
+  @override
   final double supplementAmount;
+  @override
   final bool supplementFeeEnabled;
+  @override
   final bool supplementPricingEnabled;
+  @override
   final List<PricingAdjustment> pricingAdjustments;
+  @override
   final double deductionAmount;
+  @override
   final bool deductionFeeEnabled;
 
   final String description;
@@ -90,52 +100,6 @@ class FinishedProduct {
     }
     return '已售出 $soldCount';
   }
-
-  double get normalizedOnlinePercent => onlinePercent.clamp(0, 100).toDouble();
-
-  double get offlinePercent => 100 - normalizedOnlinePercent;
-
-  double get pricedBaseAmount =>
-      applyPricingAdjustments(price, pricingAdjustments);
-
-  double get pricedSupplementAmountValue => pricedSupplementAmount(
-        basePrice: price,
-        supplementAmount: supplementAmount,
-        adjustments: pricingAdjustments,
-        participates: supplementPricingEnabled,
-      );
-
-  double get originalTotal =>
-      pricedBaseAmount + pricedSupplementAmountValue - deductionAmount;
-
-  double _feeFor(double amount, bool enabled) {
-    return calculatePlatformServiceFee(
-      amount: amount,
-      feeEnabled: enabled,
-      usesHuajiaRules: platform == CommissionPlatform.huajia,
-      huajiaLoveMultiplier: huajiaLoveLevel.feeMultiplier,
-      usesOnlineOfflineSplit: platform.usesOnlineOfflineSplit,
-      onlinePercent: normalizedOnlinePercent,
-      roundsFeeDownToWholeYuan: platform == CommissionPlatform.mihuashi,
-    );
-  }
-
-  double get serviceFeeAmount => _feeFor(pricedBaseAmount, feeEnabled);
-
-  double get supplementFeeAmount =>
-      _feeFor(pricedSupplementAmountValue, supplementFeeEnabled);
-
-  double get deductionFeeAmount =>
-      _feeFor(deductionAmount, deductionFeeEnabled);
-
-  double get realIncome => calculateAdjustedIncome(
-        basePrice: pricedBaseAmount,
-        baseFee: serviceFeeAmount,
-        supplementAmount: pricedSupplementAmountValue,
-        supplementFee: supplementFeeAmount,
-        deductionAmount: deductionAmount,
-        deductionFee: deductionFeeAmount,
-      );
 
   FinishedProduct copyWith({
     String? title,

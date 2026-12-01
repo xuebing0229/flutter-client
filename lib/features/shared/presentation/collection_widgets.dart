@@ -602,3 +602,143 @@ Future<Set<String>?> showCollectionBulkPicker({
     },
   );
 }
+
+/// Original collection sort and view selectors, shared by orders and products.
+Widget collectionSortMenu<T>({
+  required T selected,
+  required Iterable<T> modes,
+  required String Function(T) label,
+  required ValueChanged<T> onSelected,
+}) => PopupMenuButton<T>(
+                        tooltip: '选择排序方式',
+                        initialValue: selected,
+                        onSelected: (value) {
+                          onSelected(value);
+                        },
+                        itemBuilder: (context) {
+                          return [
+                            for (final mode in modes)
+                              PopupMenuItem<T>(
+                                value: mode,
+                                child: Row(
+                                  children: [
+                                    SizedBox(
+                                      width: 28,
+                                      child: selected == mode
+                                          ? const Icon(
+                                              Icons.check_rounded,
+                                              size: 19,
+                                            );
+
+Widget collectionViewMenu({
+  required bool useOverviewView,
+  required bool useCardView,
+  required ValueChanged<bool> onCardViewChanged,
+  ValueChanged<bool>? onOverviewViewChanged,
+}) => PopupMenuButton<String>(
+                        tooltip: '切换视图',
+                        initialValue: useOverviewView
+                            ? 'overview'
+                            : useCardView
+                                ? 'card'
+                                : 'list',
+                        onSelected: (value) {
+                          if (value == 'overview') {
+                            onCardViewChanged(false);
+                            onOverviewViewChanged?.call(true);
+                          } else if (value == 'card') {
+                            onOverviewViewChanged?.call(false);
+                            onCardViewChanged(true);
+                          } else {
+                            onOverviewViewChanged?.call(false);
+                            onCardViewChanged(false);
+                          }
+                        },
+                        itemBuilder: (context) => const [
+                          PopupMenuItem(
+                            value: 'list',
+                            child: Text('列表视图'),
+                          ),
+                          PopupMenuItem(
+                            value: 'card',
+                            child: Text('卡片视图'),
+                          ),
+                          PopupMenuItem(
+                            value: 'overview',
+                            child: Text('总概览视图'),
+                          ),
+                        ],
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                useOverviewView
+                                    ? Icons.view_compact_alt_rounded
+                                    : useCardView
+                                        ? Icons.grid_view_rounded
+                                        : Icons.view_agenda_outlined,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                useOverviewView
+                                    ? '总概览'
+                                    : useCardView
+                                        ? '卡片视图'
+                                        : '列表视图',
+                              ),
+                              const SizedBox(width: 2),
+                              const Icon(
+                                Icons.arrow_drop_down_rounded,
+                                size: 20,
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+
+class CollectionOverviewColumnsField extends StatelessWidget {
+  const CollectionOverviewColumnsField({
+    required this.controller,
+    required this.focusNode,
+    this.onChanged,
+    super.key,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final ValueChanged<int>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+    child: Row(
+      children: [
+        const Text('每行'),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 44,
+          child: TextFormField(
+            controller: controller,
+            focusNode: focusNode,
+            keyboardType: TextInputType.number,
+            textAlign: TextAlign.center,
+            decoration: const InputDecoration(isDense: true),
+            onChanged: (raw) {
+              final parsed = int.tryParse(raw.trim());
+              if (parsed == null) return;
+              onChanged?.call(parsed < 1 ? 1 : parsed);
+            },
+          ),
+        ),
+        const SizedBox(width: 5),
+        const Text('列'),
+      ],
+    ),
+  );
+}

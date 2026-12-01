@@ -129,25 +129,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     _offlineController.text = formatPercentValue(100 - _onlinePercent);
   }
 
-  bool _samePricingAdjustments(
-    List<PricingAdjustment> left,
-    List<PricingAdjustment> right,
-  ) {
-    if (left.length != right.length) return false;
-    for (var index = 0; index < left.length; index++) {
-      final a = left[index];
-      final b = right[index];
-      if (a.id != b.id ||
-          a.name != b.name ||
-          a.multiplier != b.multiplier ||
-          a.percent != b.percent ||
-          a.fixedAmount != b.fixedAmount) {
-        return false;
-      }
-    }
-    return true;
-  }
-
   void _setOnlinePercent(double value) {
     final clamped = value.clamp(0, 100).toDouble();
     setState(() {
@@ -224,25 +205,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
         ),
       );
     }
-  }
-
-  bool _sameReferenceImages(
-    List<OrderReferenceImage> left,
-    List<OrderReferenceImage> right,
-  ) {
-    if (left.length != right.length) return false;
-    for (var index = 0; index < left.length; index++) {
-      final a = left[index];
-      final b = right[index];
-      if (a.id != b.id ||
-          a.fileName != b.fileName ||
-          a.relativePath != b.relativePath ||
-          a.addedAt != b.addedAt ||
-          a.sizeBytes != b.sizeBytes) {
-        return false;
-      }
-    }
-    return true;
   }
 
   Future<void> _editSupplement(FinishedProduct product) async {
@@ -345,8 +307,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
         _descriptionController.text.trim() != _draftBaseline.description;
     final soldCountChanged = soldCount != _draftBaseline.soldCount;
     final referenceImagesChanged = widget.featureStore.referenceImages &&
-        !_sameReferenceImages(_referenceImages, _draftBaseline.referenceImages);
-    final pricingChanged = !_samePricingAdjustments(
+        !sameReferenceImages(_referenceImages, _draftBaseline.referenceImages);
+    final pricingChanged = !samePricingAdjustments(
       _pricingAdjustments,
       _draftBaseline.pricingAdjustments,
     );
@@ -372,11 +334,11 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
         fields.add('价格');
       }
       if (pricingChanged &&
-          !_samePricingAdjustments(
+          !samePricingAdjustments(
             latest.pricingAdjustments,
             _draftBaseline.pricingAdjustments,
           ) &&
-          !_samePricingAdjustments(_pricingAdjustments, latest.pricingAdjustments)) {
+          !samePricingAdjustments(_pricingAdjustments, latest.pricingAdjustments)) {
         fields.add('加价预设');
       }
       if (descriptionChanged &&

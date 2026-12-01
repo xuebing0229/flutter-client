@@ -197,23 +197,6 @@ class _NodePresetEditorPageState extends State<NodePresetEditorPage> {
     );
   }
 
-  bool _sameNodes(List<NodeDefinition> left, List<NodeDefinition> right) {
-    if (left.length != right.length) return false;
-    for (var index = 0; index < left.length; index++) {
-      final a = left[index];
-      final b = right[index];
-      if (a.id != b.id ||
-          a.name != b.name ||
-          a.iconKey != b.iconKey ||
-          a.colorValue != b.colorValue ||
-          a.progressPercent != b.progressPercent ||
-          a.builtIn != b.builtIn) {
-        return false;
-      }
-    }
-    return true;
-  }
-
   Future<String?> _pickConcurrentResolution(List<String> fields) async {
     final choice = await showDialog<String>(
       context: context,
@@ -304,14 +287,14 @@ class _NodePresetEditorPageState extends State<NodePresetEditorPage> {
 
       final localNameChanged = name != baseline.name;
       final remoteNameChanged = current.name != baseline.name;
-      final localNodesChanged = !_sameNodes(localNodes, baseline.nodes);
-      final remoteNodesChanged = !_sameNodes(current.nodes, baseline.nodes);
+      final localNodesChanged = !sameNodes(localNodes, baseline.nodes);
+      final remoteNodesChanged = !sameNodes(current.nodes, baseline.nodes);
       final nameConflict =
           localNameChanged && remoteNameChanged && name != current.name;
       final nodesConflict =
           localNodesChanged &&
           remoteNodesChanged &&
-          !_sameNodes(localNodes, current.nodes);
+          !sameNodes(localNodes, current.nodes);
       final conflicts = <String>[
         if (nameConflict) '预设名称',
         if (nodesConflict) '节点内容',

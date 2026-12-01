@@ -140,25 +140,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     _offlineController.text = formatPercentValue(100 - _onlinePercent);
   }
 
-  bool _samePricingAdjustments(
-    List<PricingAdjustment> left,
-    List<PricingAdjustment> right,
-  ) {
-    if (left.length != right.length) return false;
-    for (var index = 0; index < left.length; index++) {
-      final a = left[index];
-      final b = right[index];
-      if (a.id != b.id ||
-          a.name != b.name ||
-          a.multiplier != b.multiplier ||
-          a.percent != b.percent ||
-          a.fixedAmount != b.fixedAmount) {
-        return false;
-      }
-    }
-    return true;
-  }
-
   void _setOnlinePercent(double value) {
     final clamped = value.clamp(0, 100).toDouble();
     setState(() {
@@ -248,46 +229,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     }
   }
 
-  bool _sameReferenceImages(
-    List<OrderReferenceImage> left,
-    List<OrderReferenceImage> right,
-  ) {
-    if (left.length != right.length) return false;
-    for (var index = 0; index < left.length; index++) {
-      final a = left[index];
-      final b = right[index];
-      if (a.id != b.id ||
-          a.fileName != b.fileName ||
-          a.relativePath != b.relativePath ||
-          a.addedAt != b.addedAt ||
-          a.sizeBytes != b.sizeBytes) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  bool _sameNodePresetSnapshot(NodePreset left, NodePreset right) {
-    if (left.id != right.id ||
-        left.name != right.name ||
-        left.nodes.length != right.nodes.length) {
-      return false;
-    }
-    for (var index = 0; index < left.nodes.length; index++) {
-      final a = left.nodes[index];
-      final b = right.nodes[index];
-      if (a.id != b.id ||
-          a.name != b.name ||
-          a.iconKey != b.iconKey ||
-          a.colorValue != b.colorValue ||
-          a.progressPercent != b.progressPercent ||
-          a.builtIn != b.builtIn) {
-        return false;
-      }
-    }
-    return true;
-  }
-
   Future<void> _save() async {
     FocusManager.instance.primaryFocus?.unfocus();
     final title = _titleController.text.trim();
@@ -334,11 +275,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     final loveLevelChanged = _huajiaLoveLevel != _draftBaseline.huajiaLoveLevel;
     final onlinePercentChanged =
         _onlinePercent != _draftBaseline.normalizedOnlinePercent;
-    final referenceImagesChanged = !_sameReferenceImages(
+    final referenceImagesChanged = !sameReferenceImages(
       _referenceImages,
       _draftBaseline.referenceImages,
     );
-    final pricingChanged = !_samePricingAdjustments(
+    final pricingChanged = !samePricingAdjustments(
       _pricingAdjustments,
       _draftBaseline.pricingAdjustments,
     );
@@ -366,11 +307,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
         fields.add('稿费');
       }
       if (pricingChanged &&
-          !_samePricingAdjustments(
+          !samePricingAdjustments(
             latest.pricingAdjustments,
             _draftBaseline.pricingAdjustments,
           ) &&
-          !_samePricingAdjustments(_pricingAdjustments, latest.pricingAdjustments)) {
+          !samePricingAdjustments(_pricingAdjustments, latest.pricingAdjustments)) {
         fields.add('加价预设');
       }
       if (descriptionChanged &&
@@ -408,7 +349,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
 
       final remoteNodeChanged =
           latest.nodePresetId != _draftBaseline.nodePresetId ||
-          !_sameNodePresetSnapshot(
+          !sameNodePresetSnapshot(
             latest.nodePresetSnapshot,
             _draftBaseline.nodePresetSnapshot,
           ) ||
@@ -418,7 +359,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           _presetId == latest.nodePresetId &&
           _currentNodeId == latest.currentNodeId &&
           (!presetChanged ||
-              _sameNodePresetSnapshot(
+              sameNodePresetSnapshot(
                 _presetSnapshot,
                 latest.nodePresetSnapshot,
               ));

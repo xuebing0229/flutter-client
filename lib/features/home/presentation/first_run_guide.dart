@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'guide_dialog_common.dart';
+
 import '../../shared/presentation/spotlight_guide.dart';
 
 class _GuideStep {
@@ -52,81 +54,12 @@ Future<void> _showDetailedGuide(
   Future<void> Function()? prepareQuickStart,
   QuickStartGuideActions? actions,
 }) {
-  final size = MediaQuery.sizeOf(context);
-
-  return showDialog<void>(
-    context: context,
-    builder: (dialogContext) {
-      return Dialog(
-        insetPadding: EdgeInsets.symmetric(
-          horizontal: size.width < 600 ? 16 : 48,
-          vertical: 24,
-        ),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: 720,
-            maxHeight: size.height * .86,
-          ),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 22, 16, 16),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.school_outlined,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '画师工作台使用教程',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleLarge
-                                ?.copyWith(fontWeight: FontWeight.w800),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '从接稿、交付到多设备同步，按需要查看对应模块。',
-                            style: TextStyle(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: '关闭',
-                      onPressed: () => Navigator.of(dialogContext).pop(),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1),
-              Expanded(
-                child: ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-                  itemCount: _detailedGuide.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 12),
-                  itemBuilder: (context, index) {
-                    return _DetailedGuideCard(
-                      index: index + 1,
-                      section: _detailedGuide[index],
-                    );
-                  },
-                ),
-              ),
-              const Divider(height: 1),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                child: Wrap(
+  return showGuildGuideDialog(
+    context,
+    title: '画师工作台使用教程',
+    subtitle: '从接稿、交付到多设备同步，按需要查看对应模块。',
+    sections: _detailedGuide,
+      footer: (dialogContext) => Wrap(
                   alignment: WrapAlignment.end,
                   spacing: 8,
                   runSpacing: 8,
@@ -154,18 +87,12 @@ Future<void> _showDetailedGuide(
                       child: const Text('知道了'),
                     ),
                   ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    },
+    ),
   );
 }
 
-const _detailedGuide = <_GuideSection>[
-  _GuideSection(
+const _detailedGuide = <GuideSection>[
+  GuideSection(
     icon: Icons.dashboard_outlined,
     title: '先认识界面',
     body: '主工作区按排单、成品、日程、统计组织工作。',
@@ -175,7 +102,7 @@ const _detailedGuide = <_GuideSection>[
       '排单和成品页右下角的“新增”按钮分别用于创建记录。',
     ],
   ),
-  _GuideSection(
+  GuideSection(
     icon: Icons.manage_accounts_outlined,
     title: '账号与首次登录',
     body: '账号是本地优先的工作空间身份。',
@@ -185,7 +112,7 @@ const _detailedGuide = <_GuideSection>[
       '忘记密码时，可在仍登录的设备“账号与设备”里查看或修改凭据。',
     ],
   ),
-  _GuideSection(
+  GuideSection(
     icon: Icons.playlist_add_check_rounded,
     title: '排单：从接稿到推进',
     body: '一笔排单就是一份从接稿到交付的工作记录。',
@@ -195,7 +122,7 @@ const _detailedGuide = <_GuideSection>[
       '开启附加功能后，顶部可以搜索或排序；长按卡片可置顶、归档、删除，也可以批量处理。',
     ],
   ),
-  _GuideSection(
+  GuideSection(
     icon: Icons.account_tree_outlined,
     title: '节点预设：复用常用流程',
     body: '把常用的工作阶段保存下来，新排单可以直接套用。',
@@ -205,7 +132,7 @@ const _detailedGuide = <_GuideSection>[
       '修改后的预设会用于之后新建的排单；已有排单继续使用原来的节点配置。',
     ],
   ),
-  _GuideSection(
+  GuideSection(
     icon: Icons.image_outlined,
     title: '成品、日程与统计',
     body: '成品适合记录可重复售卖的作品，日程集中查看日期，统计汇总收入。',
@@ -215,7 +142,7 @@ const _detailedGuide = <_GuideSection>[
       '排单或成稿归档后，相关收入才会进入统计；成品也可以单独归档和恢复。',
     ],
   ),
-  _GuideSection(
+  GuideSection(
     icon: Icons.archive_outlined,
     title: '归档与快捷操作',
     body: '归档会把记录移出工作列表，并保留在归档页中。',
@@ -225,7 +152,7 @@ const _detailedGuide = <_GuideSection>[
       '归档页可以查看并恢复；删除会从本地数据移除，不能从归档页恢复。',
     ],
   ),
-  _GuideSection(
+  GuideSection(
     icon: Icons.tune_outlined,
     title: '附加功能与截稿提醒',
     body: '“附加功能开关”用于按工作习惯收起不常用入口。',
@@ -235,7 +162,7 @@ const _detailedGuide = <_GuideSection>[
       '提醒异常时，去“设置 → 截稿提醒”查看状态并运行测试提醒。',
     ],
   ),
-  _GuideSection(
+  GuideSection(
     icon: Icons.sync_alt_rounded,
     title: '设备同步：首次配对',
     body: '同步通过设备到设备的端到端通道进行，可以跨网络连接已配对设备。',
@@ -245,7 +172,7 @@ const _detailedGuide = <_GuideSection>[
       '首次配对时按页面提示保持两边页面打开；显示“首次绑定完成”后，日常同步直接从“设备同步”页进行。',
     ],
   ),
-  _GuideSection(
+  GuideSection(
     icon: Icons.pause_circle_outline_rounded,
     title: '设备同步：日常控制与冲突',
     body: '“设备同步”页同时显示同步开关、连接状态和冲突处理。',
@@ -256,7 +183,7 @@ const _detailedGuide = <_GuideSection>[
       '出现数据冲突时，在同步页逐项选择要保留的设备版本，确认后才会继续合并。',
     ],
   ),
-  _GuideSection(
+  GuideSection(
     icon: Icons.devices_other_outlined,
     title: '账号与设备管理',
     body: '这里管理账号资料、设备名称和设备授权关系。',
@@ -266,7 +193,7 @@ const _detailedGuide = <_GuideSection>[
       '登录页的“移除本机账号记录”会清理当前设备保存的数据和同步目录，其他设备继续保留各自的数据。',
     ],
   ),
-  _GuideSection(
+  GuideSection(
     icon: Icons.inventory_2_outlined,
     title: '设置、备份与恢复',
     body: '同步之外，设置页还提供一份可搬运的完整备份。',
@@ -277,98 +204,6 @@ const _detailedGuide = <_GuideSection>[
     ],
   ),
 ];
-
-class _GuideSection {
-  const _GuideSection({
-    required this.icon,
-    required this.title,
-    required this.body,
-    required this.bullets,
-  });
-
-  final IconData icon;
-  final String title;
-  final String body;
-  final List<String> bullets;
-}
-
-class _DetailedGuideCard extends StatelessWidget {
-  const _DetailedGuideCard({
-    required this.index,
-    required this.section,
-  });
-
-  final int index;
-  final _GuideSection section;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
-    return Material(
-      color: colors.surfaceContainerHighest.withValues(alpha: .38),
-      borderRadius: BorderRadius.circular(18),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: colors.primaryContainer,
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                  child: Icon(section.icon, color: colors.onPrimaryContainer),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '$index. ${section.title}',
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(section.body),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            for (final bullet in section.bullets) ...[
-              Padding(
-                padding: const EdgeInsets.only(left: 4),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 20,
-                      color: colors.primary,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(child: Text(bullet)),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 6),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 ShapeBorder _extendedFabGuideShape(BuildContext context) {
   final themed = FloatingActionButtonTheme.of(context).shape;
