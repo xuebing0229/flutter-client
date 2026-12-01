@@ -21,6 +21,7 @@ import '../core/portability/app_backup_data.dart';
 import '../core/portability/backup_asset_rules.dart';
 import '../core/portability/backup_archive_validation.dart';
 import '../core/portability/web_backup_reader.dart';
+import '../core/portability/web_backup_restore.dart';
 import '../core/portability/full_backup_logic.dart';
 import '../core/sync/public_peer_sync_service.dart';
 import '../core/sync/portable_sync_workspace_validator.dart';
@@ -52,7 +53,6 @@ import '../features/focus/presentation/focus_recovery_dialog.dart';
 import '../features/focus/presentation/focus_panel.dart';
 import '../features/orders/data/node_presets.dart';
 import '../features/orders/data/order_reference_image_store.dart';
-import '../features/orders/domain/queue_order.dart';
 import '../features/orders/state/order_store.dart';
 import '../features/products/state/product_store.dart';
 import '../features/sync/presentation/sync_page_common.dart';
@@ -154,15 +154,9 @@ class _WebAccountGateState extends State<_WebAccountGate> {
       if (imported == null) return;
       final state = validateAccountPackage(imported.backup);
       final accountId = state.accountId;
-      final workspaceKey = 'adventurers-guild.web.workspace.v2.$accountId';
       await ensureAccountPackageCanAdopt(
         hasActiveLocalAccount: widget.accountStore.hasActiveLocalAccount(accountId),
-        hasReadableWorkspace: () async {
-          final source = webStorageGet(workspaceKey);
-          if (source == null || source.trim().isEmpty) return false;
-          AppBackupData.decode(source);
-          return true;
-        },
+        hasReadableWorkspace: () async => readWebWorkspaceBackup(accountId) != null,
       );
       if (!mounted) return;
       if (imported.backup.settings['bootstrapOnly'] != true) {
@@ -173,88 +167,21 @@ class _WebAccountGateState extends State<_WebAccountGate> {
         if (!confirmed || !mounted) return;
       }
 
-      if (imported.includesAssets) {
-        AppBackupData? previousBackup;
-        final previousSource = webStorageGet(workspaceKey);
-        if (previousSource != null && previousSource.trim().isNotEmpty) {
-          try {
-            previousBackup = AppBackupData.decode(previousSource);
-          } catch (_) {
-            // A damaged old workspace must not block a valid replacement.
-          }
-        }
-
-        final importedPaths = <String>{};
-        final importedImages = <OrderReferenceImage>[
-          for (final order in imported.backup.orders) ...order.referenceImages,
-          for (final product in imported.backup.products)
-            ...product.referenceImages,
-        ];
-        for (final image in importedImages) {
-          final bytes = imported.assets[image.relativePath];
-          if (bytes == null) {
-            throw FormatException('完整备份缺少参考图：${image.fileName}');
-          }
-          await _referenceImageStore.writeAssetBytes(
-            accountId: accountId,
-            relativePath: image.relativePath,
-            bytes: bytes,
-          );
-          importedPaths.add(image.relativePath);
-        }
-
-        final importedDesktopPaths = BackupAssetRules.desktopPetAssetPaths(
-          imported.backup.settings['desktopPetBackup'],
-        );
-        for (final path in importedDesktopPaths) {
-          final bytes = imported.assets[path];
-          if (bytes == null) {
-            throw FormatException('桌宠备份缺少素材：$path');
-          }
-          await _referenceImageStore.writeAssetBytes(
-            accountId: accountId,
-            relativePath: path,
-            bytes: bytes,
-          );
-        }
-
-        if (previousBackup != null) {
-          await _referenceImageStore.deleteImages(
-            accountId: accountId,
-            images: [
-              for (final order in previousBackup.orders)
-                for (final image in order.referenceImages)
-                  if (!importedPaths.contains(image.relativePath)) image,
-              for (final product in previousBackup.products)
-                for (final image in product.referenceImages)
-                  if (!importedPaths.contains(image.relativePath)) image,
-            ],
-          );
-          final previousDesktopPaths = BackupAssetRules.desktopPetAssetPaths(
-            previousBackup.settings['desktopPetBackup'],
-          );
-          await _referenceImageStore.deleteAssetPaths(
-            accountId: accountId,
-            relativePaths: previousDesktopPaths.difference(
-              importedDesktopPaths,
-            ),
-          );
-        }
-      } else if (BackupAssetRules.desktopPetAssetPaths(
-        imported.backup.settings['desktopPetBackup'],
-      ).isNotEmpty) {
-        throw const FormatException('这份备份包含桌宠素材记录，但没有随包素材文件。');
+      AppBackupData? previousBackup;
+      try {
+        previousBackup = readWebWorkspaceBackup(accountId);
+      } on FormatException {
+        // A damaged old workspace must not block recovery.
       }
-
-      webStorageSet(
-        workspaceKey,
-        imported.backup.encode(pretty: false),
+      final assets = await prepareWebBackupRestoreAssets(
+        accountId: accountId, imported: imported,
+        previousBackup: previousBackup, assetStore: _referenceImageStore,
       );
-
-      await widget.accountStore.importAccountState(
-        state,
-        select: true,
-        stayLoggedIn: false,
+      await commitWebAccountPackage(
+        accountId: accountId, backup: imported.backup, assets: assets,
+        adoptAccount: () => widget.accountStore.importAccountState(
+          state, select: true, stayLoggedIn: false,
+        ),
       );
 
       if (!mounted) return;
@@ -1349,53 +1276,14 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       await _syncUi.flushNow();
       final previousSettings = Map<String, dynamic>.of(_retainedSettings);
       final previousLocalSource = webStorageGet(_workspaceKey);
-      final screenshotHistory = parseScreenshotImportHistory(backup);
-      final oldHistory = await _screenshotImportHistory.read(accountId: _accountId);
-      final oldPaths = <String>{
-        for (final order in _orderStore.orders)
-          for (final image in order.referenceImages) image.relativePath,
-        for (final product in _productStore.products)
-          for (final image in product.referenceImages) image.relativePath,
-        ...BackupAssetRules.desktopPetAssetPaths(_retainedSettings['desktopPetBackup']),
-      };
-      final incomingPaths = <String>{
-        for (final order in backup.orders)
-          for (final image in order.referenceImages) image.relativePath,
-        for (final product in backup.products)
-          for (final image in product.referenceImages) image.relativePath,
-        ...BackupAssetRules.desktopPetAssetPaths(backup.settings['desktopPetBackup']),
-      };
-      if (!imported.includesAssets && BackupAssetRules.desktopPetAssetPaths(
-          backup.settings['desktopPetBackup']).isNotEmpty) {
-        throw const FormatException('这份备份包含桌宠素材记录，但没有随包素材文件。');
-      }
-      final oldAssets = <String, Uint8List?>{};
-      if (imported.includesAssets) {
-        for (final path in {...oldPaths, ...incomingPaths}) {
-          oldAssets[path] = await _referenceImageStore.readAssetBytes(
-              accountId: _accountId, relativePath: path);
-        }
-        for (final path in incomingPaths) {
-          if (!imported.assets.containsKey(path)) {
-            throw FormatException('完整备份缺少素材：$path');
-          }
-        }
-      }
+      final assets = await prepareWebBackupRestoreAssets(
+        accountId: _accountId, imported: imported,
+        previousBackup: _captureLocalBackup(), assetStore: _referenceImageStore,
+        historyStore: _screenshotImportHistory,
+      );
       await _syncUi.restorePortableBackupForCurrentWorkspace(
         backup: backup,
-        commitAssets: () async {
-          if (imported.includesAssets) {
-            for (final path in incomingPaths) {
-              await _referenceImageStore.writeAssetBytes(
-                accountId: _accountId, relativePath: path, bytes: imported.assets[path]!,
-              );
-            }
-          }
-          if (screenshotHistory != null) {
-            await _screenshotImportHistory.replaceAll(
-                accountId: _accountId, fingerprints: screenshotHistory);
-          }
-        },
+        commitAssets: assets.apply,
         applyWorkspace: () async {
           _retainedSettings = Map<String, dynamic>.from(backup.settings);
           await applyWorkspaceRestoreSnapshot(
@@ -1412,32 +1300,14 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         },
         rollbackAssets: () async {
           _retainedSettings = previousSettings;
-          if (previousLocalSource == null) {
-            webStorageRemove(_workspaceKey);
-          } else {
-            webStorageSet(_workspaceKey, previousLocalSource);
-          }
-          for (final entry in oldAssets.entries) {
-            final bytes = entry.value;
-            if (bytes == null) {
-              await _referenceImageStore.deleteAssetPaths(
-                  accountId: _accountId, relativePaths: [entry.key]);
-            } else {
-              await _referenceImageStore.writeAssetBytes(
-                  accountId: _accountId, relativePath: entry.key, bytes: bytes);
-            }
-          }
-          if (screenshotHistory != null) {
-            await _screenshotImportHistory.replaceAll(
-                accountId: _accountId, fingerprints: oldHistory);
+          try {
+            await assets.rollback();
+          } finally {
+            restoreWebWorkspaceSource(_workspaceKey, previousLocalSource);
           }
         },
       );
-      // Remove stale assets only after the restore has committed successfully.
-      if (imported.includesAssets) {
-        await _referenceImageStore.deleteAssetPaths(
-            accountId: _accountId, relativePaths: oldPaths.difference(incomingPaths));
-      }
+      await assets.cleanup();
       if (backupAccount != null) {
         await widget.accountStore.mergeCurrentAccountState(backupAccount);
       }
