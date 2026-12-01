@@ -594,10 +594,14 @@ void main() {
         source('lib/core/portability/full_backup_bundle_service.dart'),
         contains('BackupAssetRules'),
       );
-      expect(
-        source('lib/core/portability/web_backup_reader.dart'),
-        contains('BackupAssetRules'),
-      );
+      for (final path in [
+        'lib/core/portability/web_backup_reader.dart',
+        'lib/core/portability/full_backup_bundle_service.dart',
+      ]) {
+        expect(source(path), contains('validateBackupDesktopPetAssets('));
+      }
+      expect(source('lib/core/portability/backup_archive_validation.dart'),
+          contains('BackupAssetRules.desktopPetAssetPaths('));
     });
   });
 }
