@@ -52,6 +52,12 @@ class WebAccountStore extends ChangeNotifier {
   List<LocalAccountSummary> get localAccounts =>
       sortedLocalAccountSummaries(_accounts);
 
+  bool hasActiveLocalAccount(String accountId) {
+    final record = _accounts[accountId];
+    return record != null &&
+        !record.syncState.isRevoked(record.currentDeviceId);
+  }
+
   Future<void> load() async {
     try {
       final source = webStorageGet(_storageKey);
