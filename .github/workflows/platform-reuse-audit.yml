@@ -1,0 +1,37 @@
+name: Platform reuse audit (no publish)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'audit/beta-267-continuation'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-reuse-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze
+      - name: Run full Flutter test suite
+        run: flutter test
+      - name: Verify image glass scroll behavior in Chrome
+        run: flutter test --platform chrome test/core/theme/image_glass_scroll_test.dart
+      - name: Verify shared browser workspace restore and pause
+        run: flutter test --platform chrome test/browser/workspace_restore_test.dart
+      - name: Smoke test Cloudflare relay runtime
+        run: dart tool/test_public_relay_runtime.dart
