@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/account/account_transfer_protocol.dart';
+import '../../../core/account/account_package_adoption.dart';
 import '../../../core/account/web_account_transfer_client.dart';
 import '../../../core/account/web_account_store.dart';
 import '../../../core/portability/app_backup_data.dart';
@@ -92,10 +93,18 @@ class _WebExistingAccountJoinPageState
       if (!mounted || !identical(_session, session)) return;
 
       final backup = AppBackupData.decode(source);
-      final account = backup.accountSyncState;
-      if (account == null || !account.hasCredentials) {
-        throw const FormatException('收到的账号信息不完整，请重新生成设备码。');
-      }
+      final account = validateAccountPackage(backup);
+      final workspaceKey = 'adventurers-guild.web.workspace.v2.${account.accountId}';
+      await ensureAccountPackageCanAdopt(
+        hasActiveLocalAccount: widget.store.hasActiveLocalAccount(account.accountId),
+        hasReadableWorkspace: () async {
+          final source = webStorageGet(workspaceKey);
+          if (source == null || source.trim().isEmpty) return false;
+          AppBackupData.decode(source);
+          return true;
+        },
+      );
+      if (!mounted || !identical(_session, session)) return;
 
       final appDeviceId = session.response.receiverAppDeviceId?.trim();
       if (appDeviceId == null || appDeviceId.length < 16) {
@@ -106,7 +115,7 @@ class _WebExistingAccountJoinPageState
       // intentionally small; after password login the existing web peer-sync
       // service pulls the real CRDT workspace and assets from online devices.
       webStorageSet(
-        'adventurers-guild.web.workspace.v2.${account.accountId}',
+        workspaceKey,
         backup.encode(pretty: false),
       );
       await widget.store.importAccountState(
