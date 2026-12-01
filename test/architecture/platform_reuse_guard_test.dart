@@ -48,6 +48,24 @@ void main() {
       }
     });
 
+    test('account package adoption shares native validation and overwrite guard', () {
+      for (final path in [
+        'lib/app/app.dart',
+        'lib/app/app_web.dart',
+        'lib/features/account/presentation/web_existing_account_join_page.dart',
+      ]) {
+        final host = source(path);
+        expect(host, contains('validateAccountPackage('));
+        expect(host, contains('ensureAccountPackageCanAdopt('));
+      }
+      for (final path in [
+        'lib/core/account/account_store.dart',
+        'lib/core/account/web_account_store.dart',
+      ]) {
+        expect(source(path), contains('isActiveLocalAccount('));
+      }
+    });
+
     test('account stores share activation and session behavior', () {
       for (final path in <String>[
         'lib/core/account/account_store.dart',
