@@ -22,6 +22,9 @@ Future<bool> confirmValidatedFullBackupRestore(BuildContext context, {
   );
   // Reject malformed auxiliary metadata before any workspace data is replaced.
   parseScreenshotImportHistory(backup);
+  if (!includesAssets && backup.settings['desktopPetBackup'] != null) {
+    throw const FormatException('桌宠备份缺少随包美术文件。');
+  }
   if (!context.mounted) return false;
   return confirmFullBackupRestore(
     context, backup: backup, includesAssets: includesAssets,
