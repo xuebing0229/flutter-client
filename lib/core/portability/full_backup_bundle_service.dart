@@ -186,6 +186,9 @@ class FullBackupBundleService {
       }
 
       final backup = AppBackupData.decode(await manifest.readAsString());
+      validateBackupDesktopPetAssets(
+        backup: backup, archivedFilePaths: indexed.files.keys.toSet(),
+      );
       await validateBackupReferencedAssets(
         backup: backup,
         archivedAssetPaths: indexed.referencePaths,
