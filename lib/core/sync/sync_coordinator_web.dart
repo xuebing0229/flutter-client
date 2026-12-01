@@ -9,6 +9,7 @@ import '../../features/orders/state/order_store.dart';
 import '../../features/products/state/product_store.dart';
 import 'sync_merge_engine.dart';
 import 'sync_models.dart';
+import 'portable_sync_record_codec.dart';
 import 'sync_record_local_change.dart';
 import 'sync_coordinator_view.dart';
 import 'sync_workspace_engine.dart';
@@ -172,6 +173,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
 
       _initialized = true;
       await _applyAllRecords();
+      if (_lastError != null) throw StateError(_lastError!);
       _lastEntityValues = _workspaceEngine.captureEntities();
       if (_awaitingInitialRemoteWorkspace &&
           hasInitialRemoteWorkspaceBaseline(
@@ -189,6 +191,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
       focusStore.addListener(_onLocalChanged);
       _lastError = null;
     } catch (error) {
+      _initialized = false;
       _lastError = '网页同步历史初始化失败：$error';
     }
     if (!_disposed) notifyListeners();
@@ -198,9 +201,13 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
     final source = webStorageGet(_storageKey);
     if (source == null || source.trim().isEmpty) return;
     final decoded = jsonDecode(source);
-    if (decoded is! Map || decoded['schema'] != 1) return;
+    if (decoded is! Map || decoded['schema'] != 1) {
+      throw const FormatException('本地同步历史格式无效。');
+    }
     final list = decoded['records'];
-    if (list is! List) return;
+    if (list is! List || list.any((item) => item is! Map)) {
+      throw const FormatException('本地同步历史记录格式无效。');
+    }
     _mergeDecodedRecords(
       <Map<String, dynamic>>[
         for (final item in list)
@@ -216,7 +223,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
       if (incoming.accountId != null && incoming.accountId != accountId) {
         throw const FormatException('同步记录属于另一个账号');
       }
-      if (incoming.fields['id']?.value != incoming.id) {
+      if (!syncRecordIdentityMatches(incoming)) {
         throw const FormatException('同步记录身份不一致');
       }
       final bound = incoming.copyWith(accountId: accountId);

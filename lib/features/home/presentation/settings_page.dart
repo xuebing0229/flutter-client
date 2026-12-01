@@ -427,7 +427,7 @@ class _SettingsPageState extends State<SettingsPage>
       ).exportFullBackup(
         accountId: accountId,
         backup: backup,
-        fileName: _backupFileName(DateTime.now()),
+        fileName: fullBackupFileName(DateTime.now()),
         bundledLocalFiles: desktopPetBackup.files,
       );
 
@@ -676,12 +676,6 @@ class _SettingsPageState extends State<SettingsPage>
   }
 }
 
-String _backupFileName(DateTime now) {
-  String two(int value) => value.toString().padLeft(2, '0');
-  return 'artist-queue-backup-'
-      '${now.year}${two(now.month)}${two(now.day)}-'
-      '${two(now.hour)}${two(now.minute)}.zip';
-}
 
 String _formatClockTime(DateTime value) {
   String two(int number) => number.toString().padLeft(2, '0');

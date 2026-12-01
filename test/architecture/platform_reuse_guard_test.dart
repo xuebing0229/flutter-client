@@ -114,6 +114,11 @@ void main() {
       }
       expect(web, contains('if (!_ready || !_localDataHealthy) return;'));
       expect(web, contains('confirmFullBackupRestore('));
+      expect(web, contains('PortableSyncWorkspaceValidator.validateBackup('));
+      expect(source('lib/core/sync/portable_sync_workspace_validator.dart'),
+          contains('decodePortableSyncRecords('));
+      expect(source('lib/core/sync/sync_record_store.dart'),
+          contains('decodePortableSyncRecords('));
       expect(source('lib/features/home/presentation/settings_page.dart'),
           contains('confirmFullBackupRestore('));
       expect(web, contains('SyncConflictSection('));

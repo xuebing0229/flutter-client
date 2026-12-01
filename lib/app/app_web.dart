@@ -21,6 +21,7 @@ import '../core/portability/backup_asset_rules.dart';
 import '../core/portability/web_backup_reader.dart';
 import '../core/portability/full_backup_logic.dart';
 import '../core/sync/public_peer_sync_service.dart';
+import '../core/sync/portable_sync_workspace_validator.dart';
 import '../core/cloud_sync/public_peer_sync_factory.dart';
 import '../core/settings/workspace_settings_codec.dart';
 import '../core/settings/workspace_navigation_model.dart';
@@ -686,10 +687,6 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         if (!bootstrapOnly && backup.syncRecords != null) {
           _syncUi.restorePortableRecords(backup.syncRecords!);
         }
-        if (migratedLegacy) {
-          await _persistWorkspace();
-          webStorageRemove(_legacyWorkspaceKey);
-        }
       } else {
         _bootstrapOnlyWorkspace = false;
         _retainedSettings = <String, dynamic>{};
@@ -698,10 +695,14 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       }
       await _syncUi.initialize(
         seedLocalWorkspace: !bootstrapOnly,
-        seedLocalSettings: !bootstrapOnly,
+        seedLocalSettings: !bootstrapOnly && (hasWorkspaceSettings || !foundWorkspace),
       );
       if (!_syncUi.initialized || _syncUi.lastError != null) {
         throw StateError(_syncUi.lastError ?? '同步历史初始化失败');
+      }
+      if (migratedLegacy) {
+        webStorageSet(_workspaceKey, _captureLocalBackup().encode(pretty: false));
+        webStorageRemove(_legacyWorkspaceKey);
       }
       try {
         await widget.accountStore.touchCurrentDevice();
@@ -1356,7 +1357,9 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     if (_busy) return;
     setState(() => _busy = true);
     try {
+      await _syncUi.flushNow();
       var backup = _captureLocalBackup(portable: true);
+      PortableSyncWorkspaceValidator.validateBackup(backup: backup, accountId: _accountId);
       backup = withFullBackupMetadata(
         backup,
         screenshotImportHistory:
@@ -1403,7 +1406,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       final encoded = ZipEncoder().encode(archive);
       final bytes = Uint8List.fromList(encoded);
       _downloadBytes(
-        fileName: _backupFileName(DateTime.now()),
+        fileName: fullBackupFileName(DateTime.now()),
         bytes: bytes,
         mimeType: 'application/zip',
       );
@@ -1442,6 +1445,9 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       validateBackupForCurrentAccount(
         backup: backup,
         currentAccountId: _accountId,
+      );
+      PortableSyncWorkspaceValidator.validateBackup(
+        backup: backup, accountId: _accountId,
       );
       final backupAccount = backup.accountSyncState;
       if (!context.mounted) return;
@@ -1562,12 +1568,6 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       bytes: bytes,
       mimeType: mimeType,
     );
-  }
-
-  String _backupFileName(DateTime now) {
-    String two(int value) => value.toString().padLeft(2, '0');
-    return '冒险者公会-${now.year}${two(now.month)}${two(now.day)}-'
-        '${two(now.hour)}${two(now.minute)}.zip';
   }
 
 

@@ -628,7 +628,7 @@ const adventurerNewsCatalog = <AdventurerNewsEntry>[
   AdventurerNewsEntry(
     introducedBuild: 266,
     title: '跨端数据保护与页面统一',
-    description: '网页版复用本地数据读取失败保护、专注恢复提示和完整备份确认界面，统一参考图与截图导入的公共处理，网页也可处理同步冲突。',
+    description: '网页版复用本地数据读取失败保护、专注恢复提示和完整备份确认界面，统一参考图与截图导入的公共处理、备份一致性校验，网页也可处理同步冲突。',
   ),
 ];
 

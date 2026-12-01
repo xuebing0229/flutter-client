@@ -76,3 +76,11 @@ bool hasRestorableWorkspaceSettings(AppBackupData? backup) =>
         backup.settings.containsKey('uiTexture') ||
         backup.settings.containsKey('features') ||
         backup.settings.keys.any((key) => key.startsWith('feature.')));
+
+String fullBackupFileName(DateTime now) {
+  String two(int value) => value.toString().padLeft(2, '0');
+  return 'artist-queue-backup-'
+      '${now.year}${two(now.month)}${two(now.day)}-'
+      '${two(now.hour)}${two(now.minute)}.zip';
+}
+

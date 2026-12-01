@@ -4,7 +4,7 @@ import '../portability/app_backup_data.dart';
 import 'sync_entity_codec.dart';
 import 'sync_merge_engine.dart';
 import 'sync_models.dart';
-import 'sync_record_store.dart';
+import 'portable_sync_record_codec.dart';
 
 class PortableSyncWorkspaceValidator {
   const PortableSyncWorkspaceValidator._();
@@ -57,8 +57,7 @@ class PortableSyncWorkspaceValidator {
         : null;
 
     final mergeEngine = SyncMergeEngine();
-    final recordStore = SyncRecordStore(mergeEngine: mergeEngine);
-    recordStore.validatePortableRecords(
+    decodePortableSyncRecords(
       accountId: accountId,
       records: records,
       requiredIds: <SyncEntityKind, Set<String>>{

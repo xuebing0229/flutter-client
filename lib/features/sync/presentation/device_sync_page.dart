@@ -1,10 +1,8 @@
-import 'dart:async';
 import '../../shared/presentation/spotlight_guide.dart';
 
 import 'package:flutter/material.dart';
 
 import '../../../core/sync/sync_coordinator.dart';
-import '../../../core/sync/sync_models.dart';
 import 'sync_page_common.dart';
 import 'sync_conflict_section.dart';
 
