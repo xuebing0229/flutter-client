@@ -348,7 +348,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
     PortableSyncWorkspaceValidator.validateBackup(backup: backup, accountId: accountId);
     _changeDebounce?.cancel();
     await _enqueue(() async {
-      final previous = AppBackupData.capture(
+      final previous = captureWorkspaceRestoreBaseline(
         orderStore: orderStore, productStore: productStore,
         nodePresetStore: nodePresetStore, focusStore: focusStore,
         settings: captureSettings(),
@@ -376,10 +376,15 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
             }
             _awaitingInitialRemoteWorkspace = previousAwaiting;
             _lastSuccessfulSyncAt = previousLastSuccess;
-            previous.restoreInto(orderStore: orderStore, productStore: productStore,
-                nodePresetStore: nodePresetStore, focusStore: focusStore);
-            await rollbackAssets();
-            await applySettings(previous.settings);
+            await applyWorkspaceRestoreSnapshot(
+              snapshot: previous,
+              orderStore: orderStore,
+              productStore: productStore,
+              nodePresetStore: nodePresetStore,
+              focusStore: focusStore,
+              beforeSettings: rollbackAssets,
+              applySettings: applySettings,
+            );
             _lastEntityValues = _workspaceEngine.captureEntities();
             _rebuildConflicts();
             _persistRecords();

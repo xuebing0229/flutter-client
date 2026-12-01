@@ -539,6 +539,23 @@ void main() {
       }
     });
 
+    test('backup restore uses one materialized snapshot and rollback sequence', () {
+      for (final path in [
+        'lib/core/sync/sync_coordinator.dart',
+        'lib/core/sync/sync_coordinator_web.dart',
+      ]) {
+        final host = source(path);
+        expect(host, contains('captureWorkspaceRestoreBaseline('));
+        expect(host, contains('applyWorkspaceRestoreSnapshot('));
+      }
+      for (final path in [
+        'lib/app/app_web.dart',
+        'lib/features/home/presentation/settings_page.dart',
+      ]) {
+        expect(source(path), contains('applyWorkspaceRestoreSnapshot('));
+      }
+    });
+
     test('backup export validates reference assets with the native rules', () {
       for (final path in [
         'lib/app/app_web.dart',

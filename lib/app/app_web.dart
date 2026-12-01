@@ -28,6 +28,7 @@ import '../core/cloud_sync/workspace_peer_sync_session.dart';
 import '../core/settings/workspace_settings_codec.dart';
 import '../core/settings/workspace_navigation_model.dart';
 import '../core/sync/sync_coordinator_web.dart';
+import '../core/sync/workspace_restore_transaction.dart';
 import '../core/theme/app_theme_store.dart';
 import '../core/web/web_platform_bridge.dart';
 import '../features/home/presentation/about_page.dart';
@@ -1422,9 +1423,14 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         },
         applyWorkspace: () async {
           _retainedSettings = Map<String, dynamic>.from(backup.settings);
-          backup.restoreInto(orderStore: _orderStore, productStore: _productStore,
-              nodePresetStore: _nodePresetStore, focusStore: _focusStore);
-          await _applySettings(backup.settings);
+          await applyWorkspaceRestoreSnapshot(
+            snapshot: backup,
+            orderStore: _orderStore,
+            productStore: _productStore,
+            nodePresetStore: _nodePresetStore,
+            focusStore: _focusStore,
+            applySettings: _applySettings,
+          );
         },
         commitWorkspaceSnapshot: () async {
           webStorageSet(_workspaceKey, _captureLocalBackup().encode(pretty: false));

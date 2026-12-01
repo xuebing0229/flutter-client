@@ -499,13 +499,13 @@ class SyncCoordinator extends ChangeNotifier {
       return;
     }
 
-    final previousOrders = <QueueOrder>[...orderStore.orders];
-    final previousProducts = <FinishedProduct>[...productStore.products];
-    final previousPresets = <NodePreset>[
-      for (final preset in nodePresetStore.presets) preset.snapshot(),
-    ];
-    final previousFocusSessions = <FocusSession>[...focusStore.sessions];
-    final previousSettings = Map<String, dynamic>.from(captureSettings());
+    final previous = captureWorkspaceRestoreBaseline(
+      orderStore: orderStore,
+      productStore: productStore,
+      nodePresetStore: nodePresetStore,
+      focusStore: focusStore,
+      settings: captureSettings(),
+    );
 
     _applyingRemote = true;
     try {
@@ -517,13 +517,14 @@ class SyncCoordinator extends ChangeNotifier {
           assetSourceDirectory: assetSourceDirectory,
           requiredIds: requiredIds,
         ),
-        rollbackWorkspace: () async {
-          nodePresetStore.replaceAll(previousPresets);
-          orderStore.replaceAll(previousOrders);
-          productStore.replaceAll(previousProducts);
-          focusStore.replaceAll(previousFocusSessions);
-          await applySettings(previousSettings);
-        },
+        rollbackWorkspace: () => applyWorkspaceRestoreSnapshot(
+          snapshot: previous,
+          orderStore: orderStore,
+          productStore: productStore,
+          nodePresetStore: nodePresetStore,
+          focusStore: focusStore,
+          applySettings: applySettings,
+        ),
       );
     } finally {
       _applyingRemote = false;

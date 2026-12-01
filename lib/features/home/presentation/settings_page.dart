@@ -472,18 +472,14 @@ class _SettingsPageState extends State<SettingsPage>
       await widget.syncCoordinator.restorePortableBackupForCurrentWorkspace(
         backup: backup,
         assetSourceDirectory: importedBundle.assetDirectory,
-        applyWorkspace: () async {
-          backup.restoreInto(
-            orderStore: widget.orderStore,
-            productStore: widget.productStore,
-            nodePresetStore: widget.nodePresetStore,
-            focusStore: widget.focusStore ?? widget.syncCoordinator.focusStore,
-          );
-          // Apply settings inside the coordinator's restore transaction. This
-          // makes the post-restore baseline describe the imported workspace,
-          // rather than briefly seeding the pre-import UI state.
-          await widget.onApplyWorkspaceSettings(backup.settings);
-        },
+        applyWorkspace: () => applyWorkspaceRestoreSnapshot(
+          snapshot: backup,
+          orderStore: widget.orderStore,
+          productStore: widget.productStore,
+          nodePresetStore: widget.nodePresetStore,
+          focusStore: widget.focusStore ?? widget.syncCoordinator.focusStore,
+          applySettings: widget.onApplyWorkspaceSettings,
+        ),
       );
 
       if (backup.accountSyncState != null) {
