@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_app/core/account/account_models.dart';
+import 'package:flutter_app/core/account/account_package_adoption.dart';
 import 'package:flutter_app/core/portability/app_backup_data.dart';
 import 'package:flutter_app/core/portability/backup_archive_validation.dart';
 import 'package:flutter_app/features/home/presentation/full_backup_confirmation.dart';
@@ -27,6 +28,39 @@ AppBackupData backup({Map<String, dynamic> settings = const {}}) {
 }
 
 void main() {
+  test('active local account with readable workspace cannot be rejoined', () async {
+    await expectLater(ensureAccountPackageCanAdopt(
+      hasActiveLocalAccount: true,
+      hasReadableWorkspace: () async => true,
+    ), throwsFormatException);
+  });
+
+  test('missing or damaged workspace is recoverable', () async {
+    await ensureAccountPackageCanAdopt(
+      hasActiveLocalAccount: true,
+      hasReadableWorkspace: () async => false,
+    );
+    await ensureAccountPackageCanAdopt(
+      hasActiveLocalAccount: true,
+      hasReadableWorkspace: () async => throw const FormatException('damaged'),
+    );
+    await ensureAccountPackageCanAdopt(
+      hasActiveLocalAccount: false,
+      hasReadableWorkspace: () async => throw StateError('must not read'),
+    );
+  });
+
+  test('account package uses the native full-history validation', () {
+    expect(validateAccountPackage(backup()).accountId, 'account-a');
+    final source = backup();
+    final incomplete = AppBackupData(
+      exportedAt: source.exportedAt,
+      orders: const [], products: const [], nodePresets: const [],
+      accountSyncState: source.accountSyncState,
+    );
+    expect(() => validateAccountPackage(incomplete), throwsFormatException);
+  });
+
   testWidgets('wrong account and invalid metadata never open confirmation',
       (tester) async {
     late BuildContext context;
