@@ -677,7 +677,11 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         seedLocalWorkspace: !bootstrapOnly,
         seedLocalSettings: !bootstrapOnly,
       );
-      await widget.accountStore.touchCurrentDevice();
+      try {
+        await widget.accountStore.touchCurrentDevice();
+      } catch (_) {
+        // Do not block sync if browser storage is temporarily unavailable.
+      }
       if (mounted) _startPublicPeerSync();
     } catch (error) {
       if (mounted) {
