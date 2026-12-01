@@ -51,6 +51,7 @@ import '../features/orders/presentation/order_detail_page.dart';
 import '../features/orders/state/order_store.dart';
 import '../features/products/state/product_store.dart';
 import '../features/sync/presentation/sync_page_common.dart';
+import '../features/sync/presentation/sync_conflict_section.dart';
 import '../features/shared/domain/collection_view_preferences.dart';
 import '../features/shared/domain/receipt_style_store.dart';
 import '../features/shared/presentation/spotlight_guide.dart';
@@ -1325,6 +1326,12 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       AppToolMenu.syncTool => _WebDataPage(
           linkedAccountName: _accountState.accountName,
           peerSync: _peerSync,
+          coordinator: _syncUi,
+          accountState: _accountState,
+          onResolved: () {
+            _scheduleSave();
+            _peerSync?.requestSync(immediate: true);
+          },
           guideTargets: _quickStartGuideTargets,
         ),
       AppToolMenu.accountTool => _WebAccountPage(
@@ -2035,21 +2042,23 @@ class _WebDataPage extends StatelessWidget {
   const _WebDataPage({
     required this.linkedAccountName,
     required this.peerSync,
+    required this.coordinator,
+    required this.accountState,
+    required this.onResolved,
     this.guideTargets,
   });
 
   final String? linkedAccountName;
   final PublicPeerSyncService? peerSync;
+  final SyncCoordinator coordinator;
+  final AccountSyncState accountState;
+  final VoidCallback onResolved;
   final QuickStartGuideTargets? guideTargets;
 
   @override
   Widget build(BuildContext context) {
-    final sync = peerSync;
-    if (sync == null) {
-      return _buildPage(context);
-    }
     return AnimatedBuilder(
-      animation: sync,
+      animation: Listenable.merge([coordinator, if (peerSync != null) peerSync!]),
       builder: (context, _) => _buildPage(context),
     );
   }
@@ -2092,6 +2101,14 @@ class _WebDataPage extends StatelessWidget {
               value: connected ? '已连接' : '等待其他设备',
               good: connected,
             ),
+            const SizedBox(height: 8),
+            SyncStatusRow(
+              label: '数据冲突',
+              value: coordinator.conflictCount == 0
+                  ? '无'
+                  : '${coordinator.conflictCount} 项待确认',
+              good: coordinator.conflictCount == 0,
+            ),
             if (error != null && error.trim().isNotEmpty) ...[
               const SizedBox(height: 12),
               Text(
@@ -2104,6 +2121,24 @@ class _WebDataPage extends StatelessWidget {
           ],
         ),
       ),
+      extraSections: [
+        if (coordinator.conflicts.isNotEmpty)
+          SyncConflictSection(
+            coordinator: SyncConflictContext(
+              accountState: accountState,
+              deviceId: coordinator.deviceId,
+              nodePresetStore: coordinator.nodePresetStore,
+              orderStore: coordinator.orderStore,
+              productStore: coordinator.productStore,
+              focusStore: coordinator.focusStore,
+            ),
+            conflicts: coordinator.conflicts,
+            onResolve: (view, index) async {
+              await coordinator.resolveConflict(view, index);
+              onResolved();
+            },
+          ),
+      ],
     );
   }
 }

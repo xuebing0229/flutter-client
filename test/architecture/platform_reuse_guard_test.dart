@@ -105,6 +105,28 @@ void main() {
           contains('showPendingAdventurerNews('));
     });
 
+    test('workspaces share data protection, recovery, backup and conflicts', () {
+      final web = source('lib/app/app_web.dart');
+      final native = source('lib/features/home/presentation/home_page.dart');
+      for (final token in ['buildLocalDataFailure(', 'showFocusRecoveryDialog(', 'hasRestorableWorkspaceSettings(']) {
+        expect(web, contains(token));
+        expect(native, contains(token));
+      }
+      expect(web, contains('if (!_ready || !_localDataHealthy) return;'));
+      expect(web, contains('confirmFullBackupRestore('));
+      expect(source('lib/features/home/presentation/settings_page.dart'),
+          contains('confirmFullBackupRestore('));
+      expect(web, contains('SyncConflictSection('));
+      expect(source('lib/features/sync/presentation/device_sync_page.dart'),
+          contains('SyncConflictSection('));
+      for (final platform in ['native', 'web']) {
+        expect(source('lib/features/orders/data/order_reference_image_store_$platform.dart'),
+            contains('ReferenceImageRules.createMetadata('));
+        expect(source('lib/features/imports/data/screenshot_import_history_$platform.dart'),
+            contains('validScreenshotPrices('));
+      }
+    });
+
     test('reference image UI has no platform copy', () {
       expect(
         source(

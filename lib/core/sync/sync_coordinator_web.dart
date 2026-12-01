@@ -345,6 +345,34 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
     });
   }
 
+  Future<void> resolveConflict(SyncConflictView view, int candidateIndex) {
+    return _enqueue(() async {
+      await _flushLocalChanges();
+      final record = _records[view.kind]![view.recordId];
+      if (record == null) return;
+
+      final resolved = _mergeEngine.resolveConflict(
+        record: record,
+        conflictId: view.conflict.id,
+        candidateIndex: candidateIndex,
+        deviceId: deviceId,
+      );
+      _records[view.kind]![view.recordId] = resolved;
+      _applyingRemote = true;
+      try {
+        await _applyAllRecords();
+      } finally {
+        _applyingRemote = false;
+      }
+      _lastEntityValues = _workspaceEngine.captureEntities();
+      _rebuildConflicts();
+      _persistRecords();
+      _lastSuccessfulSyncAt = DateTime.now();
+      _lastError = null;
+      if (!_disposed) notifyListeners();
+    });
+  }
+
   Future<void> _flushLocalChanges() async {
     if (_disposed || _applyingRemote || _awaitingInitialRemoteWorkspace) {
       return;

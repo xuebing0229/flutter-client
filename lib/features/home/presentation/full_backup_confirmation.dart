@@ -42,8 +42,7 @@ Future<bool> confirmFullBackupRestore(BuildContext context, {
         ],
       );
     },
-  );
-
+  ) ?? false;
 }
 
 String formatBackupDateTime(DateTime value) {
