@@ -1447,10 +1447,13 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       );
     } finally {
       if (mounted) {
+        final restoreStarted = _restoringBackup;
         _restoringBackup = false;
         setState(() => _busy = false);
-        _scheduleSave();
-        _startPublicPeerSync();
+        if (restoreStarted) {
+          _scheduleSave();
+          _startPublicPeerSync();
+        }
       }
     }
   }
