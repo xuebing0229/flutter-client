@@ -191,3 +191,41 @@ class GuildPairingResponse extends StatelessWidget {
     ]);
   }
 }
+
+class GuildBackupJoinOption extends StatelessWidget {
+  const GuildBackupJoinOption({
+    required this.enabled, required this.onTap, super.key,
+  });
+
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GuildJoinOption(
+    icon: Icons.upload_file_rounded,
+    title: '导入完整数据包',
+    subtitle: '适合原设备不在身边但已经保存过完整备份的情况。',
+    buttonText: '选择数据包',
+    enabled: enabled,
+    onTap: onTap,
+  );
+}
+
+class GuildPairingError extends StatelessWidget {
+  const GuildPairingError({required this.message, super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colors.errorContainer,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Text(message, style: TextStyle(color: colors.onErrorContainer)),
+    );
+  }
+}

@@ -234,28 +234,14 @@ class _WebExistingAccountJoinPageState
               ],
               if (widget.onImportBackup != null) ...[
                 const SizedBox(height: 16),
-                GuildJoinOption(
-                  icon: Icons.upload_file_rounded,
-                  title: '导入完整数据包',
-                  subtitle: '适合原设备不在身边但已经保存过完整备份的情况。',
-                  buttonText: '选择数据包',
+                GuildBackupJoinOption(
                   enabled: !_starting && !_receiving,
                   onTap: () => widget.onImportBackup!.call(),
                 ),
               ],
               if (_error != null) ...[
                 const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: colors.errorContainer,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(color: colors.onErrorContainer),
-                  ),
-                ),
+                GuildPairingError(message: _error!),
               ],
             ],
           ),

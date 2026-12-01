@@ -249,27 +249,13 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
           ],
           GuildPairingCodeCard(controller: _pairingCodeController, busy: _busy, onJoin: _codeJoin),
           const SizedBox(height: 14),
-          GuildJoinOption(
-            icon: Icons.upload_file_rounded,
-            title: '导入完整数据包',
-            subtitle: '适合原设备不在身边但已经保存过完整备份的情况。',
-            buttonText: '选择数据包',
+          GuildBackupJoinOption(
             enabled: !_busy,
             onTap: _importPackage,
           ),
           if (_error != null) ...[
             const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colors.errorContainer,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Text(
-                _error!,
-                style: TextStyle(color: colors.onErrorContainer),
-              ),
-            ),
+            GuildPairingError(message: _error!),
           ],
           if (_busy) ...[
             const SizedBox(height: 18),
