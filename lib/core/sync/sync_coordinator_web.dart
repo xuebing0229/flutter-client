@@ -458,27 +458,19 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
     var changed = false;
 
     for (final kind in SyncEntityKind.values) {
-      final previousValues = _lastEntityValues[kind]!;
-      final currentValues = current[kind]!;
-      final ids = <String>{...previousValues.keys, ...currentValues.keys};
-
-      for (final id in ids) {
-        final existing = _records[kind]![id];
-        final next = buildLocalSyncRecordChange(
-          accountId: accountId,
-          deviceId: deviceId,
-          kind: kind,
-          id: id,
-          before: previousValues[id],
-          after: currentValues[id],
-          baselineRecord: existing,
-          currentRecord: existing,
-          mergeEngine: _mergeEngine,
-        );
-        if (next == null) continue;
-        _records[kind]![id] = next;
-        changed = true;
-      }
+      changed |= await flushLocalSyncKind(
+        accountId: accountId,
+        deviceId: deviceId,
+        kind: kind,
+        previous: _lastEntityValues[kind]!,
+        current: current[kind]!,
+        mergeEngine: _mergeEngine,
+        readCurrent: (id) => _records[kind]![id],
+        readBaseline: (_, record) => record,
+        writeRecord: (record) {
+          _records[kind]![record.id] = record;
+        },
+      );
     }
 
     _lastEntityValues = current;

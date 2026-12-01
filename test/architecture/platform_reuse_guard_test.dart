@@ -43,7 +43,8 @@ void main() {
       ]) {
         final text = source(path);
         expect(text, contains('SyncWorkspaceEngine'));
-        expect(text, contains('buildLocalSyncRecordChange'));
+        expect(text, contains('flushLocalSyncKind('));
+        expect(text, isNot(contains('buildLocalSyncRecordChange(')));
       }
     });
 

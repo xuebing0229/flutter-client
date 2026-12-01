@@ -1413,36 +1413,24 @@ class SyncCoordinator extends ChangeNotifier {
     required SyncEntityKind kind,
     required Map<String, Map<String, dynamic>> previous,
     required Map<String, Map<String, dynamic>> current,
-  }) async {
-    var wrote = false;
-    final ids = <String>{...previous.keys, ...current.keys};
-
-    for (final id in ids) {
-      final currentRecord = await _recordStore.readMergedRecord(
-        accountId: accountId,
-        kind: kind,
-        recordId: id,
-      );
-      final record = buildLocalSyncRecordChange(
-        accountId: accountId,
-        deviceId: deviceId,
-        kind: kind,
-        id: id,
-        before: previous[id],
-        after: current[id],
-        baselineRecord: _lastFlushedRecords[kind]![id],
-        currentRecord: currentRecord,
-        mergeEngine: _mergeEngine,
-      );
-      if (record == null) continue;
-
+  }) => flushLocalSyncKind(
+    accountId: accountId,
+    deviceId: deviceId,
+    kind: kind,
+    previous: previous,
+    current: current,
+    mergeEngine: _mergeEngine,
+    readCurrent: (id) => _recordStore.readMergedRecord(
+      accountId: accountId,
+      kind: kind,
+      recordId: id,
+    ),
+    readBaseline: (id, _) => _lastFlushedRecords[kind]![id],
+    writeRecord: (record) async {
       await _recordStore.write(accountId: accountId, record: record);
-      _lastFlushedRecords[kind]![id] = record;
-      wrote = true;
-    }
-
-    return wrote;
-  }
+      _lastFlushedRecords[kind]![record.id] = record;
+    },
+  );
 
   Future<void> _reconcileFromSyncDirectory({
     required bool seedMissing,
