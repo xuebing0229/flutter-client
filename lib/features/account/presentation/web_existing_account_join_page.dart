@@ -11,6 +11,7 @@ import '../../../core/account/account_package_adoption.dart';
 import '../../../core/account/web_account_transfer_client.dart';
 import '../../../core/account/web_account_store.dart';
 import '../../../core/portability/app_backup_data.dart';
+import '../../../core/portability/web_backup_restore.dart';
 import '../../../core/web/web_platform_bridge.dart';
 import 'account_pairing_widgets.dart';
 
@@ -94,15 +95,10 @@ class _WebExistingAccountJoinPageState
 
       final backup = AppBackupData.decode(source);
       final account = validateAccountPackage(backup);
-      final workspaceKey = 'adventurers-guild.web.workspace.v2.${account.accountId}';
       await ensureAccountPackageCanAdopt(
         hasActiveLocalAccount: widget.store.hasActiveLocalAccount(account.accountId),
-        hasReadableWorkspace: () async {
-          final source = webStorageGet(workspaceKey);
-          if (source == null || source.trim().isEmpty) return false;
-          AppBackupData.decode(source);
-          return true;
-        },
+        hasReadableWorkspace: () async =>
+            readWebWorkspaceBackup(account.accountId) != null,
       );
       if (!mounted || !identical(_session, session)) return;
 
@@ -114,15 +110,12 @@ class _WebExistingAccountJoinPageState
       // Keep the bootstrap package as the initial local workspace. It is
       // intentionally small; after password login the existing web peer-sync
       // service pulls the real CRDT workspace and assets from online devices.
-      webStorageSet(
-        workspaceKey,
-        backup.encode(pretty: false),
-      );
-      await widget.store.importAccountState(
-        account,
-        preferredDeviceId: appDeviceId,
-        select: true,
-        stayLoggedIn: false,
+      await commitWebAccountPackage(
+        accountId: account.accountId, backup: backup,
+        adoptAccount: () => widget.store.importAccountState(
+          account, preferredDeviceId: appDeviceId,
+          select: true, stayLoggedIn: false,
+        ),
       );
 
       _finished = true;
