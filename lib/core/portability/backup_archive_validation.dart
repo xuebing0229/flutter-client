@@ -62,6 +62,23 @@ BackupArchiveIndex indexBackupArchive(Archive archive) {
       referencePaths: assetEntryPaths);
 }
 
+/// Validate the desktop-pet manifest against the same archive index on all
+/// platforms, before a restore can mutate workspace data.
+Set<String> validateBackupDesktopPetAssets({
+  required AppBackupData backup,
+  required Set<String> archivedFilePaths,
+}) {
+  final paths = BackupAssetRules.desktopPetAssetPaths(
+    backup.settings['desktopPetBackup'], strict: true,
+  );
+  for (final path in paths) {
+    if (!archivedFilePaths.contains(path)) {
+      throw FormatException('桌宠备份缺少素材：$path');
+    }
+  }
+  return paths;
+}
+
 Future<void> validateBackupReferencedAssets({
   required AppBackupData backup,
   required Future<int?> Function(String path) assetSize,
