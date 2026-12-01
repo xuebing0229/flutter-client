@@ -10,33 +10,33 @@ mixin WorkspaceDesktopNavigation<T extends StatefulWidget> on State<T> {
   bool _guidePreviewRouteOpen = false;
   bool _guidePreviewUsesDesktopNavigator = false;
   bool _guidePreviewIsEditor = false;
-  GlobalKey<NavigatorState> desktopContentNavigatorKey =
+  GlobalKey<NavigatorState> _desktopContentNavigatorKey =
       GlobalKey<NavigatorState>();
-  late _DesktopContentNavigatorObserver desktopContentNavigatorObserver;
-  bool desktopContentHasNestedRoute = false;
-  bool desktopRootRefreshPending = false;
+  late _DesktopContentNavigatorObserver _desktopContentNavigatorObserver;
+  bool _desktopContentHasNestedRoute = false;
+  bool _desktopRootRefreshPending = false;
   bool desktopAddEditorOpen = false;
 
   void initializeWorkspaceDesktopNavigation() {
-    desktopContentNavigatorObserver = _DesktopContentNavigatorObserver(
+    _desktopContentNavigatorObserver = _DesktopContentNavigatorObserver(
       _onDesktopNavigatorNestedStateChanged,
     );
   }
 
   void disposeWorkspaceDesktopNavigation() {
-    desktopContentNavigatorObserver.deactivate();
+    _desktopContentNavigatorObserver.deactivate();
   }
 
   bool get desktopEditorBlocksAdd =>
-      desktopAddEditorOpen || desktopContentHasNestedRoute ||
-      desktopRootRefreshPending;
+      desktopAddEditorOpen || _desktopContentHasNestedRoute ||
+      _desktopRootRefreshPending;
 
   Widget buildWorkspaceDesktopContent({
     required Widget tabBody,
     required Widget Function(String) buildToolPage,
   }) => Navigator(
-    key: desktopContentNavigatorKey,
-    observers: <NavigatorObserver>[desktopContentNavigatorObserver],
+    key: _desktopContentNavigatorKey,
+    observers: <NavigatorObserver>[_desktopContentNavigatorObserver],
     onGenerateRoute: (_) => MaterialPageRoute<void>(
       builder: (_) => desktopToolSelection == null
           ? tabBody
@@ -50,7 +50,7 @@ mixin WorkspaceDesktopNavigation<T extends StatefulWidget> on State<T> {
   Future<void> closeGuidePreviewRoute() async {
     if (!_guidePreviewRouteOpen || !mounted) return;
     final navigator = _guidePreviewUsesDesktopNavigator
-        ? desktopContentNavigatorKey.currentState
+        ? _desktopContentNavigatorKey.currentState
         : Navigator.of(context);
     if (navigator?.canPop() ?? false) {
       navigator!.pop();
@@ -73,7 +73,7 @@ mixin WorkspaceDesktopNavigation<T extends StatefulWidget> on State<T> {
     final useDesktopLayout = MediaQuery.sizeOf(context).width >= 900;
     final route = MaterialPageRoute<void>(builder: (_) => page);
     final desktopNavigator =
-        useDesktopLayout ? desktopContentNavigatorKey.currentState : null;
+        useDesktopLayout ? _desktopContentNavigatorKey.currentState : null;
     if (desktopNavigator != null) {
       if (editor) setState(() => desktopAddEditorOpen = true);
       unawaited(desktopNavigator.push(route));
@@ -93,7 +93,7 @@ mixin WorkspaceDesktopNavigation<T extends StatefulWidget> on State<T> {
     if (!mounted) return;
     final useDesktopLayout = MediaQuery.sizeOf(context).width >= 900;
     final desktopNavigator =
-        useDesktopLayout ? desktopContentNavigatorKey.currentState : null;
+        useDesktopLayout ? _desktopContentNavigatorKey.currentState : null;
     if (desktopNavigator != null) {
       setState(() => desktopAddEditorOpen = true);
       try {
@@ -107,20 +107,20 @@ mixin WorkspaceDesktopNavigation<T extends StatefulWidget> on State<T> {
   }
 
   void replaceDesktopContentNavigator() {
-    desktopContentNavigatorObserver.deactivate();
-    desktopContentNavigatorKey = GlobalKey<NavigatorState>();
-    desktopContentNavigatorObserver = _DesktopContentNavigatorObserver(
+    _desktopContentNavigatorObserver.deactivate();
+    _desktopContentNavigatorKey = GlobalKey<NavigatorState>();
+    _desktopContentNavigatorObserver = _DesktopContentNavigatorObserver(
       _onDesktopNavigatorNestedStateChanged,
     );
-    desktopContentHasNestedRoute = false;
-    desktopRootRefreshPending = false;
+    _desktopContentHasNestedRoute = false;
+    _desktopRootRefreshPending = false;
   }
 
   void refreshDesktopCollectionRootIfNeeded() {
     // Do not throw the user out of an open detail/editor when settings arrive
     // from the other device. Refresh the retained root as soon as they return.
-    if (desktopContentHasNestedRoute || desktopToolSelection != null) {
-      desktopRootRefreshPending = true;
+    if (_desktopContentHasNestedRoute || desktopToolSelection != null) {
+      _desktopRootRefreshPending = true;
       return;
     }
     replaceDesktopContentNavigator();
@@ -128,15 +128,15 @@ mixin WorkspaceDesktopNavigation<T extends StatefulWidget> on State<T> {
 
   void _onDesktopNavigatorNestedStateChanged(bool hasNestedRoute) {
     if (!mounted) return;
-    if (desktopContentHasNestedRoute != hasNestedRoute) {
-      setState(() => desktopContentHasNestedRoute = hasNestedRoute);
+    if (_desktopContentHasNestedRoute != hasNestedRoute) {
+      setState(() => _desktopContentHasNestedRoute = hasNestedRoute);
     }
     if (!hasNestedRoute &&
-        desktopRootRefreshPending &&
+        _desktopRootRefreshPending &&
         desktopToolSelection == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted ||
-            desktopContentHasNestedRoute ||
+            _desktopContentHasNestedRoute ||
             desktopToolSelection != null) {
           return;
         }
@@ -144,7 +144,6 @@ mixin WorkspaceDesktopNavigation<T extends StatefulWidget> on State<T> {
       });
     }
   }
-
 }
 
 class _DesktopContentNavigatorObserver extends NavigatorObserver {
