@@ -745,33 +745,23 @@ class AccountStore extends ChangeNotifier {
     required Future<void> Function(String accountId) deleteAccountData,
     bool retainDeviceIdentity = true,
   }) async {
-    final id = requireValidAccountId(accountId);
-    final record = _accounts[id];
-    if (record == null) return;
-
-    final retainedDeviceId = record.currentDeviceId;
-    await deleteAccountData(id);
-
-    final marker = await _deviceIdentityFile(id);
-    if (retainDeviceIdentity) {
-      // Plain local removal can reuse the same identity. A true device unbind
-      // must pass retainDeviceIdentity=false so a later rejoin cannot reuse an
-      // app-device ID that is permanently covered by a revocation tombstone.
-      await marker.parent.create(recursive: true);
-      await atomicWriteString(marker, retainedDeviceId);
-    } else {
-      try {
-        if (await marker.exists()) await marker.delete();
-      } catch (_) {}
-    }
-
-    _accounts.remove(id);
-    if (_selectedAccountId == id) {
-      _selectedAccountId = null;
-      status = AccountStatus.unactivated;
-    }
-    await _save();
-    notifyListeners();
+    await _sessionController().removeLocalAccountById(
+      accountId,
+      deleteLocalData: (record) async {
+        final id = record.syncState.accountId;
+        await deleteAccountData(id);
+        final marker = await _deviceIdentityFile(id);
+        if (retainDeviceIdentity) {
+          // A true device unbind must not retain a revoked device ID.
+          await marker.parent.create(recursive: true);
+          await atomicWriteString(marker, record.currentDeviceId);
+        } else {
+          try {
+            if (await marker.exists()) await marker.delete();
+          } catch (_) {}
+        }
+      },
+    );
   }
 
   Future<void> _save() {

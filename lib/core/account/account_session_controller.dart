@@ -159,6 +159,26 @@ class AccountSessionController {
     return adopted;
   }
 
+  /// Original native account removal sequence, with host-specific deletion
+  /// and identity-marker handling supplied as an adapter.
+  Future<void> removeLocalAccountById(
+    String accountId, {
+    required Future<void> Function(LocalAccountRecord) deleteLocalData,
+  }) async {
+    final id = requireValidAccountId(accountId);
+    final record = accounts[id];
+    if (record == null) return;
+    await deleteLocalData(record);
+
+    accounts.remove(id);
+    if (getSelectedAccountId() == id) {
+      setSelectedAccountId(null);
+      setStatus(AccountStatus.unactivated);
+    }
+    await persist();
+    notify();
+  }
+
   Future<void> selectLocalAccount(String accountId) async {
     final record = accounts[accountId];
     if (record == null) {

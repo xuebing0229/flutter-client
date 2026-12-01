@@ -257,19 +257,20 @@ class WebAccountStore extends ChangeNotifier {
   Future<void> removeSelectedLocalAccount() async {
     final id = _selectedAccountId;
     if (id == null) return;
-    final record = _accounts[id];
-    if (record != null) {
-      _rememberDeviceId(id, record.currentDeviceId);
-    }
-    try {
-      webStorageRemove('adventurers-guild.web.workspace.v2.$id');
-    } catch (_) {}
-    _accounts.remove(id);
-    _selectedAccountId = null;
-    status = AccountStatus.unactivated;
-    await _persist();
-    notifyListeners();
+    await removeLocalAccountById(id);
   }
+
+  Future<void> removeLocalAccountById(String accountId) =>
+      _sessionController().removeLocalAccountById(
+        accountId,
+        deleteLocalData: (record) async {
+          final id = record.syncState.accountId;
+          _rememberDeviceId(id, record.currentDeviceId);
+          try {
+            webStorageRemove('adventurers-guild.web.workspace.v2.$id');
+          } catch (_) {}
+        },
+      );
 
   Future<String> _activationClaimFor(ActivationLicense license) {
     final key =

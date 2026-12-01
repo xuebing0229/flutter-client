@@ -242,6 +242,25 @@ void main() {
       );
     });
 
+    test('all account removal routes share the native confirmation and session workflow', () {
+      for (final path in [
+        'lib/features/account/presentation/account_entry_page.dart',
+        'lib/features/account/presentation/local_login_page.dart',
+        'lib/features/account/presentation/revoked_device_page.dart',
+        'lib/app/app_web.dart',
+      ]) {
+        expect(source(path), contains('removeLocalAccountWithConfirmation('));
+      }
+      for (final path in [
+        'lib/core/account/account_store.dart',
+        'lib/core/account/web_account_store.dart',
+      ]) {
+        expect(source(path), contains('_sessionController().removeLocalAccountById('));
+      }
+      expect(source('lib/app/app_web.dart'),
+          isNot(contains('await store.selectLocalAccount(account.accountId);')));
+    });
+
     test('platform adapters keep reusable helpers shared', () {
       for (final path in <String>[
         'lib/features/imports/data/screenshot_ocr_service_native.dart',

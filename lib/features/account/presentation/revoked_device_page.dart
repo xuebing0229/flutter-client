@@ -54,35 +54,12 @@ class RevokedDevicePage extends StatelessWidget {
     final accountId = store.accountId;
     if (accountId == null) return;
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        final colors = Theme.of(dialogContext).colorScheme;
-        return AlertDialog(
-          title: const Text('从本机移除这个账号？'),
-          content: const Text(
-            '会删除这台设备保存的账号记录、工作数据和同步目录，'
-            '不会删除其他设备上的账号或数据。之后可以重新从其他设备加入。',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: colors.error,
-                foregroundColor: colors.onError,
-              ),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('从本机移除'),
-            ),
-          ],
-        );
-      },
+    await removeLocalAccountWithConfirmation(
+      context,
+      title: '从本机移除这个账号？',
+      message: '会删除这台设备保存的账号记录、工作数据和同步目录，'
+          '不会删除其他设备上的账号或数据。之后可以重新从其他设备加入。',
+      remove: () => onRemoveLocalAccount(accountId),
     );
-    if (confirmed == true) {
-      await onRemoveLocalAccount(accountId);
-    }
   }
 }

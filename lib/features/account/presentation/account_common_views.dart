@@ -1408,3 +1408,56 @@ String formatAccountDeviceTime(DateTime value) {
   }
   return '${value.month}月${value.day}日 ${two(value.hour)}:${two(value.minute)}';
 }
+
+/// Shared native removal confirmation; platform-specific wording explains
+/// whether removal also affects device revocation.
+Future<bool?> confirmLocalAccountRemoval(
+  BuildContext context, {
+  required String title,
+  required String message,
+}) {
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final colors = Theme.of(dialogContext).colorScheme;
+        return AlertDialog(
+          title: Text(title),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.error,
+                foregroundColor: colors.onError,
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('从本机移除'),
+            ),
+          ],
+        );
+      },
+    );
+}
+
+Future<void> removeLocalAccountWithConfirmation(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required Future<void> Function() remove,
+}) async {
+  final confirmed = await confirmLocalAccountRemoval(
+    context, title: title, message: message,
+  );
+  if (confirmed != true || !context.mounted) return;
+  try {
+    await remove();
+  } catch (error) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('移除本机账号失败：$error')),
+    );
+  }
+}

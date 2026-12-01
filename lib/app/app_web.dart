@@ -274,39 +274,12 @@ class _WebAccountEntryPage extends StatelessWidget {
     BuildContext context,
     AccountEntryItem account,
   ) async {
-    await store.selectLocalAccount(account.accountId);
-    if (!context.mounted) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        final colors = Theme.of(dialogContext).colorScheme;
-        return AlertDialog(
-          title: Text('从当前浏览器移除“${account.accountName}”？'),
-          content: const Text(
-            '会移除当前浏览器里这个账号的登录与工作区记录，不会影响安卓、Windows 或其他设备。',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: colors.error,
-                foregroundColor: colors.onError,
-              ),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('从本机移除'),
-            ),
-          ],
-        );
-      },
+    await removeLocalAccountWithConfirmation(
+      context,
+      title: '从当前浏览器移除“${account.accountName}”？',
+      message: '会移除当前浏览器里这个账号的登录与工作区记录，不会影响安卓、Windows 或其他设备。',
+      remove: () => store.removeLocalAccountById(account.accountId),
     );
-    if (confirmed == true) {
-      await store.removeSelectedLocalAccount();
-    } else {
-      await store.returnToAccountChooser();
-    }
   }
 }
 
@@ -354,35 +327,12 @@ class _WebLoginPage extends StatelessWidget {
   }
 
   Future<void> _remove(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        final colors = Theme.of(dialogContext).colorScheme;
-        return AlertDialog(
-          title: const Text('从当前浏览器移除这个账号？'),
-          content: const Text(
-            '会移除当前浏览器里这个账号的登录与工作区记录，不会影响安卓、Windows 或其他设备。',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: colors.error,
-                foregroundColor: colors.onError,
-              ),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('从本机移除'),
-            ),
-          ],
-        );
-      },
+    await removeLocalAccountWithConfirmation(
+      context,
+      title: '从当前浏览器移除这个账号？',
+      message: '会移除当前浏览器里这个账号的登录与工作区记录，不会影响安卓、Windows 或其他设备。',
+      remove: store.removeSelectedLocalAccount,
     );
-    if (confirmed == true) {
-      await store.removeSelectedLocalAccount();
-    }
   }
 }
 
@@ -409,7 +359,12 @@ class _WebRevokedPage extends StatelessWidget {
         ),
       ),
       onChooseOther: store.returnToAccountChooser,
-      onRemove: store.removeSelectedLocalAccount,
+      onRemove: () => removeLocalAccountWithConfirmation(
+        context,
+        title: '从当前浏览器移除这个账号？',
+        message: '会移除当前浏览器里这个账号的登录与工作区记录，不会影响安卓、Windows 或其他设备。',
+        remove: store.removeSelectedLocalAccount,
+      ),
     );
   }
 }
