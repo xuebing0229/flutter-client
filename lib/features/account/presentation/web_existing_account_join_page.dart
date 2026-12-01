@@ -5,7 +5,6 @@ import 'dart:html' as html;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/account/account_transfer_protocol.dart';
 import '../../../core/account/web_account_transfer_client.dart';
@@ -217,32 +216,7 @@ class _WebExistingAccountJoinPageState
                     padding: const EdgeInsets.all(18),
                     child: Column(
                       children: [
-                        const Text(
-                          '让原设备确认这个回应码',
-                          style: TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: QrImageView(
-                            data: response,
-                            size: 250,
-                            backgroundColor: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: _copyResponse,
-                            icon: const Icon(Icons.copy_rounded),
-                            label: const Text('复制回应码'),
-                          ),
-                        ),
+                        GuildPairingResponse(response: response, onCopy: _copyResponse),
                         const SizedBox(height: 12),
                         const LinearProgressIndicator(),
                         const SizedBox(height: 10),

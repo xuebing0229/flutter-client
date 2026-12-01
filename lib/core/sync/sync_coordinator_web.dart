@@ -296,39 +296,41 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
     List<Map<String, dynamic>>? incoming,
   ) async {
     if (!_initialized || _disposed) return;
-    await _enqueue(() async {
-      _awaitingInitialRemoteWorkspace = false;
-      for (final kind in SyncEntityKind.values) {
-        _records[kind]!.clear();
-      }
+    await _enqueue(() async => _replaceRecordsFromWorkspace(incoming));
+  }
 
-      if (incoming != null) {
-        _mergeDecodedRecords(incoming);
-      }
+  void _replaceRecordsFromWorkspace(List<Map<String, dynamic>>? incoming) {
+    _awaitingInitialRemoteWorkspace = false;
+    for (final kind in SyncEntityKind.values) {
+      _records[kind]!.clear();
+    }
 
-      final current = _workspaceEngine.captureEntities();
-      for (final kind in SyncEntityKind.values) {
-        final records = _records[kind]!;
-        for (final entry in current[kind]!.entries) {
-          records.putIfAbsent(
-            entry.key,
-            () => SyncRecord.bootstrap(
-              kind: kind,
-              id: entry.key,
-              values: entry.value,
-              deviceId: deviceId,
-            ).copyWith(accountId: accountId),
-          );
-        }
-      }
+    if (incoming != null) {
+      _mergeDecodedRecords(incoming);
+    }
 
-      _lastEntityValues = current;
-      _rebuildConflicts();
-      _persistRecords();
-      _lastSuccessfulSyncAt = DateTime.now();
-      _lastError = null;
-      if (!_disposed) notifyListeners();
-    });
+    final current = _workspaceEngine.captureEntities();
+    for (final kind in SyncEntityKind.values) {
+      final records = _records[kind]!;
+      for (final entry in current[kind]!.entries) {
+        records.putIfAbsent(
+          entry.key,
+          () => SyncRecord.bootstrap(
+            kind: kind,
+            id: entry.key,
+            values: entry.value,
+            deviceId: deviceId,
+          ).copyWith(accountId: accountId),
+        );
+      }
+    }
+
+    _lastEntityValues = current;
+    _rebuildConflicts();
+    _persistRecords();
+    _lastSuccessfulSyncAt = DateTime.now();
+    _lastError = null;
+    if (!_disposed) notifyListeners();
   }
 
   /// Same rollback primitive as the native workspace restore; browser storage
@@ -355,6 +357,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
           kind: Map<String, SyncRecord>.of(_records[kind]!),
       };
       final previousAwaiting = _awaitingInitialRemoteWorkspace;
+      final previousLastSuccess = _lastSuccessfulSyncAt;
       _applyingRemote = true;
       try {
         await runWorkspaceRestoreTransaction(
@@ -363,42 +366,14 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
             await applyWorkspace();
           },
           commitSyncHistory: () async {
-            _awaitingInitialRemoteWorkspace = false;
-            for (final kind in SyncEntityKind.values) {
-              _records[kind]!.clear();
-            }
-
-            _mergeDecodedRecords(backup.syncRecords!);
-
-            final current = _workspaceEngine.captureEntities();
-            for (final kind in SyncEntityKind.values) {
-              final records = _records[kind]!;
-              for (final entry in current[kind]!.entries) {
-                records.putIfAbsent(
-                  entry.key,
-                  () => SyncRecord.bootstrap(
-                    kind: kind,
-                    id: entry.key,
-                    values: entry.value,
-                    deviceId: deviceId,
-                  ).copyWith(accountId: accountId),
-                );
-              }
-            }
-
-            _lastEntityValues = current;
-            _rebuildConflicts();
-            _persistRecords();
-            _lastSuccessfulSyncAt = DateTime.now();
-            _lastError = null;
-            if (!_disposed) notifyListeners();
-
+            _replaceRecordsFromWorkspace(backup.syncRecords!);
           },
           rollbackWorkspace: () async {
             for (final kind in SyncEntityKind.values) {
               _records[kind]!..clear()..addAll(previousRecords[kind]!);
             }
             _awaitingInitialRemoteWorkspace = previousAwaiting;
+            _lastSuccessfulSyncAt = previousLastSuccess;
             previous.restoreInto(orderStore: orderStore, productStore: productStore,
                 nodePresetStore: nodePresetStore, focusStore: focusStore);
             await applySettings(previous.settings);

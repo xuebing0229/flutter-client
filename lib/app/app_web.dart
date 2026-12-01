@@ -23,6 +23,7 @@ import '../core/portability/full_backup_logic.dart';
 import '../core/sync/public_peer_sync_service.dart';
 import '../core/sync/portable_sync_workspace_validator.dart';
 import '../core/cloud_sync/public_peer_sync_factory.dart';
+import '../core/cloud_sync/workspace_peer_sync_session.dart';
 import '../core/settings/workspace_settings_codec.dart';
 import '../core/settings/workspace_navigation_model.dart';
 import '../core/sync/sync_coordinator_web.dart';
@@ -507,7 +508,8 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   final ReceiptStyleStore _receiptStyleStore = ReceiptStyleStore();
   final FocusStore _focusStore = FocusStore();
   late final SyncCoordinator _syncUi;
-  PublicPeerSyncService? _peerSync;
+  final _peerSession = WorkspacePeerSyncSession();
+  PublicPeerSyncService? get _peerSync => _peerSession.service;
   final OrderReferenceImageStore _referenceImageStore =
       OrderReferenceImageStore();
   final WebBackupReader _backupReader = const WebBackupReader();
@@ -597,24 +599,25 @@ class _WebWorkspaceState extends State<_WebWorkspace>
 
   void _startPublicPeerSync() {
     if (_peerSync != null || _syncUi.syncPaused || _busy) return;
-    final service = createWorkspacePublicPeerSyncService(
+    _peerSession.start(() => createWorkspacePublicPeerSyncService(
       accountId: _accountId,
       deviceId: _webDeviceId,
       captureAccountState: () => _accountState,
       mergeAccountState: widget.accountStore.mergeCurrentAccountState,
       exportRecords: _syncUi.exportPeerRecords,
-      mergeRecords: _syncUi.mergePeerRecords,
+      mergeRecords: (incoming) async {
+        if (!_busy && !_syncUi.syncPaused) {
+          await _syncUi.mergePeerRecords(incoming);
+        }
+      },
       orderStore: _orderStore,
       productStore: _productStore,
       referenceImageStore: _referenceImageStore,
-    );
-    _peerSync = service;
-    unawaited(service.start());
+    ));
   }
 
   void _stopPublicPeerSync() {
-    _peerSync?.dispose();
-    _peerSync = null;
+    _peerSession.stop();
   }
 
   Future<void> _setSyncEnabled(bool enabled) async {
@@ -1341,7 +1344,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       AppToolMenu.feedbackTool => const FeedbackPage(),
       AppToolMenu.syncTool => _WebDataPage(
           linkedAccountName: _accountState.accountName,
-          peerSync: _peerSync,
+          peerSession: _peerSession,
           coordinator: _syncUi,
           onSyncEnabled: _setSyncEnabled,
           accountState: _accountState,
@@ -1353,7 +1356,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         ),
       AppToolMenu.accountTool => _WebAccountPage(
           store: widget.accountStore,
-          peerSync: _peerSync,
+          peerSession: _peerSession,
           guideTargets: _quickStartGuideTargets,
         ),
       AppToolMenu.settingsTool => _WebSettingsPage(
@@ -1640,8 +1643,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     widget.featureStore.removeListener(_onFeatureStoreChanged);
     widget.themeStore.removeListener(_scheduleSave);
     _syncUi.removeListener(_onSyncUiChanged);
-    _peerSync?.dispose();
-    _peerSync = null;
+    _peerSession.dispose();
     _syncUi.dispose();
     super.dispose();
   }
@@ -1788,12 +1790,12 @@ class _WebWorkspaceState extends State<_WebWorkspace>
 class _WebAccountPage extends StatefulWidget {
   const _WebAccountPage({
     required this.store,
-    required this.peerSync,
+    required this.peerSession,
     this.guideTargets,
   });
 
   final WebAccountStore store;
-  final PublicPeerSyncService? peerSync;
+  final WorkspacePeerSyncSession peerSession;
   final QuickStartGuideTargets? guideTargets;
 
   @override
@@ -1802,7 +1804,7 @@ class _WebAccountPage extends StatefulWidget {
 
 class _WebAccountPageState extends State<_WebAccountPage> {
   WebAccountStore get store => widget.store;
-  PublicPeerSyncService? get peerSync => widget.peerSync;
+  PublicPeerSyncService? get peerSync => widget.peerSession.service;
   QuickStartGuideTargets? get guideTargets => widget.guideTargets;
   bool _avatarBusy = false;
 
@@ -2066,7 +2068,7 @@ class _WebSettingsPage extends StatelessWidget {
 class _WebDataPage extends StatelessWidget {
   const _WebDataPage({
     required this.linkedAccountName,
-    required this.peerSync,
+    required this.peerSession,
     required this.coordinator,
     required this.onSyncEnabled,
     required this.accountState,
@@ -2075,7 +2077,7 @@ class _WebDataPage extends StatelessWidget {
   });
 
   final String? linkedAccountName;
-  final PublicPeerSyncService? peerSync;
+  final WorkspacePeerSyncSession peerSession;
   final SyncCoordinator coordinator;
   final Future<void> Function(bool) onSyncEnabled;
   final AccountSyncState accountState;
@@ -2085,12 +2087,13 @@ class _WebDataPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: Listenable.merge([coordinator, if (peerSync != null) peerSync!]),
+      animation: Listenable.merge([coordinator, peerSession]),
       builder: (context, _) => _buildPage(context),
     );
   }
 
   Widget _buildPage(BuildContext context) {
+    final peerSync = peerSession.service;
     final linked = linkedAccountName != null;
     final connected = peerSync?.connected == true;
     final error = peerSync?.lastError;
@@ -2115,7 +2118,7 @@ class _WebDataPage extends StatelessWidget {
         busy: peerSync?.syncing == true,
         onPressed: peerSync == null || coordinator.syncPaused
             ? null
-            : () => peerSync!.requestReconciliation(),
+            : () => peerSync.requestReconciliation(),
       ),
       status: SyncSectionCard(
         title: '同步状态',
@@ -2132,7 +2135,7 @@ class _WebDataPage extends StatelessWidget {
             SyncStatusRow(
               label: '在线连接',
               value: coordinator.syncPaused ? '已暂停' : connected ? '已连接' : '等待其他设备',
-              good: connected,
+              good: !coordinator.syncPaused && connected,
             ),
             const SizedBox(height: 8),
             SyncStatusRow(

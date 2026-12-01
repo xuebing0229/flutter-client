@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/account/account_transfer_service.dart';
 import '../../../core/account/qr_image_decoder.dart';
@@ -471,38 +470,7 @@ class _ReceiveAccountTransferPageState
                     ),
                   ] else ...[
                     if (!peerConfirmed) ...[
-                      const Text(
-                        '请让原设备扫描下面的回应二维码',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: QrImageView(
-                          data: response,
-                          size: 250,
-                          backgroundColor: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        '如果不方便扫码，也可以复制回应码，在原设备「添加设备」页面粘贴确认。',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: colors.onSurfaceVariant),
-                      ),
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: _copyResponse,
-                          icon: const Icon(Icons.copy_rounded),
-                          label: const Text('复制回应码'),
-                        ),
-                      ),
+                      GuildPairingResponse(response: response, onCopy: _copyResponse),
                     ] else ...[
                       Icon(
                         folderReady

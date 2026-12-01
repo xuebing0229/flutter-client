@@ -8,6 +8,7 @@ import '../../../core/account/account_store.dart';
 import '../../../core/changelog/adventurer_news.dart';
 import '../../../core/cloud_sync/native_cloudflare_record_bridge.dart';
 import '../../../core/cloud_sync/public_peer_sync_factory.dart';
+import '../../../core/cloud_sync/workspace_peer_sync_session.dart';
 import '../../../core/cloud_sync/native_sync_coordinator_view_adapter.dart';
 import '../../../core/desktop_pet/desktop_pet_service.dart';
 import '../../../core/features/app_feature_store.dart';
@@ -116,7 +117,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   late final SyncCoordinator _syncCoordinator;
   late final NativeCloudflareRecordBridge _cloudflareRecordBridge;
   late final NativeSyncCoordinatorViewAdapter _syncCoordinatorView;
-  PublicPeerSyncService? _publicPeerSync;
+  final _peerSession = WorkspacePeerSyncSession();
+  PublicPeerSyncService? get _publicPeerSync => _peerSession.service;
 
 
   int _index = 0;
@@ -630,12 +632,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _startPublicPeerSync() {
-    if (_publicPeerSync != null) return;
+    if (_publicPeerSync != null || _syncCoordinator.syncPaused || !_localDataHealthy) return;
     final currentDeviceId = widget.accountStore.currentDeviceId;
     final state = widget.accountStore.syncSnapshot;
     if (currentDeviceId == null || state == null) return;
 
-    final service = createWorkspacePublicPeerSyncService(
+    _peerSession.start(() => createWorkspacePublicPeerSyncService(
       accountId: widget.accountId,
       deviceId: currentDeviceId,
       captureAccountState: () => widget.accountStore.syncSnapshot ?? state,
@@ -646,9 +648,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       productStore: _productStore,
       referenceImageStore: _referenceImageStore,
       shouldTargetDevice: (device) => device.platform == 'web',
-    );
-    _publicPeerSync = service;
-    unawaited(service.start());
+    ));
   }
 
   Map<String, dynamic>? _activeSyncProgress(
@@ -685,6 +685,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   void _onSyncCoordinatorChanged() {
     if (!mounted || !_ready) return;
+
+    if (_syncCoordinator.syncPaused) {
+      _peerSession.stop();
+    } else {
+      _startPublicPeerSync();
+    }
 
     final transportStatus = _syncCoordinator.transportStatus;
     final nextProgress = transportStatus.connectedDeviceIds.isEmpty
@@ -1292,8 +1298,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
     }
 
-    _publicPeerSync?.dispose();
-    _publicPeerSync = null;
+    _peerSession.dispose();
     _desktopContentNavigatorObserver.deactivate();
     _desktopPetService.dispose();
     _syncCoordinator.dispose();

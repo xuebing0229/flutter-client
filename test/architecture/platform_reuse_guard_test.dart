@@ -132,6 +132,30 @@ void main() {
       }
     });
 
+    test('restore transaction, public peer lifecycle, pairing and sync controls are shared', () {
+      final web = source('lib/app/app_web.dart');
+      final native = source('lib/features/home/presentation/home_page.dart');
+      expect(web, contains('WorkspacePeerSyncSession()'));
+      expect(native, contains('WorkspacePeerSyncSession()'));
+      for (final path in [
+        'lib/core/sync/sync_coordinator.dart',
+        'lib/core/sync/sync_coordinator_web.dart',
+      ]) {
+        expect(source(path), contains('await runWorkspaceRestoreTransaction('));
+      }
+      for (final path in [
+        'lib/features/account/presentation/existing_account_join_page.dart',
+        'lib/features/account/presentation/web_existing_account_join_page.dart',
+      ]) {
+        expect(source(path), contains('GuildPairingCodeCard('));
+        expect(source(path), contains('GuildPairingResponse('));
+        expect(source(path), isNot(contains('QrImageView(')));
+      }
+      expect(web, contains('GuildSyncAutoControl('));
+      expect(source('lib/features/sync/presentation/device_sync_page.dart'),
+          contains('GuildSyncAutoControl('));
+    });
+
     test('reference image UI has no platform copy', () {
       expect(
         source(

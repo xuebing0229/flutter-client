@@ -112,12 +112,14 @@ class PublicPeerSyncService extends ChangeNotifier {
     _starting = true;
     try {
       await _prepareRoom();
+      if (_disposed) return;
       final relay = _relayFactory(_relayClientId());
       _relay = relay;
       _relaySubscription = relay.messages.listen(
         (message) => unawaited(_handleRelayMessage(message)),
       );
       await _connectRelay();
+      if (_disposed) return;
       _heartbeatTimer = Timer.periodic(_heartbeatInterval, (_) {
         unawaited(_heartbeatTick());
       });
@@ -125,7 +127,7 @@ class PublicPeerSyncService extends ChangeNotifier {
     } catch (error) {
       _lastError = '在线同步启动失败：$error';
       _connected = false;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     } finally {
       _starting = false;
     }
@@ -512,6 +514,7 @@ class PublicPeerSyncService extends ChangeNotifier {
         'total': total,
         'data': protected.substring(start, end),
       });
+      if (_disposed) return;
       if (relay == null || !relay.connected) {
         throw StateError('在线同步尚未连接');
       }
@@ -594,6 +597,7 @@ class PublicPeerSyncService extends ChangeNotifier {
         mac: Mac(base64Url.decode(raw['mac'] as String)),
       );
       final clear = await _cipher.decrypt(box, secretKey: secretKey);
+      if (_disposed) return;
       final clearText = utf8.decode(clear);
       final decoded = jsonDecode(clearText);
       if (decoded is! Map) return;
