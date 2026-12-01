@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_app/core/account/account_models.dart';
 import 'package:flutter_app/core/portability/app_backup_data.dart';
+import 'package:flutter_app/core/portability/backup_archive_validation.dart';
 import 'package:flutter_app/features/home/presentation/full_backup_confirmation.dart';
 
 AppBackupData backup({Map<String, dynamic> settings = const {}}) {
@@ -62,6 +63,22 @@ void main() {
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(await result, isFalse);
+  });
+
+  test('desktop pet archive must contain every manifest asset', () {
+    const path = 'desktop-pet/presets/test/image.png';
+    final snapshot = backup(settings: {
+      'desktopPetBackup': {
+        'schema': 1,
+        'presets': [{'imageA': path}],
+      },
+    });
+    expect(() => validateBackupDesktopPetAssets(
+      backup: snapshot, archivedFilePaths: const {},
+    ), throwsFormatException);
+    expect(validateBackupDesktopPetAssets(
+      backup: snapshot, archivedFilePaths: const {path},
+    ), {path});
   });
 
   test('restore errors retain format-specific native wording', () {
