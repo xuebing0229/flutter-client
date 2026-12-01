@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'first_run_guide.dart';
+
 import '../../../core/features/app_feature_store.dart';
 import '../../../core/finance/pricing_preset_store.dart';
 import '../../imports/presentation/screenshot_import_page.dart';
@@ -98,4 +100,54 @@ Future<bool> waitForGuideOrderArchive({
   } finally {
     orderStore.removeListener(checkArchive);
   }
+}
+
+/// Native quick-start navigation sequence shared by both workspace hosts.
+/// Hosts provide only their navigator and platform-specific preview actions.
+Future<void> goToWorkspaceGuideDestination({
+  required BuildContext context,
+  required QuickStartGuideDestination destination,
+  required bool Function(QuickStartGuideDestination) isAvailable,
+  required Future<void> Function() closePreview,
+  required int? Function(QuickStartGuideDestination) tabIndexFor,
+  required String? Function(QuickStartGuideDestination) toolFor,
+  required bool Function() isDesktopNavigationOpen,
+  required VoidCallback openDesktopNavigation,
+  required ValueChanged<int> selectTab,
+  required ValueChanged<String> selectTool,
+  required Widget Function(String) buildToolPage,
+  required Future<void> Function(Widget) pushToolPreview,
+  required Future<void> Function() showScreenshotPreview,
+  Future<void> Function()? afterTool,
+}) async {
+  if (!context.mounted || !isAvailable(destination)) return;
+  await closePreview();
+  if (!context.mounted) return;
+
+  final tabIndex = tabIndexFor(destination);
+  if (tabIndex != null) {
+    if (MediaQuery.sizeOf(context).width >= 900 && !isDesktopNavigationOpen()) {
+      openDesktopNavigation();
+    }
+    selectTab(tabIndex);
+    await WidgetsBinding.instance.endOfFrame;
+    return;
+  }
+
+  if (destination == QuickStartGuideDestination.screenshotImport) {
+    await showScreenshotPreview();
+    return;
+  }
+
+  final tool = toolFor(destination);
+  if (tool == null) return;
+  final useDesktopLayout = MediaQuery.sizeOf(context).width >= 900;
+  if (useDesktopLayout) {
+    if (!isDesktopNavigationOpen()) openDesktopNavigation();
+    selectTool(tool);
+    await WidgetsBinding.instance.endOfFrame;
+  } else {
+    await pushToolPreview(buildToolPage(tool));
+  }
+  if (context.mounted && afterTool != null) await afterTool();
 }

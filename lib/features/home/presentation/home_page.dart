@@ -25,7 +25,6 @@ import '../../../core/sync/sync_coordinator.dart';
 import '../../../core/theme/app_theme_store.dart';
 import '../../../core/theme/guild_visual_theme.dart';
 import '../../account/presentation/account_page.dart';
-import '../../imports/presentation/screenshot_import_page.dart';
 import '../../focus/state/focus_store.dart';
 import '../../focus/presentation/focus_recovery_dialog.dart';
 import '../../orders/data/node_presets.dart';
@@ -450,49 +449,33 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> _goToGuideDestination(
     QuickStartGuideDestination destination,
-  ) async {
-    if (!mounted || !_isGuideDestinationAvailable(destination)) return;
-    await _closeGuidePreviewRoute();
-    if (!mounted) return;
-
-    final tabIndex = _guideTabIndex(destination);
-    if (tabIndex != null) {
-      if (MediaQuery.sizeOf(context).width >= 900 && !_desktopNavigationOpen) {
-        _setDesktopNavigationOpen(true);
-      }
-      _selectDesktopTab(tabIndex);
-      await WidgetsBinding.instance.endOfFrame;
-      return;
-    }
-
-    if (destination == QuickStartGuideDestination.screenshotImport) {
+  ) => goToWorkspaceGuideDestination(
+    context: context,
+    destination: destination,
+    isAvailable: _isGuideDestinationAvailable,
+    closePreview: _closeGuidePreviewRoute,
+    tabIndexFor: _guideTabIndex,
+    toolFor: _guideTool,
+    isDesktopNavigationOpen: () => _desktopNavigationOpen,
+    openDesktopNavigation: () => _setDesktopNavigationOpen(true),
+    selectTab: _selectDesktopTab,
+    selectTool: _selectDesktopTool,
+    buildToolPage: _buildDesktopToolPage,
+    pushToolPreview: _pushGuidePreviewPage,
+    showScreenshotPreview: () async {
       if (_desktopToolSelection != null) _selectDesktopTool(null);
       await _pushGuidePreviewPage(
-        ScreenshotImportPage(
+        buildQuickStartScreenshotImportPage(
           accountId: widget.accountId,
-          kind: ScreenshotImportKind.orders,
           orderStore: _orderStore,
           productStore: _productStore,
-          presetStore: _nodePresetStore,
+          nodePresetStore: _nodePresetStore,
           guideTargets: _quickStartGuideTargets,
-          autoPick: false,
         ),
         editor: true,
       );
-      return;
-    }
-
-    final tool = _guideTool(destination);
-    if (tool == null) return;
-    final useDesktopLayout = MediaQuery.sizeOf(context).width >= 900;
-    if (useDesktopLayout) {
-      if (!_desktopNavigationOpen) _setDesktopNavigationOpen(true);
-      _selectDesktopTool(tool);
-      await WidgetsBinding.instance.endOfFrame;
-    } else {
-      await _pushGuidePreviewPage(_buildDesktopToolPage(tool));
-    }
-  }
+    },
+  );
 
   Future<String?> _createFirstOrderForGuide() async {
     await _goToGuideDestination(QuickStartGuideDestination.orders);

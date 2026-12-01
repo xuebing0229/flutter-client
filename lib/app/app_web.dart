@@ -1095,23 +1095,20 @@ class _WebWorkspaceState extends State<_WebWorkspace>
 
   Future<void> _goToGuideDestination(
     QuickStartGuideDestination destination,
-  ) async {
-    if (!mounted || !_isGuideDestinationAvailable(destination)) return;
-    await _closeGuidePreviewRoute();
-    if (!mounted) return;
-
-    final tabIndex = _guideTabIndex(destination);
-    if (tabIndex != null) {
-      _selectTab(tabIndex);
-      if (MediaQuery.sizeOf(context).width >= 900 &&
-          !_desktopNavigationOpen) {
-        setState(() => _desktopNavigationOpen = true);
-      }
-      await WidgetsBinding.instance.endOfFrame;
-      return;
-    }
-
-    if (destination == QuickStartGuideDestination.screenshotImport) {
+  ) => goToWorkspaceGuideDestination(
+    context: context,
+    destination: destination,
+    isAvailable: _isGuideDestinationAvailable,
+    closePreview: _closeGuidePreviewRoute,
+    tabIndexFor: _guideTabIndex,
+    toolFor: _guideTool,
+    isDesktopNavigationOpen: () => _desktopNavigationOpen,
+    openDesktopNavigation: () => setState(() => _desktopNavigationOpen = true),
+    selectTab: _selectTab,
+    selectTool: _selectDesktopTool,
+    buildToolPage: _buildWebToolPage,
+    pushToolPreview: _pushGuidePreviewPage,
+    showScreenshotPreview: () async {
       if (_desktopToolSelection != null) {
         setState(() => _desktopToolSelection = null);
       }
@@ -1124,25 +1121,13 @@ class _WebWorkspaceState extends State<_WebWorkspace>
           guideTargets: _quickStartGuideTargets,
         ),
       );
-      return;
-    }
-
-    final tool = _guideTool(destination);
-    if (tool == null) return;
-    if (MediaQuery.sizeOf(context).width >= 900) {
-      _selectDesktopTool(tool);
-      if (!_desktopNavigationOpen) {
-        setState(() => _desktopNavigationOpen = true);
+    },
+    afterTool: () async {
+      if (destination == QuickStartGuideDestination.pwaInstall) {
+        await _ensureGuideTargetVisible(_quickStartGuideTargets.pwaInstallKey);
       }
-      await WidgetsBinding.instance.endOfFrame;
-    } else {
-      await _pushGuidePreviewPage(_buildWebToolPage(tool));
-    }
-
-    if (destination == QuickStartGuideDestination.pwaInstall) {
-      await _ensureGuideTargetVisible(_quickStartGuideTargets.pwaInstallKey);
-    }
-  }
+    },
+  );
 
   Future<String?> _createFirstOrderForGuide() async {
     await _goToGuideDestination(QuickStartGuideDestination.orders);

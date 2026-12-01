@@ -2,7 +2,7 @@ name: flutter_app
 description: Private local-first application.
 publish_to: "none"
 version: 0.0.1+267
-# beta-267: shared collection preference wiring and browser regression tests
+# beta-267: shared guide navigation, preferences and browser regression tests
 
 environment:
   sdk: ">=3.10.0 <4.0.0"

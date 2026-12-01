@@ -140,6 +140,8 @@ void main() {
       expect(web, contains('WorkspacePeerSyncSession()'));
       expect(web, contains('onViewsChanged: _setCollectionViews'));
       expect(native, contains('onViewsChanged: _setCollectionViews'));
+      expect(native, contains('goToWorkspaceGuideDestination('));
+      expect(web, contains('goToWorkspaceGuideDestination('));
       for (final token in ['buildGuildWorkspaceTabs(', 'buildGuildWorkspaceTabStack(', 'GuildWorkspaceMenus(', 'buildGuildWorkspaceAddAction(']) {
         expect(web, contains(token));
         expect(native, contains(token));
