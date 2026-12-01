@@ -1,8 +1,10 @@
-import 'package:archive/archive.dart';
+import 'dart:convert';
+import 'dart:typed_data';
 
-import '../../features/orders/domain/queue_order.dart';
+import 'package:archive/archive.dart';
 import 'app_backup_data.dart';
 import 'backup_asset_rules.dart';
+import 'full_backup_logic.dart';
 
 class BackupArchiveIndex {
   const BackupArchiveIndex({required this.manifest, required this.files,
@@ -86,38 +88,28 @@ Future<void> validateBackupReferencedAssets({
 }) async {
   final paths = <String>{};
 
-  Future<void> collect({
-    required String owner,
-    required Iterable<OrderReferenceImage> images,
-  }) async {
-    for (final image in images) {
-      final relativePath = image.relativePath;
-      if (!BackupAssetRules.isReferenceAssetPath(relativePath)) {
-        throw FormatException(
-          '$owner“${image.fileName}”包含无效参考图路径：$relativePath',
-        );
-      }
-      if (!paths.add(relativePath)) continue;
-
-      final size = await assetSize(relativePath);
-      if (size == null) {
-        throw FormatException(
-          '完整备份缺少参考图原文件：${image.fileName}',
-        );
-      }
-      if (size != image.sizeBytes) {
-        throw FormatException(
-          '完整备份中的参考图文件损坏：${image.fileName}',
-        );
-      }
+  for (final reference in backupReferenceImages(backup)) {
+    final owner = reference.owner;
+    final image = reference.image;
+    final relativePath = image.relativePath;
+    if (!BackupAssetRules.isReferenceAssetPath(relativePath)) {
+      throw FormatException(
+        '$owner“${image.fileName}”包含无效参考图路径：$relativePath',
+      );
     }
-  }
+    if (!paths.add(relativePath)) continue;
 
-  for (final order in backup.orders) {
-    await collect(owner: '排单', images: order.referenceImages);
-  }
-  for (final product in backup.products) {
-    await collect(owner: '成品', images: product.referenceImages);
+    final size = await assetSize(relativePath);
+    if (size == null) {
+      throw FormatException(
+        '完整备份缺少参考图原文件：${image.fileName}',
+      );
+    }
+    if (size != image.sizeBytes) {
+      throw FormatException(
+        '完整备份中的参考图文件损坏：${image.fileName}',
+      );
+    }
   }
 
   final extraPaths = archivedAssetPaths.difference(paths);
@@ -142,34 +134,27 @@ Future<Map<String, T>> collectBackupExportReferenceAssets<T extends Object>({
   final result = <String, T>{};
   final missing = <String>[];
 
-  Future<void> collect(String owner, Iterable<OrderReferenceImage> images) async {
-    for (final image in images) {
-      final relativePath = image.relativePath;
-      if (!BackupAssetRules.isReferenceAssetPath(relativePath)) {
-        throw FormatException(
-          '$owner“${image.fileName}”包含无效参考图路径：$relativePath',
-        );
-      }
-      final asset = await readAsset(relativePath);
-      if (asset == null) {
-        missing.add('$owner：${image.fileName}');
-        continue;
-      }
-      if (await assetSize(asset) != image.sizeBytes) {
-        throw StateError(
-          '参考图“${image.fileName}”文件大小与记录不一致，'
-          '请等待设备同步稳定后再导出。',
-        );
-      }
-      result[relativePath] = asset;
+  for (final reference in backupReferenceImages(backup)) {
+    final owner = reference.owner;
+    final image = reference.image;
+    final relativePath = image.relativePath;
+    if (!BackupAssetRules.isReferenceAssetPath(relativePath)) {
+      throw FormatException(
+        '$owner“${image.fileName}”包含无效参考图路径：$relativePath',
+      );
     }
-  }
-
-  for (final order in backup.orders) {
-    await collect('排单', order.referenceImages);
-  }
-  for (final product in backup.products) {
-    await collect('成品', product.referenceImages);
+    final asset = await readAsset(relativePath);
+    if (asset == null) {
+      missing.add('$owner：${image.fileName}');
+      continue;
+    }
+    if (await assetSize(asset) != image.sizeBytes) {
+      throw StateError(
+        '参考图“${image.fileName}”文件大小与记录不一致，'
+        '请等待设备同步稳定后再导出。',
+      );
+    }
+    result[relativePath] = asset;
   }
   if (missing.isNotEmpty) {
     final preview = missing.take(3).join('、');
@@ -240,4 +225,28 @@ bool isLegacyJsonBackup(String name) {
   if (lower.endsWith('.json')) return true;
   if (lower.endsWith('.zip')) return false;
   throw const FormatException('请选择 .zip 完整备份或旧版 .json 备份。');
+}
+
+
+/// Browser byte adapter for the shared export workflow, also exercised by
+/// cross-platform ZIP round-trip tests.
+Future<Uint8List> encodeFullBackupZip({
+  required AppBackupData backup,
+  required Future<Uint8List?> Function(String path) readAsset,
+}) async {
+  final archive = Archive();
+  await writeFullBackupArchive<Uint8List>(
+    backup: backup,
+    readReferenceAsset: readAsset,
+    readDesktopPetAsset: readAsset,
+    assetSize: (bytes) async => bytes.length,
+    writeManifest: (path, source) async {
+      final bytes = utf8.encode(source);
+      archive.addFile(ArchiveFile(path, bytes.length, bytes));
+    },
+    writeAsset: (path, bytes) async {
+      archive.addFile(ArchiveFile(path, bytes.length, bytes));
+    },
+  );
+  return Uint8List.fromList(ZipEncoder().encode(archive));
 }

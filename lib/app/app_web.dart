@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -1174,27 +1172,12 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         screenshotImportHistory:
             await _screenshotImportHistory.read(accountId: _accountId),
       );
-      final archive = Archive();
-      Future<Uint8List?> readAsset(String path) =>
-          _referenceImageStore.readAssetBytes(
-            accountId: _accountId, relativePath: path,
-          );
-      await writeFullBackupArchive<Uint8List>(
+      final bytes = await encodeFullBackupZip(
         backup: backup,
-        readReferenceAsset: readAsset,
-        readDesktopPetAsset: readAsset,
-        assetSize: (bytes) async => bytes.length,
-        writeManifest: (path, source) async {
-          final bytes = utf8.encode(source);
-          archive.addFile(ArchiveFile(path, bytes.length, bytes));
-        },
-        writeAsset: (path, bytes) async {
-          archive.addFile(ArchiveFile(path, bytes.length, bytes));
-        },
+        readAsset: (path) => _referenceImageStore.readAssetBytes(
+          accountId: _accountId, relativePath: path,
+        ),
       );
-
-      final encoded = ZipEncoder().encode(archive);
-      final bytes = Uint8List.fromList(encoded);
       _downloadBytes(
         fileName: fullBackupFileName(DateTime.now()),
         bytes: bytes,

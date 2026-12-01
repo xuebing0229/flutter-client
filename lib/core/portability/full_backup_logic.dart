@@ -1,6 +1,7 @@
 import 'app_backup_data.dart';
 import '../../features/focus/state/focus_store.dart';
 import '../../features/orders/data/node_presets.dart';
+import '../../features/orders/domain/queue_order.dart';
 import '../../features/orders/state/order_store.dart';
 import '../../features/products/state/product_store.dart';
 
@@ -39,16 +40,24 @@ Set<String>? parseScreenshotImportHistory(AppBackupData backup) {
   return raw.cast<String>().where((item) => item.isNotEmpty).toSet();
 }
 
-int backupReferenceImageCount(AppBackupData backup) {
-  return backup.orders.fold<int>(
-        0,
-        (count, order) => count + order.referenceImages.length,
-      ) +
-      backup.products.fold<int>(
-        0,
-        (count, product) => count + product.referenceImages.length,
-      );
+/// One native reference traversal for export, import, rollback and summaries.
+Iterable<({String owner, OrderReferenceImage image})> backupReferenceImages(
+  AppBackupData backup,
+) sync* {
+  for (final order in backup.orders) {
+    for (final image in order.referenceImages) {
+      yield (owner: '排单', image: image);
+    }
+  }
+  for (final product in backup.products) {
+    for (final image in product.referenceImages) {
+      yield (owner: '成品', image: image);
+    }
+  }
 }
+
+int backupReferenceImageCount(AppBackupData backup) =>
+    backupReferenceImages(backup).length;
 
 void validateBackupForCurrentAccount({
   required AppBackupData backup,

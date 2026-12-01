@@ -1,7 +1,11 @@
 import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
+
 import 'package:archive/archive_io.dart';
 import 'package:flutter_app/core/portability/app_backup_data.dart';
+import 'package:flutter_app/core/portability/backup_archive_validation.dart';
+import 'package:flutter_app/core/portability/web_backup_reader.dart';
 import 'package:flutter_app/core/portability/data_portability_file_bridge.dart';
 import 'package:flutter_app/core/portability/full_backup_bundle_service.dart';
 import 'package:flutter_app/core/sync/sync_record_store.dart';
@@ -149,6 +153,57 @@ void main() {
       expect(await restoredAsset.readAsBytes(), bytes);
     } finally {
       await imported.dispose();
+    }
+  });
+
+  test('native and browser ZIPs are readable by both original adapters', () async {
+    final original = backupWithImage(sizeBytes: 4);
+    const petPath = 'desktop-pet/presets/pet/imageA.png';
+    final backup = AppBackupData(
+      exportedAt: original.exportedAt, orders: original.orders,
+      products: original.products, nodePresets: original.nodePresets,
+      syncRecords: original.syncRecords,
+      settings: const {
+        'desktopPetBackup': {
+          'schema': 1, 'presets': [{'id': 'pet', 'name': 'pet', 'imageA': petPath}],
+        },
+      },
+    );
+    final imagePath = backup.orders.single.referenceImages.single.relativePath;
+    final image = File('${syncRoot.path}/$imagePath');
+    await image.parent.create(recursive: true);
+    await image.writeAsBytes([1, 2, 3, 4]);
+    final pet = File('${temporary.path}/pet.png');
+    await pet.writeAsBytes([5, 6, 7]);
+    final native = FullBackupBundleService(
+      syncRecordStore: _TemporaryRecordStore(syncRoot),
+      fileBridge: _CapturingFileBridge(exportedFile),
+    );
+    expect(await native.exportFullBackup(
+      accountId: 'account', backup: backup, fileName: 'backup.zip',
+      bundledLocalFiles: {petPath: pet},
+    ), isTrue);
+
+    final web = await const WebBackupReader().read(
+      XFile(exportedFile.path, name: 'backup.zip'),
+    );
+    expect(web.backup.encode(), backup.encode());
+    expect(web.assets[imagePath], [1, 2, 3, 4]);
+    expect(web.assets[petPath], [5, 6, 7]);
+
+    final browserZip = await encodeFullBackupZip(
+      backup: web.backup, readAsset: (path) async => web.assets[path],
+    );
+    final file = File('${temporary.path}/browser.zip');
+    await file.writeAsBytes(browserZip);
+    final restored = await native.readBackupFile(file);
+    try {
+      expect(restored.backup.encode(), backup.encode());
+      final root = restored.extractedDirectory!.path;
+      expect(await File('$root/$imagePath').readAsBytes(), [1, 2, 3, 4]);
+      expect(await File('$root/$petPath').readAsBytes(), [5, 6, 7]);
+    } finally {
+      await restored.dispose();
     }
   });
 

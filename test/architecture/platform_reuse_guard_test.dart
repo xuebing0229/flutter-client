@@ -643,11 +643,16 @@ void main() {
     });
 
     test('backup export validates reference assets with the native rules', () {
+      expect(source('lib/app/app_web.dart'), contains('encodeFullBackupZip('));
+      expect(source('lib/core/portability/full_backup_bundle_service.dart'),
+          contains('writeFullBackupArchive<'));
+      expect(source('lib/core/portability/backup_archive_validation.dart'),
+          contains('writeFullBackupArchive<Uint8List>('));
       for (final path in [
-        'lib/app/app_web.dart',
-        'lib/core/portability/full_backup_bundle_service.dart',
+        'lib/core/portability/backup_archive_validation.dart',
+        'lib/core/portability/backup_restore_assets.dart',
       ]) {
-        expect(source(path), contains('writeFullBackupArchive<'));
+        expect(source(path), contains('backupReferenceImages('));
       }
     });
 
