@@ -55,6 +55,8 @@ void main() {
       ]) {
         final text = source(path);
         expect(text, contains('verifyAndRedeemAccountActivation'));
+        expect(text, contains('completeLocalAccountActivation('));
+        expect(text, contains('recoverOrCreateActivationClaim('));
         expect(text, contains('AccountSessionController'));
         expect(text, contains('accountStatusForRecord'));
       }

@@ -112,7 +112,6 @@ class WebAccountStore extends ChangeNotifier {
     required String accountName,
     required String password,
   }) async {
-    final trimmedName = accountName.trim();
     final license = await verifyAndRedeemAccountActivation(
       activationCode: activationCode,
       accountName: accountName,
@@ -124,28 +123,24 @@ class WebAccountStore extends ChangeNotifier {
       clearClaim: _clearActivationClaim,
     );
 
-    final deviceId = _randomDeviceId();
-    _rememberDeviceId(license.accountId, deviceId);
-    final state = createActivatedAccountState(
-      accountId: license.accountId,
-      accountName: trimmedName,
+    await completeLocalAccountActivation(
+      license: license,
+      accountName: accountName,
       password: password,
-      deviceId: deviceId,
-      deviceName: '网页设备',
-      platform: 'web',
+      createDevice: () async {
+        final deviceId = _randomDeviceId();
+        _rememberDeviceId(license.accountId, deviceId);
+        return ActivatedDeviceIdentity(
+          id: deviceId, name: '网页设备', platform: 'web',
+        );
+      },
+      accounts: _accounts,
+      selectAccount: (id) => _selectedAccountId = id,
+      setStatus: (value) => status = value,
+      persist: _persist,
+      clearClaim: _clearActivationClaim,
+      notify: notifyListeners,
     );
-
-    _accounts[license.accountId] = LocalAccountRecord(
-      syncState: state,
-      currentDeviceId: deviceId,
-      stayLoggedIn: true,
-      activationSerial: license.serial,
-    );
-    _selectedAccountId = license.accountId;
-    status = AccountStatus.unlocked;
-    await _persist();
-    await _clearActivationClaim(license.accountId);
-    notifyListeners();
   }
 
   Future<void> importAccountState(
@@ -325,34 +320,17 @@ class WebAccountStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<String> _activationClaimFor(ActivationLicense license) async {
+  Future<String> _activationClaimFor(ActivationLicense license) {
     final key =
         'adventurers-guild.web.activation-claim.v1.${license.accountId}';
-    try {
-      final source = webStorageGet(key);
-      if (source != null && source.trim().isNotEmpty) {
-        final decoded = jsonDecode(source);
-        if (decoded is Map &&
-            decoded['serial'] == license.serial &&
-            decoded['claimId'] is String &&
-            (decoded['claimId'] as String).length >= 16) {
-          return decoded['claimId'] as String;
-        }
-      }
-    } catch (_) {}
-
-    final claimId =
-        'claim-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-'
-        '${_random.nextInt(0x7fffffff).toRadixString(36)}';
-    webStorageSet(
-      key,
-      jsonEncode(<String, dynamic>{
-        'accountId': license.accountId,
-        'serial': license.serial,
-        'claimId': claimId,
-      }),
+    return recoverOrCreateActivationClaim(
+      license: license,
+      read: () async => webStorageGet(key),
+      write: (source) async { webStorageSet(key, source); },
+      newClaimId: () =>
+          'claim-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-'
+          '${_random.nextInt(0x7fffffff).toRadixString(36)}',
     );
-    return claimId;
   }
 
   Future<void> _clearActivationClaim(String accountId) async {

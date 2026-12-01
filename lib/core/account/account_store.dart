@@ -144,37 +144,15 @@ class AccountStore extends ChangeNotifier {
 
   Future<String> _activationClaimFor(ActivationLicense license) async {
     final file = await _pendingActivationFile(license.accountId);
-    try {
-      if (await file.exists()) {
-        final decoded = jsonDecode(await file.readAsString());
-        if (decoded is Map) {
-          final map = decoded.map(
-            (key, value) => MapEntry(key.toString(), value),
-          );
-          final serial = map['serial'];
-          final claimId = map['claimId'];
-          if (serial == license.serial &&
-              claimId is String &&
-              claimId.length >= 16) {
-            return claimId;
-          }
-        }
-      }
-    } catch (_) {
-      // A damaged pending marker can be safely replaced before redemption.
-    }
-
-    final claimId = _randomId();
-    await file.parent.create(recursive: true);
-    await atomicWriteString(
-      file,
-      jsonEncode(<String, dynamic>{
-        'accountId': license.accountId,
-        'serial': license.serial,
-        'claimId': claimId,
-      }),
+    return recoverOrCreateActivationClaim(
+      license: license,
+      read: () async => await file.exists() ? await file.readAsString() : null,
+      write: (source) async {
+        await file.parent.create(recursive: true);
+        await atomicWriteString(file, source);
+      },
+      newClaimId: _randomId,
     );
-    return claimId;
   }
 
   Future<void> _clearActivationClaim(String accountId) async {
@@ -390,7 +368,6 @@ class AccountStore extends ChangeNotifier {
     required String accountName,
     required String password,
   }) async {
-    final trimmedName = accountName.trim();
     final license = await verifyAndRedeemAccountActivation(
       activationCode: activationCode,
       accountName: accountName,
@@ -402,33 +379,25 @@ class AccountStore extends ChangeNotifier {
       clearClaim: _clearActivationClaim,
     );
 
-    final descriptor = await DeviceDescriptor.current();
-    final installationId = await _installationIdentity();
-    final newDeviceId = _randomId();
-    final state = createActivatedAccountState(
-      accountId: license.accountId,
-      accountName: trimmedName,
+    await completeLocalAccountActivation(
+      license: license,
+      accountName: accountName,
       password: password,
-      deviceId: newDeviceId,
-      deviceName: descriptor.name,
-      platform: descriptor.platform,
-      installationId: installationId,
+      createDevice: () async {
+        final descriptor = await DeviceDescriptor.current();
+        final installationId = await _installationIdentity();
+        return ActivatedDeviceIdentity(
+          id: _randomId(), name: descriptor.name,
+          platform: descriptor.platform, installationId: installationId,
+        );
+      },
+      accounts: _accounts,
+      selectAccount: (id) => _selectedAccountId = id,
+      setStatus: (value) => status = value,
+      persist: _save,
+      clearClaim: _clearActivationClaim,
+      notify: notifyListeners,
     );
-
-    _accounts[license.accountId] = LocalAccountRecord(
-      syncState: state,
-      currentDeviceId: newDeviceId,
-      activationSerial: license.serial,
-      stayLoggedIn: true,
-    );
-    _selectedAccountId = license.accountId;
-    status = AccountStatus.unlocked;
-
-    // Only after the local account is durably saved do we forget the retry
-    // claim. From this point forward login/use/sync never consults the server.
-    await _save();
-    await _clearActivationClaim(license.accountId);
-    notifyListeners();
   }
 
   AccountSessionController _sessionController() {
