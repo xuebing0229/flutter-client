@@ -456,18 +456,15 @@ class _SettingsPageState extends State<SettingsPage>
 
       final backup = importedBundle.backup;
       final localAccountId = widget.accountStore.accountId;
-      validateBackupForCurrentAccount(
-        backup: backup,
-        currentAccountId: localAccountId,
-      );
       final incomingAccount = backup.accountSyncState;
       if (!mounted) return;
 
-      final confirmed = await confirmFullBackupRestore(
-        context, backup: backup, includesAssets: importedBundle.includesBundledAssets,
+      final confirmed = await confirmValidatedFullBackupRestore(
+        context, backup: backup, currentAccountId: localAccountId,
+        includesAssets: importedBundle.includesBundledAssets,
       );
 
-      if (confirmed != true || !mounted) return;
+      if (!confirmed || !mounted) return;
 
       await widget.syncCoordinator.restorePortableBackupForCurrentWorkspace(
         backup: backup,
@@ -513,12 +510,9 @@ class _SettingsPageState extends State<SettingsPage>
             ? '完整备份已恢复，参考图原文件也已恢复'
             : '旧版数据备份已恢复',
       );
-    } on FormatException catch (error) {
-      if (!mounted) return;
-      _showMessage('备份文件无效：${error.message}');
     } catch (error) {
       if (!mounted) return;
-      _showMessage('导入失败：$error');
+      _showMessage(fullBackupRestoreErrorMessage(error));
     } finally {
       await importedBundle?.dispose();
       if (mounted) setState(() => _backupBusy = false);
