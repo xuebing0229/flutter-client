@@ -1,3 +1,6 @@
+@TestOn('browser')
+library;
+
 import 'package:flutter_app/core/portability/app_backup_data.dart';
 import 'package:flutter_app/core/sync/sync_coordinator_web.dart';
 import 'package:flutter_app/core/web/web_platform_bridge.dart';
