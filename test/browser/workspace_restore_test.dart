@@ -1,6 +1,8 @@
 @TestOn('browser')
 library;
 
+import 'dart:js_interop';
+
 import 'package:flutter_app/core/portability/app_backup_data.dart';
 import 'package:flutter_app/core/sync/sync_coordinator_web.dart';
 import 'package:flutter_app/core/web/web_platform_bridge.dart';
@@ -10,7 +12,36 @@ import 'package:flutter_app/features/orders/state/order_store.dart';
 import 'package:flutter_app/features/products/state/product_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+// Flutter's generated browser-test page does not load the application's
+// pwa_platform_bridge.js. Bind its three storage entry points to real browser
+// localStorage so the production Dart bridge and persistence are exercised.
+@JS('localStorage')
+external _BrowserStorage get _localStorage;
+
+extension type _BrowserStorage(JSObject _) implements JSObject {
+  external JSString? getItem(JSString key);
+  external void setItem(JSString key, JSString value);
+  external void removeItem(JSString key);
+}
+
+@JS('adventurersGuildStorageGet')
+external set _storageGetCallback(JSFunction callback);
+@JS('adventurersGuildStorageSet')
+external set _storageSetCallback(JSFunction callback);
+@JS('adventurersGuildStorageRemove')
+external set _storageRemoveCallback(JSFunction callback);
+
 void main() {
+  setUpAll(() {
+    _storageGetCallback = ((JSString key) => _localStorage.getItem(key)).toJS;
+    _storageSetCallback = ((JSString key, JSString value) {
+      _localStorage.setItem(key, value);
+    }).toJS;
+    _storageRemoveCallback = ((JSString key) {
+      _localStorage.removeItem(key);
+    }).toJS;
+  });
+
   test('browser pause keeps local edits and shared restore rolls back on failure',
       () async {
     const accountId = 'account-workspace-browser-test';
