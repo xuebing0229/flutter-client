@@ -30,7 +30,6 @@ import '../../focus/presentation/focus_recovery_dialog.dart';
 import '../../orders/data/node_presets.dart';
 import '../../orders/data/order_reference_image_store.dart';
 import '../../orders/domain/queue_order.dart';
-import '../../orders/presentation/order_detail_page.dart';
 import '../../orders/state/order_store.dart';
 import '../../products/state/product_store.dart';
 import '../../shared/domain/receipt_style_store.dart';
@@ -489,18 +488,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       featureStore: widget.featureStore,
       guideTargets: _quickStartGuideTargets,
     ),
-    pushOrderEditor: (route) async {
-      final useDesktopLayout = MediaQuery.sizeOf(context).width >= 900;
-      final desktopNavigator =
-          useDesktopLayout ? _desktopContentNavigatorKey.currentState : null;
-      if (desktopNavigator != null) {
-        setState(() => _desktopAddEditorOpen = true);
-        await desktopNavigator.push(route);
-        if (mounted) setState(() => _desktopAddEditorOpen = false);
-      } else {
-        await Navigator.of(context).push(route);
-      }
-    },
+    pushOrderEditor: _pushWorkspaceOrderEditor,
     onCreated: (id) => setState(() => _guidedOrderId = id),
   );
 
@@ -1280,106 +1268,36 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Future<void> _chooseAddMethod({required bool products}) async {
-    final picked = await showGuildAddMethodPicker(context);
-    if (!mounted || picked == null) return;
-
-    if (picked == GuildAddMethod.manual) {
-      if (products) {
-        _openAddProduct();
-      } else {
-        _openAddOrder();
-      }
-      return;
-    }
-    if (picked == GuildAddMethod.screenshot) {
-      _openScreenshotImport(products: products);
-    }
-  }
-
-  void _openScreenshotImport({required bool products}) {
-    final useDesktopLayout = MediaQuery.sizeOf(context).width >= 900;
-    if (useDesktopLayout && _desktopAddEditorOpen) return;
-    final route = MaterialPageRoute<void>(
-      builder: (_) => buildWorkspaceScreenshotImportPage(
+  Future<void> _chooseAddMethod({required bool products}) =>
+      chooseWorkspaceAddMethod(
+        context: context,
         products: products,
         accountId: widget.accountId,
         orderStore: _orderStore,
         productStore: _productStore,
         nodePresetStore: _nodePresetStore,
-      ),
-    );
-    final desktopNavigator = useDesktopLayout
-        ? _desktopContentNavigatorKey.currentState
-        : null;
+        pricingPresetStore: _pricingPresetStore,
+        featureStore: widget.featureStore,
+        canOpenEditor: () =>
+            MediaQuery.sizeOf(context).width < 900 || !_desktopAddEditorOpen,
+        pushEditor: _pushWorkspaceOrderEditor,
+      );
+
+  Future<void> _pushWorkspaceOrderEditor(Route<void> route) async {
+    if (!mounted) return;
+    final useDesktopLayout = MediaQuery.sizeOf(context).width >= 900;
+    final desktopNavigator =
+        useDesktopLayout ? _desktopContentNavigatorKey.currentState : null;
     if (desktopNavigator != null) {
       setState(() => _desktopAddEditorOpen = true);
-      desktopNavigator.push(route).whenComplete(() {
+      try {
+        await desktopNavigator.push(route);
+      } finally {
         if (mounted) setState(() => _desktopAddEditorOpen = false);
-      });
+      }
     } else {
-      Navigator.of(context).push(route);
+      await Navigator.of(context).push(route);
     }
-  }
-
-  void _openAddOrder() {
-    FocusManager.instance.primaryFocus?.unfocus();
-    final useDesktopLayout = MediaQuery.sizeOf(context).width >= 900;
-    if (useDesktopLayout && _desktopAddEditorOpen) return;
-
-    final route = MaterialPageRoute<void>(
-      builder: (_) => buildWorkspaceManualAddPage(
-        products: false,
-        accountId: widget.accountId,
-        orderStore: _orderStore,
-        productStore: _productStore,
-        nodePresetStore: _nodePresetStore,
-        pricingPresetStore: _pricingPresetStore,
-        featureStore: widget.featureStore,
-      ),
-    );
-    final desktopNavigator = useDesktopLayout
-        ? _desktopContentNavigatorKey.currentState
-        : null;
-    if (desktopNavigator != null) {
-      setState(() => _desktopAddEditorOpen = true);
-      desktopNavigator.push(route).whenComplete(() {
-        if (!mounted) return;
-        setState(() => _desktopAddEditorOpen = false);
-      });
-      return;
-    }
-    Navigator.of(context).push(route);
-  }
-
-  void _openAddProduct() {
-    FocusManager.instance.primaryFocus?.unfocus();
-    final useDesktopLayout = MediaQuery.sizeOf(context).width >= 900;
-    if (useDesktopLayout && _desktopAddEditorOpen) return;
-
-    final route = MaterialPageRoute<void>(
-      builder: (_) => buildWorkspaceManualAddPage(
-        products: true,
-        accountId: widget.accountId,
-        orderStore: _orderStore,
-        productStore: _productStore,
-        nodePresetStore: _nodePresetStore,
-        pricingPresetStore: _pricingPresetStore,
-        featureStore: widget.featureStore,
-      ),
-    );
-    final desktopNavigator = useDesktopLayout
-        ? _desktopContentNavigatorKey.currentState
-        : null;
-    if (desktopNavigator != null) {
-      setState(() => _desktopAddEditorOpen = true);
-      desktopNavigator.push(route).whenComplete(() {
-        if (!mounted) return;
-        setState(() => _desktopAddEditorOpen = false);
-      });
-      return;
-    }
-    Navigator.of(context).push(route);
   }
 
   void _replaceDesktopContentNavigator() {
@@ -1448,22 +1366,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     });
   }
 
-  Future<void> _openOrderFromFocus(String orderId) async {
-    if (!_orderStore.contains(orderId) || !mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => OrderDetailPage(
-          accountId: widget.accountId,
-          store: _orderStore,
-          orderId: orderId,
-          nodePresetStore: _nodePresetStore,
-          pricingPresetStore: _pricingPresetStore,
-          receiptStyleStore: _receiptStyleStore,
-          featureStore: widget.featureStore,
-        ),
-      ),
-    );
-  }
+  Future<void> _openOrderFromFocus(String orderId) => openWorkspaceFocusOrder(
+    context: context,
+    accountId: widget.accountId,
+    orderStore: _orderStore,
+    orderId: orderId,
+    nodePresetStore: _nodePresetStore,
+    pricingPresetStore: _pricingPresetStore,
+    receiptStyleStore: _receiptStyleStore,
+    featureStore: widget.featureStore,
+  );
 
   void _selectDesktopTool(String? tool) {
     FocusManager.instance.primaryFocus?.unfocus();

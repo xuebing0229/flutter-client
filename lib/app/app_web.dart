@@ -18,6 +18,7 @@ import '../core/features/app_feature_store.dart';
 import '../core/finance/pricing_preset_store.dart';
 import '../core/portability/app_backup_data.dart';
 import '../core/portability/backup_asset_rules.dart';
+import '../core/portability/backup_archive_validation.dart';
 import '../core/portability/web_backup_reader.dart';
 import '../core/portability/full_backup_logic.dart';
 import '../core/sync/public_peer_sync_service.dart';
@@ -49,7 +50,6 @@ import '../features/focus/presentation/focus_panel.dart';
 import '../features/orders/data/node_presets.dart';
 import '../features/orders/data/order_reference_image_store.dart';
 import '../features/orders/domain/queue_order.dart';
-import '../features/orders/presentation/order_detail_page.dart';
 import '../features/orders/state/order_store.dart';
 import '../features/products/state/product_store.dart';
 import '../features/sync/presentation/sync_page_common.dart';
@@ -499,7 +499,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   bool _guidePreviewRouteOpen = false;
   static const String _legacyWorkspaceKey =
       'adventurers-guild.web.workspace.v1';
-  static const String _manifestName = 'backup.json';
+  static const String _manifestName = BackupAssetRules.manifestFileName;
 
   final OrderStore _orderStore = OrderStore();
   final ProductStore _productStore = ProductStore();
@@ -948,48 +948,31 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     );
   }
 
-  Future<void> _openFocusOrder(String orderId) async {
-    if (!_orderStore.contains(orderId)) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => OrderDetailPage(
-          accountId: _accountId,
-          store: _orderStore,
-          orderId: orderId,
-          nodePresetStore: _nodePresetStore,
-          pricingPresetStore: _pricingPresetStore,
-          receiptStyleStore: _receiptStyleStore,
-          featureStore: widget.featureStore,
-        ),
-      ),
-    );
-  }
+  Future<void> _openFocusOrder(String orderId) => openWorkspaceFocusOrder(
+    context: context,
+    accountId: _accountId,
+    orderStore: _orderStore,
+    orderId: orderId,
+    nodePresetStore: _nodePresetStore,
+    pricingPresetStore: _pricingPresetStore,
+    receiptStyleStore: _receiptStyleStore,
+    featureStore: widget.featureStore,
+  );
 
-  Future<void> _chooseAddMethod({required bool products}) async {
-    final picked = await showGuildAddMethodPicker(context);
-    if (!mounted || picked == null) return;
-
-    final page = picked == GuildAddMethod.screenshot
-        ? buildWorkspaceScreenshotImportPage(
-            products: products,
-            accountId: _accountId,
-            orderStore: _orderStore,
-            productStore: _productStore,
-            nodePresetStore: _nodePresetStore,
-          )
-        : buildWorkspaceManualAddPage(
-            products: products,
-            accountId: _accountId,
-            orderStore: _orderStore,
-            productStore: _productStore,
-            nodePresetStore: _nodePresetStore,
-            pricingPresetStore: _pricingPresetStore,
-            featureStore: widget.featureStore,
-          );
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => page),
-    );
-  }
+  Future<void> _chooseAddMethod({required bool products}) =>
+      chooseWorkspaceAddMethod(
+        context: context,
+        products: products,
+        accountId: _accountId,
+        orderStore: _orderStore,
+        productStore: _productStore,
+        nodePresetStore: _nodePresetStore,
+        pricingPresetStore: _pricingPresetStore,
+        featureStore: widget.featureStore,
+        pushEditor: (route) async {
+          await Navigator.of(context).push(route);
+        },
+      );
 
   void _selectTab(int index) {
     final tabs = _tabs();
@@ -1316,24 +1299,15 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         ArchiveFile(_manifestName, manifest.length, manifest),
       );
 
-      final referenceImages = <OrderReferenceImage>[
-        for (final order in backup.orders) ...order.referenceImages,
-        for (final product in backup.products) ...product.referenceImages,
-      ];
-      for (final image in referenceImages) {
-        final bytes = await _referenceImageStore.readAssetBytes(
-          accountId: _accountId,
-          relativePath: image.relativePath,
-        );
-        if (bytes == null) {
-          throw StateError('参考图“${image.fileName}”原文件缺失，无法生成完整备份。');
-        }
-        if (bytes.length != image.sizeBytes) {
-          throw StateError('参考图“${image.fileName}”文件大小与记录不一致。');
-        }
-        archive.addFile(
-          ArchiveFile(image.relativePath, bytes.length, bytes),
-        );
+      final referenceAssets = await collectBackupExportReferenceAssets<Uint8List>(
+        backup: backup,
+        readAsset: (path) => _referenceImageStore.readAssetBytes(
+          accountId: _accountId, relativePath: path,
+        ),
+        assetSize: (bytes) async => bytes.length,
+      );
+      for (final entry in referenceAssets.entries) {
+        archive.addFile(ArchiveFile(entry.key, entry.value.length, entry.value));
       }
 
       for (final path

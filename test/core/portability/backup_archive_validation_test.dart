@@ -3,8 +3,44 @@ import 'dart:convert';
 import 'package:archive/archive.dart';
 import 'package:flutter_app/core/portability/backup_archive_validation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_app/core/portability/app_backup_data.dart';
+import 'package:flutter_app/features/orders/domain/queue_order.dart';
 
 void main() {
+  AppBackupData backupWithImage(String path) => AppBackupData(
+    exportedAt: DateTime(2026, 1, 1),
+    orders: [
+      QueueOrder(
+        id: 'order', platform: CommissionPlatform.offline,
+        title: 'test', clientName: '', deadline: null,
+        nodePresetId: 'preset',
+        nodePresetSnapshot: const NodePreset(id: 'preset', name: 'test', nodes: []),
+        currentNodeId: notStartedNodeId,
+        referenceImages: [
+          OrderReferenceImage(id: 'ref', fileName: 'ref.png',
+              relativePath: path, addedAt: DateTime(2026, 1, 1), sizeBytes: 4),
+        ],
+      ),
+    ],
+    products: const [], nodePresets: const [],
+  );
+
+  test('shared export accepts complete images and rejects unsafe or incomplete assets', () async {
+    const path = 'assets/order-reference-images/order/ref.png';
+    final backup = backupWithImage(path);
+    Future<Map<String, List<int>>> collect(AppBackupData input, List<int>? bytes) =>
+        collectBackupExportReferenceAssets<List<int>>(
+          backup: input,
+          readAsset: (_) async => bytes,
+          assetSize: (asset) async => asset.length,
+        );
+    expect(await collect(backup, [1, 2, 3, 4]), {path: [1, 2, 3, 4]});
+    await expectLater(collect(backup, null), throwsStateError);
+    await expectLater(collect(backup, [1]), throwsStateError);
+    await expectLater(collect(backupWithImage('../ref.png'), [1, 2, 3, 4]),
+        throwsFormatException);
+  });
+
   ArchiveFile file(String name) {
     final bytes = utf8.encode('test');
     return ArchiveFile(name, bytes.length, bytes);

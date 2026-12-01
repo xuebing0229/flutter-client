@@ -8,6 +8,7 @@ import '../../orders/presentation/add_order_page.dart';
 import '../../orders/state/order_store.dart';
 import '../../products/presentation/add_product_page.dart';
 import '../../products/state/product_store.dart';
+import 'workspace_shell.dart';
 
 Widget buildWorkspaceManualAddPage({
   required bool products,
@@ -50,4 +51,44 @@ Widget buildWorkspaceScreenshotImportPage({
     productStore: productStore,
     presetStore: nodePresetStore,
   );
+}
+
+
+/// Keep the picker, destination construction and route creation identical on
+/// all hosts. Native desktop supplies its nested navigator when available.
+Future<void> chooseWorkspaceAddMethod({
+  required BuildContext context,
+  required bool products,
+  required String accountId,
+  required OrderStore orderStore,
+  required ProductStore productStore,
+  required NodePresetStore nodePresetStore,
+  required PricingPresetStore pricingPresetStore,
+  required AppFeatureStore featureStore,
+  required Future<void> Function(Route<void>) pushEditor,
+  bool Function()? canOpenEditor,
+}) async {
+  final picked = await showGuildAddMethodPicker(context);
+  if (!context.mounted || picked == null) return;
+  if (canOpenEditor != null && !canOpenEditor()) return;
+
+  await pushEditor(MaterialPageRoute<void>(
+    builder: (_) => picked == GuildAddMethod.screenshot
+        ? buildWorkspaceScreenshotImportPage(
+            products: products,
+            accountId: accountId,
+            orderStore: orderStore,
+            productStore: productStore,
+            nodePresetStore: nodePresetStore,
+          )
+        : buildWorkspaceManualAddPage(
+            products: products,
+            accountId: accountId,
+            orderStore: orderStore,
+            productStore: productStore,
+            nodePresetStore: nodePresetStore,
+            pricingPresetStore: pricingPresetStore,
+            featureStore: featureStore,
+          ),
+  ));
 }

@@ -113,3 +113,54 @@ Future<void> validateBackupReferencedAssets({
   }
 }
 
+
+
+/// Native export validation, also used by the browser. The asset adapter keeps
+/// the native ZIP writer streaming files instead of loading them into memory.
+Future<Map<String, T>> collectBackupExportReferenceAssets<T extends Object>({
+  required AppBackupData backup,
+  required Future<T?> Function(String path) readAsset,
+  required Future<int> Function(T asset) assetSize,
+}) async {
+  final result = <String, T>{};
+  final missing = <String>[];
+
+  Future<void> collect(String owner, Iterable<OrderReferenceImage> images) async {
+    for (final image in images) {
+      final relativePath = image.relativePath;
+      if (!BackupAssetRules.isReferenceAssetPath(relativePath)) {
+        throw FormatException(
+          '$owner“${image.fileName}”包含无效参考图路径：$relativePath',
+        );
+      }
+      final asset = await readAsset(relativePath);
+      if (asset == null) {
+        missing.add('$owner：${image.fileName}');
+        continue;
+      }
+      if (await assetSize(asset) != image.sizeBytes) {
+        throw StateError(
+          '参考图“${image.fileName}”文件大小与记录不一致，'
+          '请等待设备同步稳定后再导出。',
+        );
+      }
+      result[relativePath] = asset;
+    }
+  }
+
+  for (final order in backup.orders) {
+    await collect('排单', order.referenceImages);
+  }
+  for (final product in backup.products) {
+    await collect('成品', product.referenceImages);
+  }
+  if (missing.isNotEmpty) {
+    final preview = missing.take(3).join('、');
+    throw StateError(
+      '还有 ${missing.length} 张参考图尚未同步到本机'
+      '（$preview${missing.length > 3 ? ' 等' : ''}），'
+      '完整备份已取消。请等图片同步完成后再试。',
+    );
+  }
+  return result;
+}

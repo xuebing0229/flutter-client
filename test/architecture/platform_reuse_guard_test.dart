@@ -502,6 +502,28 @@ void main() {
       );
     });
 
+    test('add entry and focus-order navigation use one implementation', () {
+      for (final path in [
+        'lib/app/app_web.dart',
+        'lib/features/home/presentation/home_page.dart',
+      ]) {
+        final host = source(path);
+        expect(host, contains('chooseWorkspaceAddMethod('));
+        expect(host, contains('openWorkspaceFocusOrder('));
+        expect(host, isNot(contains('showGuildAddMethodPicker(')));
+        expect(host, isNot(contains('OrderDetailPage(')));
+      }
+    });
+
+    test('backup export validates reference assets with the native rules', () {
+      for (final path in [
+        'lib/app/app_web.dart',
+        'lib/core/portability/full_backup_bundle_service.dart',
+      ]) {
+        expect(source(path), contains('collectBackupExportReferenceAssets<'));
+      }
+    });
+
     test('relay protocol and backup rules stay shared', () {
       for (final path in <String>[
         'lib/core/sync/public_relay_client_native.dart',

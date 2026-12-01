@@ -5,6 +5,7 @@ import '../../../core/finance/pricing_preset_store.dart';
 import '../../../core/sync/sync_coordinator_view.dart';
 import '../../orders/data/node_presets.dart';
 import '../../orders/presentation/order_queue_page.dart';
+import '../../orders/presentation/order_detail_page.dart';
 import '../../orders/state/order_store.dart';
 import '../../products/presentation/product_page.dart';
 import '../../products/state/product_store.dart';
@@ -85,4 +86,29 @@ Widget buildWorkspaceMainPage({
         guideOrderId: guideOrderId,
       ),
   };
+}
+
+
+Future<void> openWorkspaceFocusOrder({
+  required BuildContext context,
+  required String accountId,
+  required OrderStore orderStore,
+  required String orderId,
+  required NodePresetStore nodePresetStore,
+  required PricingPresetStore pricingPresetStore,
+  required ReceiptStyleStore receiptStyleStore,
+  required AppFeatureStore featureStore,
+}) async {
+  if (!context.mounted || !orderStore.contains(orderId)) return;
+  await Navigator.of(context).push(MaterialPageRoute<void>(
+    builder: (_) => OrderDetailPage(
+      accountId: accountId,
+      store: orderStore,
+      orderId: orderId,
+      nodePresetStore: nodePresetStore,
+      pricingPresetStore: pricingPresetStore,
+      receiptStyleStore: receiptStyleStore,
+      featureStore: featureStore,
+    ),
+  ));
 }
