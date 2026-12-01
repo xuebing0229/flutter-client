@@ -41,6 +41,7 @@ class WebAccountStore extends ChangeNotifier {
   String? get accountName => _selectedRecord?.syncState.accountName;
   String? get accountPassword =>
       status == AccountStatus.unlocked ? _selectedRecord?.syncState.password : null;
+  Uint8List? get accountAvatarBytes => decodeAccountAvatar(syncSnapshot?.avatarBase64);
   String? get currentDeviceId => _selectedRecord?.currentDeviceId;
   AccountSyncState? get syncSnapshot => _selectedRecord?.syncState;
   bool get isUnlocked => status == AccountStatus.unlocked;

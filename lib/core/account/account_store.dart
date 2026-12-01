@@ -58,15 +58,7 @@ class AccountStore extends ChangeNotifier {
   String? get accountId => _selectedAccountId;
   String? get accountName => _syncState?.accountName;
   String? get accountPassword => isUnlocked ? _syncState?.password : null;
-  Uint8List? get accountAvatarBytes {
-    final encoded = _syncState?.avatarBase64;
-    if (encoded == null || encoded.isEmpty) return null;
-    try {
-      return Uint8List.fromList(base64Decode(encoded));
-    } catch (_) {
-      return null;
-    }
-  }
+  Uint8List? get accountAvatarBytes => decodeAccountAvatar(_syncState?.avatarBase64);
 
   String? get currentDeviceId => _selectedRecord?.currentDeviceId;
   String? get activationSerial => _selectedRecord?.activationSerial;

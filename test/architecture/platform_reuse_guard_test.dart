@@ -94,8 +94,10 @@ void main() {
       expect(web, contains('GuildDeviceSyncPageLayout('));
       expect(nativeSync, contains('GuildDeviceSyncPageLayout('));
       expect(web.substring(web.indexOf('class _WebDataPage')), isNot(contains('GuildSettingsDataCard(')));
-      expect(web, contains('editAccountAvatar('));
-      expect(nativeAccount, contains('editAccountAvatar('));
+      expect(web, contains('GuildAccountPage('));
+      expect(nativeAccount, contains('GuildAccountPage('));
+      expect(source('lib/features/account/presentation/guild_account_page.dart'),
+          contains('editAccountAvatar('));
       expect(web, contains('const FeedbackPage()'));
       expect(web, contains('AbstractModeSession('));
       expect(source('lib/features/home/presentation/home_page.dart'),

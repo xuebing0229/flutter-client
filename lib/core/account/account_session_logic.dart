@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+import 'dart:convert';
 import 'account_local_state.dart';
 import 'account_models.dart';
 
@@ -112,4 +114,13 @@ List<AccountDevice> sortedActiveAccountDevices(AccountSyncState? state) {
   final devices = state.activeDevices.toList()
     ..sort((a, b) => b.lastSeenAt.compareTo(a.lastSeenAt));
   return List<AccountDevice>.unmodifiable(devices);
+}
+
+Uint8List? decodeAccountAvatar(String? encoded) {
+  if (encoded == null || encoded.isEmpty) return null;
+  try {
+    return Uint8List.fromList(base64Decode(encoded));
+  } catch (_) {
+    return null;
+  }
 }

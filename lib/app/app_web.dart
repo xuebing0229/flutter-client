@@ -12,7 +12,7 @@ import '../core/account/account_models.dart';
 import '../core/account/web_account_store.dart';
 import '../core/changelog/adventurer_news.dart';
 import '../features/account/presentation/account_common_views.dart';
-import '../features/account/presentation/account_avatar_editor.dart';
+import '../features/account/presentation/guild_account_page.dart';
 import '../features/account/presentation/web_existing_account_join_page.dart';
 import '../core/features/app_feature_store.dart';
 import '../core/finance/pricing_preset_store.dart';
@@ -1346,9 +1346,26 @@ class _WebWorkspaceState extends State<_WebWorkspace>
           },
           guideTargets: _quickStartGuideTargets,
         ),
-      AppToolMenu.accountTool => _WebAccountPage(
-          store: widget.accountStore,
-          peerSession: _peerSession,
+      AppToolMenu.accountTool => GuildAccountPage(
+          changes: widget.accountStore,
+          accountState: () => widget.accountStore.syncSnapshot,
+          password: () => widget.accountStore.accountPassword,
+          avatarBytes: () => widget.accountStore.accountAvatarBytes,
+          devices: () => widget.accountStore.activeDevices,
+          currentDeviceId: () => widget.accountStore.currentDeviceId,
+          saveAvatar: (bytes) => _updateAccount(() => widget.accountStore.setAccountAvatarBytes(bytes)),
+          renameAccount: (name) => _updateAccount(() => widget.accountStore.renameAccount(name)),
+          changePassword: (oldPassword, newPassword) => _updateAccount(
+            () => widget.accountStore.changePassword(currentPassword: oldPassword, newPassword: newPassword)),
+          renameDevice: (id, name) => _updateAccount(() => widget.accountStore.renameDevice(id, name)),
+          onRevokeDevice: (id) => _updateAccount(() => widget.accountStore.revokeDevice(id)),
+          onBeforeSignOut: () async {
+            _saveDebounce?.cancel();
+            await _syncUi.flushNow();
+            await _persistWorkspace();
+            _stopPublicPeerSync();
+          },
+          returnToAccounts: widget.accountStore.returnToAccountChooser,
           guideTargets: _quickStartGuideTargets,
         ),
       AppToolMenu.settingsTool => _WebSettingsPage(
@@ -1362,6 +1379,11 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         ),
       _ => const SizedBox.shrink(),
     };
+  }
+
+  Future<void> _updateAccount(Future<void> Function() update) async {
+    await update();
+    _peerSync?.requestSync(immediate: true);
   }
 
   Future<void> _exportBackup(BuildContext context) async {
@@ -1748,126 +1770,6 @@ class _WebWorkspaceState extends State<_WebWorkspace>
           ),
         ),
       ],
-    );
-  }
-}
-
-class _WebAccountPage extends StatefulWidget {
-  const _WebAccountPage({
-    required this.store,
-    required this.peerSession,
-    this.guideTargets,
-  });
-
-  final WebAccountStore store;
-  final WorkspacePeerSyncSession peerSession;
-  final QuickStartGuideTargets? guideTargets;
-
-  @override
-  State<_WebAccountPage> createState() => _WebAccountPageState();
-}
-
-class _WebAccountPageState extends State<_WebAccountPage> {
-  WebAccountStore get store => widget.store;
-  PublicPeerSyncService? get peerSync => widget.peerSession.service;
-  QuickStartGuideTargets? get guideTargets => widget.guideTargets;
-  bool _avatarBusy = false;
-
-  Future<void> _pickAvatar() async {
-    if (_avatarBusy) return;
-    setState(() => _avatarBusy = true);
-    try {
-      await editAccountAvatar(context, save: (bytes) async {
-        await store.setAccountAvatarBytes(bytes);
-        peerSync?.requestSync(immediate: true);
-      });
-    } finally {
-      if (mounted) setState(() => _avatarBusy = false);
-    }
-  }
-
-  Uint8List? _avatarBytes() {
-    final raw = store.syncSnapshot?.avatarBase64;
-    if (raw == null || raw.isEmpty) return null;
-    try {
-      return base64Decode(raw);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<void> _renameAccount(String name) async {
-    await store.renameAccount(name);
-    peerSync?.requestSync(immediate: true);
-  }
-
-  Future<void> _changePassword(
-    String currentPassword,
-    String newPassword,
-  ) async {
-    await store.changePassword(
-      currentPassword: currentPassword,
-      newPassword: newPassword,
-    );
-    peerSync?.requestSync(immediate: true);
-  }
-
-  Future<void> _renameDevice(AccountDevice device, String name) async {
-    await store.renameDevice(device.id, name);
-    peerSync?.requestSync(immediate: true);
-  }
-
-  Future<void> _revokeDevice(
-    BuildContext context,
-    AccountDevice device,
-  ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('解绑这台设备？'),
-        content: Text(
-          '“${device.name}”会从使用中设备移除，并通过设备同步发送解绑状态。',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('解绑'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    await store.revokeDevice(device.id);
-    peerSync?.requestSync(immediate: true);
-  }
-
-  Future<void> _signOut(BuildContext context) async {
-    Navigator.of(context).popUntil((route) => route.isFirst);
-    await store.returnToAccountChooser();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: store,
-      builder: (context, _) => AccountManagementView(
-        accountName: store.accountName ?? '',
-        password: store.accountPassword,
-        avatarBytes: _avatarBytes(),
-        onEditAvatar: _avatarBusy ? null : _pickAvatar,
-        devices: store.activeDevices,
-        currentDeviceId: store.currentDeviceId,
-        onRenameAccount: _renameAccount,
-        onChangePassword: _changePassword,
-        onRenameDevice: _renameDevice,
-        onRevokeDevice: (device) => _revokeDevice(context, device),
-        onSignOut: () => _signOut(context),
-        guideTargets: guideTargets,
-      ),
     );
   }
 }
