@@ -32,6 +32,62 @@ class AccountSessionController {
     return id == null ? null : accounts[id];
   }
 
+  /// Local activity is deliberately separate from remote snapshot merging.
+  Future<void> touchCurrentDevice({
+    required Future<AccountSyncState> Function(LocalAccountRecord) touch,
+    bool unlockedOnly = false,
+    bool notifyChange = true,
+  }) async {
+    final record = selectedRecord;
+    if (record == null ||
+        record.syncState.isRevoked(record.currentDeviceId) ||
+        (unlockedOnly && getStatus() != AccountStatus.unlocked)) {
+      return;
+    }
+    final touched = await touch(record);
+    if (identical(touched, record.syncState)) return;
+    accounts[record.syncState.accountId] = record.copyWith(syncState: touched);
+    await persist();
+    if (notifyChange) notify();
+  }
+
+  /// Native account merge sequence with an optional missing-device adapter.
+  /// A remote snapshot is never treated as local activity. Web may skip
+  /// unchanged snapshots to avoid echoing them back into its relay loop.
+  Future<void> mergeSelectedAccountState(
+    AccountSyncState incoming, {
+    bool requireSelected = false,
+    bool skipUnchanged = false,
+    AccountSyncState Function(AccountSyncState, LocalAccountRecord)? restoreMissingDevice,
+  }) async {
+    final record = selectedRecord;
+    if (record == null) {
+      if (requireSelected) {
+        throw const FormatException('备份账号与当前登录账号不一致。');
+      }
+      return;
+    }
+    if (record.syncState.accountId != incoming.accountId) {
+      throw const FormatException('同步数据属于另一个账号，已拒绝合并。');
+    }
+    var merged = record.syncState.merge(incoming);
+    if (restoreMissingDevice != null &&
+        !merged.devices.containsKey(record.currentDeviceId) &&
+        !merged.isRevoked(record.currentDeviceId)) {
+      merged = restoreMissingDevice(merged, record);
+    }
+    final revoked = merged.isRevoked(record.currentDeviceId);
+    final statusChanged = revoked && getStatus() != AccountStatus.revoked;
+    if (skipUnchanged && !statusChanged &&
+        jsonEncode(merged.toJson()) == jsonEncode(record.syncState.toJson())) {
+      return;
+    }
+    accounts[record.syncState.accountId] = record.copyWith(syncState: merged);
+    if (revoked) setStatus(AccountStatus.revoked);
+    await persist();
+    notify();
+  }
+
   Future<void> selectLocalAccount(String accountId) async {
     final record = accounts[accountId];
     if (record == null) {

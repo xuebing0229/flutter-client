@@ -438,28 +438,19 @@ class AccountStore extends ChangeNotifier {
   Future<void> returnToAccountChooser() =>
       _sessionController().returnToAccountChooser();
 
-  Future<void> touchCurrentDevice({bool notify = true}) async {
-    final record = _selectedRecord;
-    if (record == null || record.syncState.isRevoked(record.currentDeviceId)) {
-      return;
-    }
-
-    final installationId = await _installationIdentity();
-    final touched = touchAccountDeviceState(
-      record.syncState,
-      deviceId: record.currentDeviceId,
-      createIfMissing: false,
-      installationId: installationId,
-    );
-    if (identical(touched, record.syncState)) return;
-
-    _accounts[record.syncState.accountId] = record.copyWith(
-      syncState: touched,
-    );
-
-    await _save();
-    if (notify) notifyListeners();
-  }
+  Future<void> touchCurrentDevice({bool notify = true}) =>
+      _sessionController().touchCurrentDevice(
+        notifyChange: notify,
+        touch: (record) async {
+          final installationId = await _installationIdentity();
+          return touchAccountDeviceState(
+            record.syncState,
+            deviceId: record.currentDeviceId,
+            createIfMissing: false,
+            installationId: installationId,
+          );
+        },
+      );
 
   void validateSyncTransportBinding({
     required String appDeviceId,
@@ -794,23 +785,8 @@ class AccountStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> mergeSyncedState(AccountSyncState incoming) async {
-    final record = _selectedRecord;
-    if (record == null) return;
-    if (record.syncState.accountId != incoming.accountId) {
-      throw const FormatException('同步数据属于另一个账号，已拒绝合并。');
-    }
-
-    final merged = record.syncState.merge(incoming);
-    _accounts[record.syncState.accountId] = record.copyWith(syncState: merged);
-
-    if (merged.isRevoked(record.currentDeviceId)) {
-      status = AccountStatus.revoked;
-    }
-
-    await _save();
-    notifyListeners();
-  }
+  Future<void> mergeSyncedState(AccountSyncState incoming) =>
+      _sessionController().mergeSelectedAccountState(incoming);
 
   Future<void> removeLocalAccount({
     required Future<void> Function(String accountId) deleteAccountData,

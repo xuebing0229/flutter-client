@@ -195,36 +195,19 @@ class WebAccountStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> mergeCurrentAccountState(AccountSyncState incoming) async {
-    final record = _selectedRecord;
-    if (record == null || incoming.accountId != record.syncState.accountId) {
-      throw const FormatException('备份账号与当前登录账号不一致。');
-    }
-
-    var merged = record.syncState.merge(incoming);
-    // Receiving a peer snapshot is not local user activity. Updating this
-    // browser's lastSeenAt on every remote retry made otherwise identical
-    // snapshots look different and forced the whole app to rebuild forever.
-    // Only create the current browser record when it is genuinely missing.
-    if (!merged.devices.containsKey(record.currentDeviceId)) {
-      merged = touchAccountDeviceState(
-        merged,
-        deviceId: record.currentDeviceId,
-        createIfMissing: true,
-        defaultName: '网页设备',
-        platform: 'web',
+  Future<void> mergeCurrentAccountState(AccountSyncState incoming) =>
+      _sessionController().mergeSelectedAccountState(
+        incoming,
+        requireSelected: true,
+        skipUnchanged: true,
+        restoreMissingDevice: (state, record) => touchAccountDeviceState(
+          state,
+          deviceId: record.currentDeviceId,
+          createIfMissing: true,
+          defaultName: '网页设备',
+          platform: 'web',
+        ),
       );
-    }
-
-    if (jsonEncode(merged.toJson()) ==
-        jsonEncode(record.syncState.toJson())) {
-      return;
-    }
-
-    _accounts[record.syncState.accountId] = record.copyWith(syncState: merged);
-    await _persist();
-    notifyListeners();
-  }
 
   AccountSessionController _sessionController() {
     return AccountSessionController(
@@ -245,22 +228,17 @@ class WebAccountStore extends ChangeNotifier {
   }
 
   /// Local session activity only; never touch timestamps during remote merges.
-  Future<void> touchCurrentDevice() async {
-    final record = _selectedRecord;
-    if (!isUnlocked || record == null) return;
-    final touched = touchAccountDeviceState(
-      record.syncState,
-      deviceId: record.currentDeviceId,
-      createIfMissing: true,
-      defaultName: '网页设备',
-      platform: 'web',
-    );
-    if (identical(touched, record.syncState)) return;
-    _accounts[record.syncState.accountId] =
-        record.copyWith(syncState: touched);
-    await _persist();
-    notifyListeners();
-  }
+  Future<void> touchCurrentDevice() =>
+      _sessionController().touchCurrentDevice(
+        unlockedOnly: true,
+        touch: (record) async => touchAccountDeviceState(
+          record.syncState,
+          deviceId: record.currentDeviceId,
+          createIfMissing: true,
+          defaultName: '网页设备',
+          platform: 'web',
+        ),
+      );
 
   Future<void> selectLocalAccount(String accountId) =>
       _sessionController().selectLocalAccount(accountId);

@@ -57,6 +57,8 @@ void main() {
         expect(text, contains('verifyAndRedeemAccountActivation'));
         expect(text, contains('completeLocalAccountActivation('));
         expect(text, contains('recoverOrCreateActivationClaim('));
+        expect(text, contains('_sessionController().mergeSelectedAccountState('));
+        expect(text, contains('_sessionController().touchCurrentDevice('));
         expect(text, contains('AccountSessionController'));
         expect(text, contains('accountStatusForRecord'));
       }
