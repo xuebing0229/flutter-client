@@ -1,4 +1,8 @@
 import 'app_backup_data.dart';
+import '../../features/focus/state/focus_store.dart';
+import '../../features/orders/data/node_presets.dart';
+import '../../features/orders/state/order_store.dart';
+import '../../features/products/state/product_store.dart';
 
 AppBackupData withFullBackupMetadata(
   AppBackupData source, {
@@ -84,3 +88,69 @@ String fullBackupFileName(DateTime now) {
       '${two(now.hour)}${two(now.minute)}.zip';
 }
 
+
+
+/// Shared native bootstrap policy. A device joining an existing account must
+/// never publish placeholder defaults as a new authoritative workspace.
+class WorkspaceStartupPlan {
+  WorkspaceStartupPlan(AppBackupData? backup)
+      : hasWorkspace = backup != null,
+        bootstrapOnly = backup?.settings['bootstrapOnly'] == true,
+        hasSettings = hasRestorableWorkspaceSettings(backup);
+
+  final bool hasWorkspace;
+  final bool bootstrapOnly;
+  final bool hasSettings;
+
+  bool get seedLocalWorkspace => !bootstrapOnly;
+  bool get seedLocalSettings => !bootstrapOnly && (hasSettings || !hasWorkspace);
+
+  Future<void> initializeSync(
+    Future<void> Function({
+      required bool seedLocalWorkspace,
+      required bool seedLocalSettings,
+    }) initialize,
+  ) => initialize(
+    seedLocalWorkspace: seedLocalWorkspace,
+    seedLocalSettings: seedLocalSettings,
+  );
+
+  Future<void> resetSettingsIfNeeded({
+    required Future<void> Function() resetTheme,
+    required Future<void> Function() resetFeatures,
+  }) async {
+    if (hasSettings) return;
+    await resetTheme();
+    await resetFeatures();
+  }
+}
+
+class WorkspaceFocusRecovery {
+  const WorkspaceFocusRecovery(this.sessionId, this.cutoff);
+  final String sessionId;
+  final DateTime cutoff;
+}
+
+/// Restore materialized data and recover the last foreground focus cutoff
+/// using the native sequence. Only the foreground-exit storage is platform-specific.
+Future<WorkspaceFocusRecovery?> restoreWorkspaceStartupData({
+  required AppBackupData backup,
+  required OrderStore orderStore,
+  required ProductStore productStore,
+  required NodePresetStore nodePresetStore,
+  required FocusStore focusStore,
+  required Future<DateTime?> Function() readFocusExit,
+  bool recoverFocus = true,
+}) async {
+  backup.restoreInto(
+    orderStore: orderStore,
+    productStore: productStore,
+    nodePresetStore: nodePresetStore,
+    focusStore: focusStore,
+  );
+  final active = focusStore.activeSession;
+  if (active == null || !recoverFocus) return null;
+  return WorkspaceFocusRecovery(
+    active.id, await readFocusExit() ?? backup.exportedAt,
+  );
+}

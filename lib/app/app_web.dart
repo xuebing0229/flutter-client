@@ -645,8 +645,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
 
   Future<void> _restoreWorkspace() async {
     var foundWorkspace = false;
-    var bootstrapOnly = false;
-    var hasWorkspaceSettings = false;
+    var startupPlan = WorkspaceStartupPlan(null);
     try {
       var source = webStorageGet(_workspaceKey);
       var migratedLegacy = false;
@@ -672,47 +671,41 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         if (backupAccount != null) {
           await widget.accountStore.mergeCurrentAccountState(backupAccount);
         }
-        bootstrapOnly = backup.settings['bootstrapOnly'] == true;
-        _bootstrapOnlyWorkspace = bootstrapOnly;
-        hasWorkspaceSettings = hasRestorableWorkspaceSettings(backup);
+        startupPlan = WorkspaceStartupPlan(backup);
+        _bootstrapOnlyWorkspace = startupPlan.bootstrapOnly;
         _retainedSettings = Map<String, dynamic>.from(backup.settings)
           ..remove('bootstrapOnly')
           ..remove('joinDeviceId');
-        backup.restoreInto(
+        final recovery = await restoreWorkspaceStartupData(
+          backup: backup,
           orderStore: _orderStore,
           productStore: _productStore,
           nodePresetStore: _nodePresetStore,
           focusStore: _focusStore,
+          recoverFocus: !startupPlan.bootstrapOnly,
+          readFocusExit: () async =>
+              DateTime.tryParse(webStorageGet(_focusExitKey) ?? ''),
         );
-        final restoredFocus = _focusStore.activeSession;
-        if (restoredFocus != null && !bootstrapOnly) {
-          _focusRecoverySessionId = restoredFocus.id;
-          _focusRecoveryCutoff =
-              DateTime.tryParse(webStorageGet(_focusExitKey) ?? '') ??
-              backup.exportedAt;
-        }
+        _focusRecoverySessionId = recovery?.sessionId;
+        _focusRecoveryCutoff = recovery?.cutoff;
         // A bootstrap-only package carries account identity, not an
         // authoritative local workspace. This is the same rule the native
         // client already uses for newly joined devices.
-        if (hasWorkspaceSettings) {
+        if (startupPlan.hasSettings) {
           await _applySettings(backup.settings);
-        } else {
-          await widget.themeStore.resetToDefaults();
-          await widget.featureStore.resetToDefaults();
         }
-        if (!bootstrapOnly && backup.syncRecords != null) {
+        if (!startupPlan.bootstrapOnly && backup.syncRecords != null) {
           _syncUi.restorePortableRecords(backup.syncRecords!);
         }
       } else {
         _bootstrapOnlyWorkspace = false;
         _retainedSettings = <String, dynamic>{};
-        await widget.themeStore.resetToDefaults();
-        await widget.featureStore.resetToDefaults();
       }
-      await _syncUi.initialize(
-        seedLocalWorkspace: !bootstrapOnly,
-        seedLocalSettings: !bootstrapOnly && (hasWorkspaceSettings || !foundWorkspace),
+      await startupPlan.resetSettingsIfNeeded(
+        resetTheme: widget.themeStore.resetToDefaults,
+        resetFeatures: widget.featureStore.resetToDefaults,
       );
+      await startupPlan.initializeSync(_syncUi.initialize);
       if (!_syncUi.initialized || _syncUi.lastError != null) {
         throw StateError(_syncUi.lastError ?? '同步历史初始化失败');
       }

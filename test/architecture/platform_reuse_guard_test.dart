@@ -113,7 +113,7 @@ void main() {
     test('workspaces share data protection, recovery, backup and conflicts', () {
       final web = source('lib/app/app_web.dart');
       final native = source('lib/features/home/presentation/home_page.dart');
-      for (final token in ['buildLocalDataFailure(', 'showFocusRecoveryDialog(', 'hasRestorableWorkspaceSettings(']) {
+      for (final token in ['buildLocalDataFailure(', 'showFocusRecoveryDialog(', 'WorkspaceStartupPlan(', 'restoreWorkspaceStartupData(', 'startupPlan.initializeSync(']) {
         expect(web, contains(token));
         expect(native, contains(token));
       }

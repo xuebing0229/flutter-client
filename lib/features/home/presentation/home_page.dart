@@ -199,8 +199,7 @@ class _HomePageState extends State<HomePage>
   Future<void> _restoreLocalData() async {
     String? errorMessage;
     var isNewAccount = false;
-    var bootstrapOnly = false;
-    var hasWorkspaceSettings = false;
+    var startupPlan = WorkspaceStartupPlan(null);
     var consumedPortableSyncHistory = false;
     var hadDesktopPetConfigBeforeSync = false;
 
@@ -212,8 +211,7 @@ class _HomePageState extends State<HomePage>
       }
       final backup = await _persistence.load(accountId: widget.accountId);
       isNewAccount = backup == null;
-      bootstrapOnly = backup?.settings['bootstrapOnly'] == true;
-      hasWorkspaceSettings = hasRestorableWorkspaceSettings(backup);
+      startupPlan = WorkspaceStartupPlan(backup);
       if (backup != null) {
         _syncCoordinator.restoreSyncBaseline(
           backup.settings['syncBaselineRecords'],
@@ -224,24 +222,22 @@ class _HomePageState extends State<HomePage>
           consumedPortableSyncHistory = true;
         }
 
-        backup.restoreInto(
+        final recovery = await restoreWorkspaceStartupData(
+          backup: backup,
           orderStore: _orderStore,
           productStore: _productStore,
           nodePresetStore: _nodePresetStore,
           focusStore: _focusStore,
-        );
-        final restoredActiveFocus = _focusStore.activeSession;
-        if (restoredActiveFocus != null) {
-          _focusRecoverySessionId = restoredActiveFocus.id;
-          final foregroundExit = await _persistence.loadFocusForegroundExit(
+          readFocusExit: () => _persistence.loadFocusForegroundExit(
             accountId: widget.accountId,
-          );
-          _focusRecoveryCutoff = foregroundExit ?? backup.exportedAt;
-        }
+          ),
+        );
+        _focusRecoverySessionId = recovery?.sessionId;
+        _focusRecoveryCutoff = recovery?.cutoff;
 
         // A bootstrap-only package deliberately contains account identity but no
         // workspace settings. Do not treat it as authoritative local state.
-        if (hasWorkspaceSettings) {
+        if (startupPlan.hasSettings) {
           // Theme, feature switches and layout belong to the account workspace.
           // Restore all of them before sync starts so switching accounts cannot
           // leak the previous account's in-memory settings into this one.
@@ -267,15 +263,11 @@ class _HomePageState extends State<HomePage>
     _refreshFocusPersistenceHeartbeat();
 
     if (_localDataHealthy) {
-      if (!hasWorkspaceSettings) {
-        await widget.themeStore.resetToDefaults();
-        await widget.featureStore.resetToDefaults();
-      }
-      await _syncCoordinator.initialize(
-        seedLocalWorkspace: !bootstrapOnly,
-        seedLocalSettings:
-            !bootstrapOnly && (hasWorkspaceSettings || isNewAccount),
+      await startupPlan.resetSettingsIfNeeded(
+        resetTheme: widget.themeStore.resetToDefaults,
+        resetFeatures: widget.featureStore.resetToDefaults,
       );
+      await startupPlan.initializeSync(_syncCoordinator.initialize);
       _startPublicPeerSync();
       if (Platform.isWindows) {
         _applyingSyncedDesktopPet = true;

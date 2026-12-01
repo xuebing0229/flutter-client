@@ -12,6 +12,38 @@ import 'package:flutter_app/features/orders/data/reference_image_store_common.da
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('shared startup policy distinguishes new, legacy and joining workspaces', () async {
+    AppBackupData backup(Map<String, dynamic> settings) => AppBackupData(
+      exportedAt: DateTime(2026), orders: const [], products: const [],
+      nodePresets: const [], settings: settings,
+    );
+    final fresh = WorkspaceStartupPlan(null);
+    final legacy = WorkspaceStartupPlan(backup({}));
+    final existing = WorkspaceStartupPlan(backup({'themeMode': 'dark'}));
+    final joining = WorkspaceStartupPlan(backup({
+      'bootstrapOnly': true, 'themeMode': 'dark',
+    }));
+    expect(fresh.seedLocalSettings, isTrue);
+    expect(legacy.seedLocalWorkspace, isTrue);
+    expect(legacy.seedLocalSettings, isFalse);
+    expect(existing.seedLocalSettings, isTrue);
+    expect(joining.seedLocalWorkspace, isFalse);
+    expect(joining.seedLocalSettings, isFalse);
+
+    final events = <String>[];
+    await joining.resetSettingsIfNeeded(
+      resetTheme: () async { events.add('theme'); },
+      resetFeatures: () async { events.add('features'); },
+    );
+    await joining.initializeSync(({
+      required bool seedLocalWorkspace,
+      required bool seedLocalSettings,
+    }) async {
+      events.add('$seedLocalWorkspace/$seedLocalSettings');
+    });
+    expect(events, ['theme', 'features', 'false/false']);
+  });
+
   test('native metadata and OCR prices have shared validation', () {
     final metadata = ReferenceImageRules.createMetadata(
       orderId: 'test-order',
