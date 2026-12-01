@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:math';
+
+import '../domain/queue_order.dart';
 
 class ReferenceImageRules {
   const ReferenceImageRules._();
@@ -13,6 +16,32 @@ class ReferenceImageRules {
     '.heic',
     '.heif',
   };
+
+  static OrderReferenceImage createMetadata({
+    required String orderId,
+    required String name,
+    required int sizeBytes,
+    required Random random,
+    String? sourcePath,
+  }) {
+    final detectedExtension = safeExtension(name) ??
+        (sourcePath == null ? null : safeExtension(sourcePath));
+    if (detectedExtension != null &&
+        !supportedImageExtensions.contains(detectedExtension)) {
+      throw const FormatException('参考图只支持图片文件。');
+    }
+    final extension = detectedExtension ?? '.img';
+    final now = DateTime.now();
+    final id = 'ref-${now.microsecondsSinceEpoch}-'
+        '${random.nextInt(0x7fffffff).toRadixString(36)}';
+    return OrderReferenceImage(
+      id: id,
+      fileName: displayName(name, extension),
+      relativePath: 'assets/order-reference-images/${orderKey(orderId)}/$id$extension',
+      addedAt: now,
+      sizeBytes: sizeBytes,
+    );
+  }
 
   static String orderKey(String orderId) =>
       base64Url.encode(utf8.encode(orderId)).replaceAll('=', '');

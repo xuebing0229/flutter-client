@@ -273,3 +273,40 @@ class GuildWorkspaceShell extends StatelessWidget {
     );
   }
 }
+
+Widget buildLocalDataFailure(BuildContext context, {required VoidCallback onReturnToAccounts}) {
+    final colors = Theme.of(context).colorScheme;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.error_outline_rounded, size: 56, color: colors.error),
+              const SizedBox(height: 16),
+              const Text(
+                '本地工作数据读取失败',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                '为避免用空数据覆盖已有内容，当前账号暂时不可编辑。请返回账号选择，检查本地文件或从其他设备重新加入。',
+                style: TextStyle(color: colors.onSurfaceVariant),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: onReturnToAccounts,
+                icon: const Icon(Icons.arrow_back_rounded),
+                label: const Text('返回账号选择'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+

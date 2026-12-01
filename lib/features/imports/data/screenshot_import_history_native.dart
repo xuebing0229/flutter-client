@@ -193,13 +193,7 @@ class ScreenshotImportHistory {
     required String accountId,
     required Map<String, double> prices,
   }) async {
-    final valid = <String, double>{
-      for (final entry in prices.entries)
-        if (entry.key.trim().isNotEmpty &&
-            entry.value.isFinite &&
-            entry.value >= 0)
-          entry.key.trim(): entry.value,
-    };
+    final valid = validScreenshotPrices(prices);
     if (valid.isEmpty) return;
 
     final directory = await _priceMemoryDirectory(accountId);

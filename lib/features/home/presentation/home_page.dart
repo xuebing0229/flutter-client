@@ -15,6 +15,7 @@ import '../../../core/finance/pricing_preset_store.dart';
 import '../../../core/notifications/order_deadline_reminder_service.dart';
 import '../../../core/onboarding/interaction_hint_store.dart';
 import '../../../core/portability/app_backup_data.dart';
+import '../../../core/portability/full_backup_logic.dart';
 import '../../../core/storage/app_data_persistence.dart';
 import '../../../core/settings/workspace_settings_codec.dart';
 import '../../../core/settings/workspace_navigation_model.dart';
@@ -25,6 +26,7 @@ import '../../../core/theme/guild_visual_theme.dart';
 import '../../account/presentation/account_page.dart';
 import '../../imports/presentation/screenshot_import_page.dart';
 import '../../focus/state/focus_store.dart';
+import '../../focus/presentation/focus_recovery_dialog.dart';
 import '../../orders/data/node_presets.dart';
 import '../../orders/data/order_reference_image_store.dart';
 import '../../orders/domain/queue_order.dart';
@@ -116,7 +118,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   late final NativeSyncCoordinatorViewAdapter _syncCoordinatorView;
   PublicPeerSyncService? _publicPeerSync;
 
-  static const _featureSettingPrefix = 'feature.';
 
   int _index = 0;
   bool _ready = false;
@@ -228,16 +229,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final backup = await _persistence.load(accountId: widget.accountId);
       isNewAccount = backup == null;
       bootstrapOnly = backup?.settings['bootstrapOnly'] == true;
-      hasWorkspaceSettings =
-          backup != null &&
-          !bootstrapOnly &&
-          (backup.settings.containsKey('themeMode') ||
-              backup.settings.containsKey('uiStyle') ||
-              backup.settings.containsKey('uiTexture') ||
-              backup.settings.containsKey('features') ||
-              backup.settings.keys.any(
-                (key) => key.startsWith(_featureSettingPrefix),
-              ));
+      hasWorkspaceSettings = hasRestorableWorkspaceSettings(backup);
       if (backup != null) {
         _syncCoordinator.restoreSyncBaseline(
           backup.settings['syncBaselineRecords'],
@@ -905,48 +897,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _focusRecoveryCutoff = null;
     if (sessionId == null || cutoff == null || !mounted) return;
 
-    final active = _focusStore.activeSession;
-    if (active == null || active.id != sessionId) return;
-
-    String two(int value) => value.toString().padLeft(2, '0');
-    final local = cutoff.toLocal();
-    final cutoffText =
-        '${local.year}/${two(local.month)}/${two(local.day)} '
-        '${two(local.hour)}:${two(local.minute)}';
-
-    final action = await showDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('发现未结束的专注'),
-        content: Text(
-          '上次离开公会时，这次专注还在计时。'
-          '你可以继续计时、按上次离开时间（$cutoffText）结束，或作废这次记录。',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop('discard'),
-            child: const Text('作废本次'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop('end'),
-            child: const Text('按离开时间结束'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop('continue'),
-            child: const Text('继续计时'),
-          ),
-        ],
-      ),
-    );
-
-    final current = _focusStore.activeSession;
-    if (current == null || current.id != sessionId) return;
-    if (action == 'end') {
-      _focusStore.stopActiveAt(cutoff);
-    } else if (action == 'discard') {
-      _focusStore.discardActive();
-    }
+    await showFocusRecoveryDialog(context, focusStore: _focusStore,
+        sessionId: sessionId, cutoff: cutoff);
   }
 
   Future<QueueOrder?> _currentDesktopPetOrder() async {
@@ -1701,42 +1653,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     };
   }
 
-  Widget _buildLocalDataFailure(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.error_outline_rounded, size: 56, color: colors.error),
-              const SizedBox(height: 16),
-              const Text(
-                '本地工作数据读取失败',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                '为避免用空数据覆盖已有内容，当前账号暂时不可编辑。请返回账号选择，检查本地文件或从其他设备重新加入。',
-                style: TextStyle(color: colors.onSurfaceVariant),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: () =>
-                    unawaited(widget.accountStore.returnToAccountChooser()),
-                icon: const Icon(Icons.arrow_back_rounded),
-                label: const Text('返回账号选择'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 
   void _openMobileTool(String tool) {
     Navigator.of(context).push(
@@ -1888,7 +1804,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       title: title,
       ready: _ready,
       contentAvailable: _localDataHealthy,
-      unavailableBody: _buildLocalDataFailure(context),
+      unavailableBody: buildLocalDataFailure(context, onReturnToAccounts: () => unawaited(widget.accountStore.returnToAccountChooser())),
       mobileBody: tabBody,
       desktopBody: desktopContent,
       drawer: drawer,

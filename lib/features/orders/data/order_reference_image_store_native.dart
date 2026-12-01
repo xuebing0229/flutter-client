@@ -75,42 +75,16 @@ class OrderReferenceImageStore {
       throw StateError('所选参考图已经不可用，请重新选择。');
     }
 
-    final root = await _syncRecordStore.rootDirectory(accountId);
-    final orderKey = ReferenceImageRules.orderKey(orderId);
-    final directory = Directory(
-      '${root.path}${Platform.pathSeparator}assets'
-      '${Platform.pathSeparator}order-reference-images'
-      '${Platform.pathSeparator}$orderKey',
+    final metadata = ReferenceImageRules.createMetadata(
+      orderId: orderId, name: picked.name, sourcePath: source.path,
+      sizeBytes: await source.length(), random: _random,
     );
-    await directory.create(recursive: true);
-
-    final id =
-        'ref-${DateTime.now().microsecondsSinceEpoch}-'
-        '${_random.nextInt(0x7fffffff).toRadixString(36)}';
-    final detectedExtension =
-        ReferenceImageRules.safeExtension(picked.name) ??
-        ReferenceImageRules.safeExtension(source.path);
-    if (detectedExtension != null &&
-        !ReferenceImageRules.supportedImageExtensions.contains(detectedExtension)) {
-      throw const FormatException('参考图只支持图片文件。');
-    }
-    final extension = detectedExtension ?? '.img';
-    final storedName = '$id$extension';
-    final destination = File(
-      '${directory.path}${Platform.pathSeparator}$storedName',
+    final destination = await _localAssetFile(
+      accountId: accountId, relativePath: metadata.relativePath,
     );
-
+    await destination.parent.create(recursive: true);
     await source.copy(destination.path);
-    final sizeBytes = await destination.length();
-
-    return OrderReferenceImage(
-      id: id,
-      fileName: ReferenceImageRules.displayName(picked.name, extension),
-      relativePath:
-          'assets/order-reference-images/$orderKey/$storedName',
-      addedAt: DateTime.now(),
-      sizeBytes: sizeBytes,
-    );
+    return metadata;
   }
 
   Future<File> localFile({
@@ -172,7 +146,7 @@ class OrderReferenceImageStore {
     required String relativePath,
   }) async {
     final segments =
-        ReferenceImageRules.validateReferencePath(relativePath);
+        ReferenceImageRules.validateAssetPath(relativePath);
     final root = await _syncRecordStore.rootDirectory(accountId);
     return File(
       <String>[root.path, ...segments].join(Platform.pathSeparator),

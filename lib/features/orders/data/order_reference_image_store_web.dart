@@ -33,39 +33,21 @@ class OrderReferenceImageStore {
     );
     if (files.isEmpty) return const <OrderReferenceImage>[];
 
-    final orderKey = ReferenceImageRules.orderKey(orderId);
     final imported = <OrderReferenceImage>[];
 
     try {
       for (final file in files) {
-        final extension = ReferenceImageRules.safeExtension(file.name);
-        if (extension == null ||
-            !ReferenceImageRules.supportedImageExtensions.contains(extension)) {
-          throw const FormatException('参考图只支持图片文件。');
-        }
-
         final bytes = await file.readAsBytes();
-        final id =
-            'ref-${DateTime.now().microsecondsSinceEpoch}-'
-            '${_random.nextInt(0x7fffffff).toRadixString(36)}';
-        final storedName = '$id$extension';
-        final relativePath =
-            'assets/order-reference-images/$orderKey/$storedName';
+        final metadata = ReferenceImageRules.createMetadata(
+          orderId: orderId, name: file.name,
+          sizeBytes: bytes.length, random: _random,
+        );
         await writeAssetBytes(
           accountId: accountId,
-          relativePath: relativePath,
+          relativePath: metadata.relativePath,
           bytes: bytes,
         );
-
-        imported.add(
-          OrderReferenceImage(
-            id: id,
-            fileName: ReferenceImageRules.displayName(file.name, extension),
-            relativePath: relativePath,
-            addedAt: DateTime.now(),
-            sizeBytes: bytes.length,
-          ),
-        );
+        imported.add(metadata);
       }
     } catch (_) {
       await deleteImages(accountId: accountId, images: imported);

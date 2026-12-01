@@ -66,3 +66,13 @@ void validateBackupForCurrentAccount({
     throw const FormatException('这份备份属于另一个激活账号，不能导入到当前账号。');
   }
 }
+
+/// A bootstrap-only package has identity but no authoritative local settings.
+bool hasRestorableWorkspaceSettings(AppBackupData? backup) =>
+    backup != null &&
+    backup.settings['bootstrapOnly'] != true &&
+    (backup.settings.containsKey('themeMode') ||
+        backup.settings.containsKey('uiStyle') ||
+        backup.settings.containsKey('uiTexture') ||
+        backup.settings.containsKey('features') ||
+        backup.settings.keys.any((key) => key.startsWith('feature.')));

@@ -34,6 +34,7 @@ import '../features/home/presentation/app_drawer.dart';
 import '../features/home/presentation/first_run_guide.dart';
 import '../features/home/presentation/feedback_page.dart';
 import '../features/home/presentation/settings_common.dart';
+import '../features/home/presentation/full_backup_confirmation.dart';
 import '../features/home/presentation/workspace_shell.dart';
 import '../features/home/presentation/workspace_main_pages.dart';
 import '../features/home/presentation/workspace_common_tool_pages.dart';
@@ -41,6 +42,7 @@ import '../features/home/presentation/quick_start_guide_helpers.dart';
 import '../features/home/presentation/workspace_add_pages.dart';
 import '../features/imports/data/screenshot_import_history.dart';
 import '../features/focus/state/focus_store.dart';
+import '../features/focus/presentation/focus_recovery_dialog.dart';
 import '../features/focus/presentation/focus_panel.dart';
 import '../features/orders/data/node_presets.dart';
 import '../features/orders/data/order_reference_image_store.dart';
@@ -519,6 +521,10 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       'adventurers-guild.web.workspace.v2.$_accountId';
 
   bool _ready = false;
+  bool _localDataHealthy = true;
+  String? _focusRecoverySessionId;
+  DateTime? _focusRecoveryCutoff;
+  String get _focusExitKey => 'adventurers-guild.web.focus-exit.v1.$_accountId';
   bool _busy = false;
   bool _bootstrapOnlyWorkspace = false;
   late final AbstractModeSession _abstractModeSession;
@@ -650,15 +656,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         }
         bootstrapOnly = backup.settings['bootstrapOnly'] == true;
         _bootstrapOnlyWorkspace = bootstrapOnly;
-        hasWorkspaceSettings =
-            !bootstrapOnly &&
-            (backup.settings.containsKey('themeMode') ||
-                backup.settings.containsKey('uiStyle') ||
-                backup.settings.containsKey('uiTexture') ||
-                backup.settings.containsKey('features') ||
-                backup.settings.keys.any(
-                  (key) => key.startsWith('feature.'),
-                ));
+        hasWorkspaceSettings = hasRestorableWorkspaceSettings(backup);
         _retainedSettings = Map<String, dynamic>.from(backup.settings)
           ..remove('bootstrapOnly')
           ..remove('joinDeviceId');
@@ -668,6 +666,13 @@ class _WebWorkspaceState extends State<_WebWorkspace>
           nodePresetStore: _nodePresetStore,
           focusStore: _focusStore,
         );
+        final restoredFocus = _focusStore.activeSession;
+        if (restoredFocus != null && !bootstrapOnly) {
+          _focusRecoverySessionId = restoredFocus.id;
+          _focusRecoveryCutoff =
+              DateTime.tryParse(webStorageGet(_focusExitKey) ?? '') ??
+              backup.exportedAt;
+        }
         // A bootstrap-only package carries account identity, not an
         // authoritative local workspace. This is the same rule the native
         // client already uses for newly joined devices.
@@ -694,6 +699,9 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         seedLocalWorkspace: !bootstrapOnly,
         seedLocalSettings: !bootstrapOnly,
       );
+      if (!_syncUi.initialized || _syncUi.lastError != null) {
+        throw StateError(_syncUi.lastError ?? '同步历史初始化失败');
+      }
       try {
         await widget.accountStore.touchCurrentDevice();
       } catch (_) {
@@ -701,6 +709,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       }
       if (mounted) _startPublicPeerSync();
     } catch (error) {
+      _localDataHealthy = false;
       if (mounted) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
@@ -717,13 +726,22 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     if (mounted) {
       setState(() => _ready = true);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
+        if (!mounted || !_localDataHealthy) return;
         unawaited(_showWorkspaceStartupNotices(foundWorkspace));
       });
     }
   }
 
   Future<void> _showWorkspaceStartupNotices(bool foundWorkspace) async {
+    final focusId = _focusRecoverySessionId;
+    final cutoff = _focusRecoveryCutoff;
+    _focusRecoverySessionId = null;
+    _focusRecoveryCutoff = null;
+    if (focusId != null && cutoff != null && mounted) {
+      await showFocusRecoveryDialog(context, focusStore: _focusStore,
+          sessionId: focusId, cutoff: cutoff);
+    }
+    if (!mounted) return;
     if (foundWorkspace) {
       await _showDailyBackupReminder();
     } else {
@@ -864,13 +882,15 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   }
 
   void _scheduleSave() {
-    if (!_ready) return;
+    if (!_ready || !_localDataHealthy) return;
+    _syncUi.notifySettingsChanged();
     _saveDebounce?.cancel();
     _saveDebounce = Timer(const Duration(milliseconds: 300), _persistWorkspace);
     _peerSync?.requestSync();
   }
 
   Future<void> _persistWorkspace() async {
+    if (!_localDataHealthy) return;
     try {
       webStorageSet(
         _workspaceKey,
@@ -1417,33 +1437,9 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         currentAccountId: _accountId,
       );
       final backupAccount = backup.accountSyncState;
-      final accountName =
-          backupAccount?.accountName ?? widget.accountStore.accountName;
-
       if (!context.mounted) return;
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('导入并替换当前数据？'),
-          content: Text(
-            '排单 ${backup.orders.length} 条 · 成品 ${backup.products.length} 条 · '
-            '节点预设 ${backup.nodePresets.length} 个\n'
-            '账号：${accountName ?? '当前账号'}\n'
-            '备份时间：${_formatDateTime(backup.exportedAt.toLocal())}\n\n'
-            '导入后会用这份备份替换当前账号的数据。'
-            '${imported.includesAssets ? '' : '\n这份文件不含参考图原文件，已有参考图可能显示为缺失。'}',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('导入'),
-            ),
-          ],
-        ),
+      final confirmed = await confirmFullBackupRestore(
+        context, backup: backup, includesAssets: imported.includesAssets,
       );
       if (confirmed != true) return;
 
@@ -1567,16 +1563,23 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         '${two(now.hour)}${two(now.minute)}.zip';
   }
 
-  String _formatDateTime(DateTime value) {
-    String two(int part) => part.toString().padLeft(2, '0');
-    return '${value.year}-${two(value.month)}-${two(value.day)} '
-        '${two(value.hour)}:${two(value.minute)}';
-  }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _ready) {
+    if (!_ready || !_localDataHealthy) return;
+    if (state == AppLifecycleState.resumed) {
       unawaited(_resumePeerSync());
+    } else if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      try {
+        webStorageSet(_focusExitKey, DateTime.now().toIso8601String());
+      } catch (_) {
+        // Backup timestamp is the fallback.
+      }
+      _saveDebounce?.cancel();
+      unawaited(_persistWorkspace());
     }
   }
 
@@ -1701,7 +1704,8 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       onTabSelected: _selectTab,
       title: title,
       ready: _ready,
-      contentAvailable: true,
+      contentAvailable: _localDataHealthy,
+      unavailableBody: buildLocalDataFailure(context, onReturnToAccounts: () => unawaited(widget.accountStore.returnToAccountChooser())),
       mobileBody: tabBody,
       desktopBody: desktopBody,
       drawer: drawer,

@@ -625,6 +625,11 @@ const adventurerNewsCatalog = <AdventurerNewsEntry>[
     title: '网页版与客户端功能统一',
     description: '设置与设备同步共用页面布局，完整备份统一保留在设置中。网页版可修改头像、查看更新见闻提示、提交问题反馈，并与客户端使用同一套抽象版教程和入口控制。',
   ),
+  AdventurerNewsEntry(
+    introducedBuild: 266,
+    title: '跨端数据保护与页面统一',
+    description: '网页版复用本地数据读取失败保护、专注恢复提示和完整备份确认界面，统一参考图与截图导入的公共处理。',
+  ),
 ];
 
 List<AdventurerNewsEntry> newsBetweenBuilds(

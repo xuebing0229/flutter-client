@@ -77,15 +77,10 @@ class ScreenshotImportHistory {
     required String accountId,
     required Map<String, double> prices,
   }) async {
-    if (prices.isEmpty) return;
+    final valid = validScreenshotPrices(prices);
+    if (valid.isEmpty) return;
     final current = await readPriceMemory(accountId: accountId);
-    for (final entry in prices.entries) {
-      final key = entry.key.trim();
-      final price = entry.value;
-      if (key.isNotEmpty && price.isFinite && price >= 0) {
-        current[key] = price;
-      }
-    }
+    current.addAll(valid);
     webStorageSet(_priceKey(accountId), jsonEncode(current));
   }
 }

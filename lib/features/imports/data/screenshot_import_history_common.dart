@@ -23,3 +23,12 @@ Set<String> mergeScreenshotImportFingerprints(
     ...incoming.where((item) => item.isNotEmpty),
   };
 }
+
+Map<String, double> validScreenshotPrices(Map<String, double> prices) =>
+    <String, double>{
+      for (final entry in prices.entries)
+        if (entry.key.trim().isNotEmpty &&
+            entry.value.isFinite &&
+            entry.value >= 0)
+          entry.key.trim(): entry.value,
+    };

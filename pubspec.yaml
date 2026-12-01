@@ -1,8 +1,8 @@
 name: flutter_app
 description: Private local-first application.
 publish_to: "none"
-version: 0.0.1+265
-# beta-265: shared settings, sync, avatar, feedback and news
+version: 0.0.1+266
+# beta-266: share workspace protection and backup confirmation
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
