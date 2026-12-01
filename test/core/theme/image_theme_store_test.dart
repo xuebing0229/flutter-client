@@ -14,6 +14,8 @@ import 'package:flutter_app/core/theme/guild_style_effects.dart';
 import 'package:flutter_app/features/home/presentation/workspace_shell.dart';
 import 'package:flutter_app/features/home/presentation/image_theme_page.dart';
 import 'package:flutter_app/features/shared/presentation/summary_card_widgets.dart';
+import 'package:flutter_app/features/orders/presentation/order_dashboard_page.dart';
+import 'package:flutter_app/features/orders/state/order_store.dart';
 
 class _MemoryThemeStore extends AppThemeStore {
   Map<String, dynamic>? initial;
@@ -29,6 +31,75 @@ class _MemoryThemeStore extends AppThemeStore {
 }
 
 void main() {
+  testWidgets('dashboard uses order card surfaces in every theme', (tester) async {
+    final orders = OrderStore();
+    final store = _MemoryThemeStore();
+    addTearDown(orders.dispose);
+    addTearDown(store.dispose);
+    await store.load();
+
+    Future<void> pump(ThemeData theme) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: theme,
+        home: Scaffold(
+          body: OrderDashboardPanel(
+            store: orders,
+            rangeHours: 168,
+            onOrderTap: (_) {},
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.byType(SummaryCardSurface), findsOneWidget);
+      final surface = tester.widget<SummaryCardSurface>(
+        find.byType(SummaryCardSurface),
+      );
+      expect(surface.onTap, isNull);
+      expect(surface.padding,
+          const EdgeInsets.symmetric(horizontal: 8, vertical: 5));
+      expect(tester.takeException(), isNull);
+    }
+
+    for (final style in AppUiStyle.values) {
+      final theme = GuildVisualTheme.build(
+        ColorScheme.fromSeed(seedColor: Colors.teal),
+        style: style,
+      );
+      await pump(theme);
+      if (!style.isClassic) {
+        final effect = tester.widget<GuildSurfaceEffect>(
+          find.byType(GuildSurfaceEffect),
+        );
+        expect(effect.style, style);
+      }
+    }
+
+    await store.setImageBackground(
+      base64: 'aW1hZ2U=',
+      name: 'background.png',
+    );
+    await store.setAppearanceMode(AppAppearanceMode.image);
+    for (final mode in AppImageBackgroundMode.values) {
+      await store.setImageBackgroundMode(mode);
+      final theme = GuildAppTheme.light(store);
+      await pump(theme);
+      final effect = tester.widget<GuildSurfaceEffect>(
+        find.byType(GuildSurfaceEffect),
+      );
+      expect(effect.background.a, 0);
+      expect(effect.surface, theme.extension<GuildStyleTheme>()!.surface);
+      if (mode == AppImageBackgroundMode.cover) {
+        expect(effect.surface.a, 0);
+      } else {
+        expect(effect.surface.a, lessThan(1));
+        expect(find.byType(BackdropFilter), findsOneWidget);
+      }
+    }
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+
   test('image theme keeps the color theme settings intact', () async {
     final store = _MemoryThemeStore();
     await store.load();

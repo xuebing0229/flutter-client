@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/guild_visual_theme.dart';
+import '../../shared/presentation/summary_card_widgets.dart';
 import '../domain/order_dashboard.dart';
 import '../domain/order_deadline_status.dart';
 import '../domain/queue_order.dart';
@@ -180,11 +180,10 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
     ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
-      child: GuildContentPanel(
-        classicRadius: 12,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          child: Column(
+      child: SummaryCardSurface(
+        compact: true,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
@@ -290,7 +289,6 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
                   ),
                 ),
             ],
-          ),
         ),
       ),
     );

@@ -1,8 +1,8 @@
 name: flutter_app
 description: Private local-first application.
 publish_to: "none"
-version: 0.0.1+261
-# beta-261: retry with resolved Material typography test
+version: 0.0.1+262
+# beta-262: desktop crop instructions and shared dashboard surface
 
 environment:
   sdk: ">=3.10.0 <4.0.0"

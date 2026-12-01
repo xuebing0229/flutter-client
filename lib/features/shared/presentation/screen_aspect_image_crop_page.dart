@@ -72,6 +72,11 @@ class _ScreenAspectImageCropPageState
 
   @override
   Widget build(BuildContext context) {
+    final desktop = switch (Theme.of(context).platform) {
+      TargetPlatform.windows || TargetPlatform.macOS || TargetPlatform.linux =>
+        true,
+      _ => false,
+    };
     final editorTheme = ThemeData(
       brightness: Brightness.dark,
       useMaterial3: true,
@@ -93,12 +98,14 @@ class _ScreenAspectImageCropPageState
             top: false,
             child: Column(
               children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(20, 10, 20, 12),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
                   child: Text(
-                    '裁切框就是当前设备的屏幕比例。拖动图片调整位置，双指缩放到合适构图。',
+                    desktop
+                        ? '裁切框就是当前设备的屏幕比例。按住鼠标左键拖动图片，滚轮向上放大、向下缩小。'
+                        : '裁切框就是当前设备的屏幕比例。拖动图片调整位置，双指缩放到合适构图。',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: Colors.white70,
                       height: 1.4,
                     ),

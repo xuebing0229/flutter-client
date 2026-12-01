@@ -6,16 +6,26 @@ import '../../../core/theme/guild_visual_theme.dart';
 class SummaryCardSurface extends StatelessWidget {
   const SummaryCardSurface({
     required this.compact,
-    required this.onTap,
     required this.child,
+    this.onTap,
     this.onLongPress,
+    this.padding,
     super.key,
   });
 
   final bool compact;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final Widget child;
+  final EdgeInsetsGeometry? padding;
+
+  EdgeInsetsGeometry get _contentPadding => padding ??
+      EdgeInsets.fromLTRB(
+        compact ? 12 : 18,
+        compact ? 12 : 16,
+        compact ? 12 : 18,
+        compact ? 12 : 16,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -37,12 +47,7 @@ class SummaryCardSurface extends StatelessWidget {
           onTap: onTap,
           onLongPress: onLongPress,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              compact ? 12 : 18,
-              compact ? 12 : 16,
-              compact ? 12 : 18,
-              compact ? 12 : 16,
-            ),
+            padding: _contentPadding,
             child: child,
           ),
         ),
@@ -116,12 +121,7 @@ class SummaryCardSurface extends StatelessWidget {
                   ),
                 ),
                 Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    compact ? 12 : 18,
-                    compact ? 12 : 16,
-                    compact ? 12 : 18,
-                    compact ? 12 : 16,
-                  ),
+                  padding: _contentPadding,
                   child: child,
                 ),
               ],

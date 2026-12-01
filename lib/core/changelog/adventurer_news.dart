@@ -605,6 +605,11 @@ const adventurerNewsCatalog = <AdventurerNewsEntry>[
     title: '电脑端排单概况文字优化',
     description: '适当放大电脑端排单概况的统计数字、标签和近期截稿文字，使其与其他排单内容更加协调；手机端继续保持紧凑布局。',
   ),
+  AdventurerNewsEntry(
+    introducedBuild: 262,
+    title: '背景裁切与排单概况美化',
+    description: '电脑端裁切自定义背景时可按住鼠标左键拖动，并使用滚轮缩放，操作提示随设备变化。排单概况跟随当前公会美化风格，经典、玻璃、全图覆盖等模式与排单卡片保持一致。',
+  ),
 ];
 
 List<AdventurerNewsEntry> newsBetweenBuilds(
