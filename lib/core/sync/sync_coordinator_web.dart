@@ -13,6 +13,7 @@ import 'portable_sync_record_codec.dart';
 import 'sync_record_local_change.dart';
 import 'sync_coordinator_view.dart';
 import 'sync_workspace_engine.dart';
+import 'sync_operation_queue.dart';
 import 'workspace_restore_transaction.dart';
 import '../portability/app_backup_data.dart';
 import 'portable_sync_workspace_validator.dart';
@@ -72,7 +73,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
   List<Map<String, dynamic>>? _pendingRestore;
   List<SyncConflictView> _conflicts = const <SyncConflictView>[];
   Timer? _changeDebounce;
-  Future<void> _tail = Future<void>.value();
+  final SyncOperationQueue _operationQueue = SyncOperationQueue();
   bool _initialized = false;
   bool _disposed = false;
   bool _applyingRemote = false;
@@ -502,33 +503,18 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
     _conflicts = _workspaceEngine.collectConflicts(_records);
   }
 
-  Future<T> _enqueue<T>(Future<T> Function() action) {
-    final completer = Completer<T>();
-    _tail = _tail.then<void>((_) async {
-      if (_disposed) {
-        completer.completeError(StateError('同步协调器已释放'));
-        return;
-      }
-      _syncBusy = true;
-      notifyListeners();
-      try {
-        completer.complete(await action());
-      } catch (error, stack) {
-        _lastError = '网页同步失败：$error';
-        completer.completeError(error, stack);
-      } finally {
-        _syncBusy = false;
-        if (!_disposed) notifyListeners();
-      }
-    }, onError: (_) async {
-      try {
-        completer.complete(await action());
-      } catch (error, stack) {
-        completer.completeError(error, stack);
-      }
-    });
-    return completer.future;
-  }
+  Future<T> _enqueue<T>(Future<T> Function() action) =>
+      _operationQueue.enqueue(
+        action,
+        isDisposed: () => _disposed,
+        onBusy: (busy) {
+          _syncBusy = busy;
+          if (!_disposed) notifyListeners();
+        },
+        onError: (error) {
+          _lastError = '网页同步失败：$error';
+        },
+      );
 
   @override
   void dispose() {

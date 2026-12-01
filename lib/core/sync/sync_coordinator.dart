@@ -28,6 +28,7 @@ import 'sync_record_store.dart';
 import 'sync_record_local_change.dart';
 import 'sync_reference_image_gc.dart';
 import 'sync_workspace_engine.dart';
+import 'sync_operation_queue.dart';
 
 import 'workspace_restore_transaction.dart';
 
@@ -142,7 +143,7 @@ class SyncCoordinator extends ChangeNotifier {
   bool _awaitingInitialRemoteWorkspace = false;
   Timer? _changeDebounce;
   Timer? _pollTimer;
-  Future<void> _tail = Future<void>.value();
+  final SyncOperationQueue _operationQueue = SyncOperationQueue();
 
   // Every workspace entity, including UI settings, goes through the same
   // capture -> baseline -> merge -> apply pipeline.  Keep one baseline map so
@@ -2045,40 +2046,19 @@ class SyncCoordinator extends ChangeNotifier {
     );
   }
 
-  Future<T> _enqueue<T>(Future<T> Function() action, {bool showBusy = true}) {
-    final completer = Completer<T>();
-    _tail = _tail
-        .then<void>((_) async {
-          if (_disposed) {
-            if (!completer.isCompleted) {
-              completer.completeError(StateError('同步协调器已关闭。'));
-            }
-            return;
-          }
-          if (showBusy) {
-            _syncBusy = true;
-            if (!_disposed) notifyListeners();
-          }
-          try {
-            final result = await action();
-            if (!completer.isCompleted) completer.complete(result);
-          } catch (error, stackTrace) {
-            _lastError = error.toString();
-            if (!completer.isCompleted) {
-              completer.completeError(error, stackTrace);
-            }
-          } finally {
-            if (showBusy) {
-              _syncBusy = false;
-              if (!_disposed) notifyListeners();
-            }
-          }
-        })
-        .catchError((Object _, StackTrace __) {
-          // Keep the queue alive after one failed iteration.
-        });
-    return completer.future;
-  }
+  Future<T> _enqueue<T>(Future<T> Function() action, {bool showBusy = true}) =>
+      _operationQueue.enqueue(
+        action,
+        isDisposed: () => _disposed,
+        onBusy: (busy) {
+          _syncBusy = busy;
+          if (!_disposed) notifyListeners();
+        },
+        onError: (error) {
+          _lastError = error.toString();
+        },
+        showBusy: showBusy,
+      );
 
   @override
   void dispose() {
