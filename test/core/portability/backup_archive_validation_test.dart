@@ -14,7 +14,14 @@ void main() {
         id: 'order', platform: CommissionPlatform.offline,
         title: 'test', clientName: '', deadline: null,
         nodePresetId: 'preset',
-        nodePresetSnapshot: const NodePreset(id: 'preset', name: 'test', nodes: []),
+        nodePresetSnapshot: const NodePreset(
+          id: 'preset', name: 'test', nodes: [
+            NodeDefinition(
+              id: 'draft', name: '草图', iconKey: 'edit',
+              colorValue: 0xFF777777, progressPercent: 20,
+            ),
+          ],
+        ),
         currentNodeId: notStartedNodeId,
         referenceImages: [
           OrderReferenceImage(id: 'ref', fileName: 'ref.png',
