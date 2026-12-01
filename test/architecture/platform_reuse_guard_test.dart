@@ -138,6 +138,8 @@ void main() {
       final web = source('lib/app/app_web.dart');
       final native = source('lib/features/home/presentation/home_page.dart');
       expect(web, contains('WorkspacePeerSyncSession()'));
+      expect(web, contains('onViewsChanged: _setCollectionViews'));
+      expect(native, contains('onViewsChanged: _setCollectionViews'));
       for (final token in ['buildGuildWorkspaceTabs(', 'buildGuildWorkspaceTabStack(', 'GuildWorkspaceMenus(', 'buildGuildWorkspaceAddAction(']) {
         expect(web, contains(token));
         expect(native, contains(token));

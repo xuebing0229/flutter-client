@@ -126,14 +126,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   CollectionViewPreferences _collectionViews =
       const CollectionViewPreferences();
 
-  bool get _orderCardView => _collectionViews.orderCardView;
-  bool get _orderOverviewView => _collectionViews.orderOverviewView;
-  int get _orderOverviewColumns => _collectionViews.orderOverviewColumns;
-  bool get _productCardView => _collectionViews.productCardView;
-  bool get _productOverviewView => _collectionViews.productOverviewView;
-  int get _productOverviewColumns => _collectionViews.productOverviewColumns;
-  String get _orderSortMode => _collectionViews.orderSortMode;
-  String get _productSortMode => _collectionViews.productSortMode;
   bool _desktopNavigationOpen = true;
   String? _desktopToolSelection;
   GlobalKey<NavigatorState> _desktopContentNavigatorKey =
@@ -1452,97 +1444,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  void _setOrderCardView(bool value) {
-    if (_orderCardView == value) return;
-    setState(() {
-      _collectionViews =
-          _collectionViews.copyWith(orderCardView: value);
-      _refreshDesktopCollectionRootIfNeeded();
-    });
-    _scheduleSave();
-    _syncCoordinator.notifySettingsChanged();
-  }
-
-  void _setOrderOverviewView(bool value) {
-    if (_orderOverviewView == value) return;
-    setState(() {
-      _collectionViews =
-          _collectionViews.copyWith(orderOverviewView: value);
-      _refreshDesktopCollectionRootIfNeeded();
-    });
-    _scheduleSave();
-    _syncCoordinator.notifySettingsChanged();
-  }
-
-  void _setOrderOverviewColumns(int value) {
-    final next = _collectionViews.copyWith(orderOverviewColumns: value);
-    if (next == _collectionViews) return;
-    setState(() {
-      _collectionViews = next;
-      _refreshDesktopCollectionRootIfNeeded();
-    });
-    _scheduleSave();
-    _syncCoordinator.notifySettingsChanged();
-  }
-
-  void _setProductCardView(bool value) {
-    if (_productCardView == value) return;
-    setState(() {
-      _collectionViews =
-          _collectionViews.copyWith(productCardView: value);
-      _refreshDesktopCollectionRootIfNeeded();
-    });
-    _scheduleSave();
-    _syncCoordinator.notifySettingsChanged();
-  }
-
-  void _setProductOverviewView(bool value) {
-    if (_productOverviewView == value) return;
-    setState(() {
-      _collectionViews =
-          _collectionViews.copyWith(productOverviewView: value);
-      _refreshDesktopCollectionRootIfNeeded();
-    });
-    _scheduleSave();
-    _syncCoordinator.notifySettingsChanged();
-  }
-
-  void _setProductOverviewColumns(int value) {
-    final next = _collectionViews.copyWith(productOverviewColumns: value);
-    if (next == _collectionViews) return;
-    setState(() {
-      _collectionViews = next;
-      _refreshDesktopCollectionRootIfNeeded();
-    });
-    _scheduleSave();
-    _syncCoordinator.notifySettingsChanged();
-  }
-
-  void _setOrderDeadlineOverviewHours(int value) {
-    final next = _collectionViews.copyWith(orderDeadlineOverviewHours: value);
-    if (next == _collectionViews) return;
-    setState(() {
-      _collectionViews = next;
-      _refreshDesktopCollectionRootIfNeeded();
-    });
-    _scheduleSave();
-    _syncCoordinator.notifySettingsChanged();
-  }
-
-  void _setOrderSortMode(String value) {
-    final next = _collectionViews.copyWith(orderSortMode: value);
-    if (next == _collectionViews) return;
-    setState(() {
-      _collectionViews = next;
-      _refreshDesktopCollectionRootIfNeeded();
-    });
-    _scheduleSave();
-    _syncCoordinator.notifySettingsChanged();
-  }
-
-  void _setProductSortMode(String value) {
-    final next = _collectionViews.copyWith(productSortMode: value);
-    if (next == _collectionViews) return;
+  void _setCollectionViews(CollectionViewPreferences next) {
+    if (_collectionViews == next) return;
     setState(() {
       _collectionViews = next;
       _refreshDesktopCollectionRootIfNeeded();
@@ -1678,24 +1581,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       receiptStyleStore: _receiptStyleStore,
       featureStore: widget.featureStore,
       syncCoordinator: _syncCoordinatorView,
-      orderCardView: _orderCardView,
-      onOrderCardViewChanged: _setOrderCardView,
-      orderOverviewView: _orderOverviewView,
-      onOrderOverviewViewChanged: _setOrderOverviewView,
-      orderOverviewColumns: _orderOverviewColumns,
-      onOrderOverviewColumnsChanged: _setOrderOverviewColumns,
-      orderDeadlineOverviewHours: _collectionViews.orderDeadlineOverviewHours,
-      onOrderDeadlineOverviewHoursChanged: _setOrderDeadlineOverviewHours,
-      orderSortMode: _orderSortMode,
-      onOrderSortModeChanged: _setOrderSortMode,
-      productCardView: _productCardView,
-      onProductCardViewChanged: _setProductCardView,
-      productOverviewView: _productOverviewView,
-      onProductOverviewViewChanged: _setProductOverviewView,
-      productOverviewColumns: _productOverviewColumns,
-      onProductOverviewColumnsChanged: _setProductOverviewColumns,
-      productSortMode: _productSortMode,
-      onProductSortModeChanged: _setProductSortMode,
+      readViews: () => _collectionViews,
+      onViewsChanged: _setCollectionViews,
       guideTargets: _quickStartGuideTargets,
       guideOrderId: _guidedOrderId,
     );

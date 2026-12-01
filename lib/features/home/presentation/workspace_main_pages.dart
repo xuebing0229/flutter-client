@@ -10,6 +10,7 @@ import '../../products/presentation/product_page.dart';
 import '../../products/state/product_store.dart';
 import '../../schedule/presentation/schedule_page.dart';
 import '../../shared/domain/receipt_style_store.dart';
+import '../../shared/domain/collection_view_preferences.dart';
 import '../../shared/presentation/spotlight_guide.dart';
 import '../../statistics/presentation/statistics_page.dart';
 
@@ -23,27 +24,17 @@ Widget buildWorkspaceMainPage({
   required ReceiptStyleStore receiptStyleStore,
   required AppFeatureStore featureStore,
   required SyncCoordinatorView syncCoordinator,
-  required bool orderCardView,
-  required ValueChanged<bool> onOrderCardViewChanged,
-  required bool orderOverviewView,
-  required ValueChanged<bool> onOrderOverviewViewChanged,
-  required int orderOverviewColumns,
-  required ValueChanged<int> onOrderOverviewColumnsChanged,
-  required String orderSortMode,
-  required ValueChanged<String> onOrderSortModeChanged,
-  required bool productCardView,
-  required ValueChanged<bool> onProductCardViewChanged,
-  required bool productOverviewView,
-  required ValueChanged<bool> onProductOverviewViewChanged,
-  required int productOverviewColumns,
-  required ValueChanged<int> onProductOverviewColumnsChanged,
-  required String productSortMode,
-  required ValueChanged<String> onProductSortModeChanged,
-  int orderDeadlineOverviewHours = 168,
-  ValueChanged<int>? onOrderDeadlineOverviewHoursChanged,
+  required CollectionViewPreferences Function() readViews,
+  required ValueChanged<CollectionViewPreferences> onViewsChanged,
   QuickStartGuideTargets? guideTargets,
   String? guideOrderId,
 }) {
+  final views = readViews();
+  void update(CollectionViewPreferences Function(CollectionViewPreferences) change) {
+    final current = readViews();
+    final next = change(current);
+    if (next != current) onViewsChanged(next);
+  }
   return switch (id) {
     'products' => ProductPage(
         accountId: accountId,
@@ -52,14 +43,14 @@ Widget buildWorkspaceMainPage({
         receiptStyleStore: receiptStyleStore,
         featureStore: featureStore,
         syncCoordinator: syncCoordinator,
-        cardView: productCardView,
-        onCardViewChanged: onProductCardViewChanged,
-        overviewView: productOverviewView,
-        onOverviewViewChanged: onProductOverviewViewChanged,
-        overviewColumns: productOverviewColumns,
-        onOverviewColumnsChanged: onProductOverviewColumnsChanged,
-        sortModeName: productSortMode,
-        onSortModeChanged: onProductSortModeChanged,
+        cardView: views.productCardView,
+        onCardViewChanged: (value) => update((current) => current.copyWith(productCardView: value)),
+        overviewView: views.productOverviewView,
+        onOverviewViewChanged: (value) => update((current) => current.copyWith(productOverviewView: value)),
+        overviewColumns: views.productOverviewColumns,
+        onOverviewColumnsChanged: (value) => update((current) => current.copyWith(productOverviewColumns: value)),
+        sortModeName: views.productSortMode,
+        onSortModeChanged: (value) => update((current) => current.copyWith(productSortMode: value)),
       ),
     'schedule' => SchedulePage(
         accountId: accountId,
@@ -80,16 +71,16 @@ Widget buildWorkspaceMainPage({
         receiptStyleStore: receiptStyleStore,
         featureStore: featureStore,
         syncCoordinator: syncCoordinator,
-        cardView: orderCardView,
-        onCardViewChanged: onOrderCardViewChanged,
-        overviewView: orderOverviewView,
-        onOverviewViewChanged: onOrderOverviewViewChanged,
-        overviewColumns: orderOverviewColumns,
-        onOverviewColumnsChanged: onOrderOverviewColumnsChanged,
-        sortModeName: orderSortMode,
-        onSortModeChanged: onOrderSortModeChanged,
-        deadlineOverviewHours: orderDeadlineOverviewHours,
-        onDeadlineOverviewHoursChanged: onOrderDeadlineOverviewHoursChanged,
+        cardView: views.orderCardView,
+        onCardViewChanged: (value) => update((current) => current.copyWith(orderCardView: value)),
+        overviewView: views.orderOverviewView,
+        onOverviewViewChanged: (value) => update((current) => current.copyWith(orderOverviewView: value)),
+        overviewColumns: views.orderOverviewColumns,
+        onOverviewColumnsChanged: (value) => update((current) => current.copyWith(orderOverviewColumns: value)),
+        sortModeName: views.orderSortMode,
+        onSortModeChanged: (value) => update((current) => current.copyWith(orderSortMode: value)),
+        deadlineOverviewHours: views.orderDeadlineOverviewHours,
+        onDeadlineOverviewHoursChanged: (value) => update((current) => current.copyWith(orderDeadlineOverviewHours: value)),
         guideTargets: guideTargets,
         guideOrderId: guideOrderId,
       ),

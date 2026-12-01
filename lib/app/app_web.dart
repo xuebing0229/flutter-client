@@ -538,15 +538,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   CollectionViewPreferences _collectionViews =
       const CollectionViewPreferences();
 
-  bool get _orderCardView => _collectionViews.orderCardView;
-  bool get _orderOverviewView => _collectionViews.orderOverviewView;
-  int get _orderOverviewColumns => _collectionViews.orderOverviewColumns;
-  bool get _productCardView => _collectionViews.productCardView;
-  bool get _productOverviewView => _collectionViews.productOverviewView;
-  int get _productOverviewColumns => _collectionViews.productOverviewColumns;
 
-  String get _orderSortMode => _collectionViews.orderSortMode;
-  String get _productSortMode => _collectionViews.productSortMode;
   bool _desktopNavigationOpen = true;
   bool _nativeDeadlineReminderPreference = false;
   Map<String, dynamic> _retainedSettings = <String, dynamic>{};
@@ -932,6 +924,12 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       workspaceTabSpecs(widget.featureStore), _tabBody,
     );
 
+  void _setCollectionViews(CollectionViewPreferences next) {
+    if (_collectionViews == next) return;
+    setState(() => _collectionViews = next);
+    _scheduleSave();
+  }
+
   Widget _tabBody(String id) {
     return buildWorkspaceMainPage(
       id: id,
@@ -943,72 +941,8 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       receiptStyleStore: _receiptStyleStore,
       featureStore: widget.featureStore,
       syncCoordinator: _syncUi,
-      orderCardView: _orderCardView,
-      onOrderCardViewChanged: (value) {
-        setState(() {
-          _collectionViews = _collectionViews.copyWith(orderCardView: value);
-        });
-        _scheduleSave();
-      },
-      orderOverviewView: _orderOverviewView,
-      onOrderOverviewViewChanged: (value) {
-        setState(() {
-          _collectionViews = _collectionViews.copyWith(orderOverviewView: value);
-        });
-        _scheduleSave();
-      },
-      orderOverviewColumns: _orderOverviewColumns,
-      onOrderOverviewColumnsChanged: (value) {
-        setState(() {
-          _collectionViews =
-              _collectionViews.copyWith(orderOverviewColumns: value);
-        });
-        _scheduleSave();
-      },
-      orderDeadlineOverviewHours: _collectionViews.orderDeadlineOverviewHours,
-      onOrderDeadlineOverviewHoursChanged: (value) {
-        setState(() {
-          _collectionViews = _collectionViews.copyWith(orderDeadlineOverviewHours: value);
-        });
-        _scheduleSave();
-      },
-      orderSortMode: _orderSortMode,
-      onOrderSortModeChanged: (value) {
-        setState(() {
-          _collectionViews = _collectionViews.copyWith(orderSortMode: value);
-        });
-        _scheduleSave();
-      },
-      productCardView: _productCardView,
-      onProductCardViewChanged: (value) {
-        setState(() {
-          _collectionViews = _collectionViews.copyWith(productCardView: value);
-        });
-        _scheduleSave();
-      },
-      productOverviewView: _productOverviewView,
-      onProductOverviewViewChanged: (value) {
-        setState(() {
-          _collectionViews =
-              _collectionViews.copyWith(productOverviewView: value);
-        });
-        _scheduleSave();
-      },
-      productOverviewColumns: _productOverviewColumns,
-      onProductOverviewColumnsChanged: (value) {
-        setState(() {
-          _collectionViews =
-              _collectionViews.copyWith(productOverviewColumns: value);
-        });
-        _scheduleSave();
-      },
-      productSortMode: _productSortMode,
-      onProductSortModeChanged: (value) {
-        setState(() {
-          _collectionViews = _collectionViews.copyWith(productSortMode: value);
-        });
-        _scheduleSave();
-      },
+      readViews: () => _collectionViews,
+      onViewsChanged: _setCollectionViews,
       guideTargets: _quickStartGuideTargets,
       guideOrderId: _guidedOrderId,
     );
