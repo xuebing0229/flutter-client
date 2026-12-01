@@ -1,0 +1,14 @@
+name: Full Dart source duplication scan (read-only audit)
+on:
+  push:
+    branches:
+      - 'audit/source-reuse-scan-e4dd340'
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Scan all application source
+        run: python3 -u tool/audit_source_reuse.py
