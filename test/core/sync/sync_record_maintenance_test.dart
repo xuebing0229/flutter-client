@@ -54,12 +54,13 @@ void main() {
       accountId: 'account', deviceId: 'local', mergeEngine: SyncMergeEngine(),
       writeRecord: (_) => fail('placeholder must not be written'),
     );
+    final original = records[SyncEntityKind.settings]!['app'];
     await maintenance.prepareForApply(
       records: records,
       captureLocal: () => throw StateError('must not read placeholder'),
       awaitingInitialRemoteWorkspace: true,
     );
-    expect(records[SyncEntityKind.settings]!['app']!.fields.length, 2);
+    expect(records[SyncEntityKind.settings]!['app'], same(original));
   });
 
   test('shared seeding binds records to account and preserves existing tombstones', () async {

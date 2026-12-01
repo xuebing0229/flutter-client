@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:cryptography/cryptography.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
+
+import '../core/update/resumable_update_download.dart';
 
 class IssuerReleaseInfo {
   const IssuerReleaseInfo({
@@ -154,13 +155,6 @@ class IssuerUpdateService {
     }
   }
 
-  int? _contentRangeTotal(HttpHeaders headers) {
-    final value = headers.value(HttpHeaders.contentRangeHeader);
-    if (value == null) return null;
-    final match = RegExp(r'/([0-9]+)$').firstMatch(value.trim());
-    return match == null ? null : int.tryParse(match.group(1)!);
-  }
-
   Future<int?> resumableBytes(IssuerReleaseInfo release) async {
     final partial = await _partialFile(release);
     if (await partial.exists()) {
@@ -187,128 +181,20 @@ class IssuerUpdateService {
     }
 
     final target = await _targetFile(release);
-    final partial = File('${target.path}.part');
     await _cleanupStaleFiles(keep: release);
 
-    if (await target.exists()) {
-      if (await _matchesExpected(target, release)) {
-        final length = await target.length();
-        onProgress?.call(length, release.sizeBytes ?? length);
-        return _install(target);
-      }
-      await target.delete();
-    }
-
-    var existingBytes = await partial.exists() ? await partial.length() : 0;
-    final client = HttpClient();
-
-    try {
-      final request = await client.getUrl(release.downloadUri);
-      request.followRedirects = true;
-      request.headers
-        ..set(HttpHeaders.userAgentHeader, _userAgent)
-        ..set(HttpHeaders.acceptHeader, 'application/octet-stream');
-      if (existingBytes > 0) {
-        request.headers.set(HttpHeaders.rangeHeader, 'bytes=$existingBytes-');
-      }
-
-      final response = await request.close();
-
-      if (response.statusCode == HttpStatus.requestedRangeNotSatisfiable &&
-          existingBytes > 0) {
-        final totalBytes = _contentRangeTotal(response.headers);
-        await response.drain<void>();
-
-        if (totalBytes != null && totalBytes == existingBytes) {
-          if (!await _matchesExpected(partial, release)) {
-            if (await partial.exists()) await partial.delete();
-            throw const FormatException('发码器更新包完整性校验失败，请重新下载。');
-          }
-          if (await target.exists()) await target.delete();
-          await partial.rename(target.path);
-          onProgress?.call(existingBytes, release.sizeBytes ?? totalBytes);
-          return await _install(target);
-        }
-
-        if (await partial.exists()) await partial.delete();
-        throw HttpException(
-          '服务器拒绝继续当前断点，请重新点击下载。',
-          uri: release.downloadUri,
-        );
-      }
-
-      final acceptedRange =
-          existingBytes > 0 && response.statusCode == HttpStatus.partialContent;
-      final acceptedFresh = response.statusCode == HttpStatus.ok;
-      if (!acceptedRange && !acceptedFresh) {
-        await response.drain<void>();
-        throw HttpException(
-          '发码器更新下载失败：HTTP ${response.statusCode}',
-          uri: release.downloadUri,
-        );
-      }
-
-      if (!acceptedRange) {
-        existingBytes = 0;
-      }
-
-      final contentRangeTotal = _contentRangeTotal(response.headers);
-      final totalBytes = release.sizeBytes ??
-          contentRangeTotal ??
-          (response.contentLength > 0
-              ? existingBytes + response.contentLength
-              : null);
-      var receivedBytes = existingBytes;
-      var lastReportedAt = DateTime.fromMillisecondsSinceEpoch(0);
-
-      final sink = partial.openWrite(
-        mode: acceptedRange ? FileMode.append : FileMode.write,
-      );
-
-      try {
-        onProgress?.call(receivedBytes, totalBytes);
-
-        await for (final chunk in response) {
-          sink.add(chunk);
-          receivedBytes += chunk.length;
-
-          final now = DateTime.now();
-          final shouldReport =
-              (totalBytes != null && receivedBytes >= totalBytes) ||
-              now.difference(lastReportedAt) >=
-                  const Duration(milliseconds: 120);
-          if (shouldReport) {
-            lastReportedAt = now;
-            onProgress?.call(receivedBytes, totalBytes);
-          }
-        }
-
-        await sink.flush();
-        await sink.close();
-      } catch (_) {
-        await sink.close();
-        rethrow;
-      }
-
-      onProgress?.call(receivedBytes, totalBytes);
-      if (totalBytes != null && receivedBytes < totalBytes) {
-        throw HttpException(
-          '更新下载提前结束，已保留断点，可继续下载。',
-          uri: release.downloadUri,
-        );
-      }
-
-      if (!await _matchesExpected(partial, release)) {
-        if (await partial.exists()) await partial.delete();
-        throw const FormatException('发码器更新包完整性校验失败，请重新下载。');
-      }
-
-      if (await target.exists()) await target.delete();
-      await partial.rename(target.path);
-    } finally {
-      client.close(force: true);
-    }
-
+    final completed = await const ResumableUpdateDownload(
+      userAgent: _userAgent,
+      integrityError: '发码器更新包完整性校验失败，请重新下载。',
+      httpErrorPrefix: '发码器更新下载失败',
+    ).download(
+      uri: release.downloadUri,
+      target: target,
+      onProgress: onProgress,
+      expectedSizeBytes: release.sizeBytes,
+      expectedSha256: release.sha256,
+    );
+    if (!completed) return 'paused';
     return _install(target);
   }
 
@@ -321,32 +207,6 @@ class IssuerUpdateService {
       throw StateError('系统没有返回安装状态。');
     }
     return result;
-  }
-
-  Future<bool> _matchesExpected(
-    File file,
-    IssuerReleaseInfo release,
-  ) async {
-    if (!await file.exists()) return false;
-    if (release.sizeBytes != null &&
-        await file.length() != release.sizeBytes) {
-      return false;
-    }
-
-    final expected = release.sha256;
-    if (expected != null && expected.isNotEmpty) {
-      final sink = Sha256().newHashSink();
-      await for (final chunk in file.openRead()) {
-        sink.add(chunk);
-      }
-      sink.close();
-      final hash = await sink.hash();
-      final actual = hash.bytes
-          .map((value) => value.toRadixString(16).padLeft(2, '0'))
-          .join();
-      if (actual.toLowerCase() != expected.toLowerCase()) return false;
-    }
-    return true;
   }
 
   Future<List<dynamic>> _fetchJsonList(Uri uri) async {
