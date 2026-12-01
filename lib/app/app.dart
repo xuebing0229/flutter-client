@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'app_shell.dart';
 
 import '../core/account/account_store.dart';
+import '../core/account/account_package_adoption.dart';
 import '../core/changelog/adventurer_news.dart';
 import '../core/features/app_feature_store.dart';
 import '../core/notifications/order_deadline_reminder_service.dart';
@@ -14,7 +15,6 @@ import '../core/portability/app_backup_data.dart';
 import '../core/storage/app_data_persistence.dart';
 import '../core/sync/account_sync_record_store.dart';
 import '../core/sync/embedded_syncthing_bridge.dart';
-import '../core/sync/portable_sync_workspace_validator.dart';
 import '../core/sync/windows_syncthing_transport.dart';
 import '../core/sync/pending_device_revocation_service.dart';
 import '../core/theme/app_theme_store.dart';
@@ -231,28 +231,13 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   }
 
   Future<void> _adoptBackup(AppBackupData backup) async {
-    final account = backup.accountSyncState;
-    if (account == null || !account.hasCredentials) {
-      throw const FormatException('这份数据包没有可用的账号登录信息。');
-    }
-
+    final account = validateAccountPackage(backup);
     final bootstrapOnly = backup.settings['bootstrapOnly'] == true;
-    if (_accountStore.hasActiveLocalAccount(account.accountId)) {
-      var hasReadableWorkspace = false;
-      try {
-        hasReadableWorkspace =
-            await _persistence.load(accountId: account.accountId) != null;
-      } catch (_) {
-        // A damaged local workspace is exactly when re-importing the account
-        // package is needed for recovery.
-      }
-      if (hasReadableWorkspace) {
-        throw const FormatException(
-          '这个账号已经安全保存在本机，不需要再次加入。'
-          '请返回账号选择直接登录；如果要恢复备份，请登录后从设置中导入。',
-        );
-      }
-    }
+    await ensureAccountPackageCanAdopt(
+      hasActiveLocalAccount: _accountStore.hasActiveLocalAccount(account.accountId),
+      hasReadableWorkspace: () async =>
+          await _persistence.load(accountId: account.accountId) != null,
+    );
 
     if (bootstrapOnly) {
       // First-device handoff intentionally carries only account identity.
@@ -274,18 +259,6 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       );
       return;
     }
-
-    if (backup.syncRecords == null) {
-      throw const FormatException(
-        '这份数据包不包含双端同步历史，不能用于设备加入。'
-        '请从原设备重新生成添加设备二维码或完整备份。',
-      );
-    }
-
-    PortableSyncWorkspaceValidator.validateBackup(
-      backup: backup,
-      accountId: account.accountId,
-    );
 
     await _persistence.save(
       backup,
