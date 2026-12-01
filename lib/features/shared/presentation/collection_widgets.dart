@@ -610,25 +610,28 @@ Widget collectionSortMenu<T>({
   required String Function(T) label,
   required ValueChanged<T> onSelected,
 }) => PopupMenuButton<T>(
-                        tooltip: '选择排序方式',
-                        initialValue: selected,
-                        onSelected: (value) {
-                          onSelected(value);
-                        },
-                        itemBuilder: (context) {
-                          return [
-                            for (final mode in modes)
-                              PopupMenuItem<T>(
-                                value: mode,
-                                child: Row(
-                                  children: [
-                                    SizedBox(
-                                      width: 28,
-                                      child: selected == mode
-                                          ? const Icon(
-                                              Icons.check_rounded,
-                                              size: 19,
-                                            );
+  tooltip: '选择排序方式',
+  initialValue: selected,
+  onSelected: onSelected,
+  itemBuilder: (context) => [
+    for (final mode in modes)
+      PopupMenuItem<T>(
+        value: mode,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 28,
+              child: selected == mode
+                  ? const Icon(Icons.check_rounded, size: 19)
+                  : null,
+            ),
+            Expanded(child: Text(label(mode))),
+          ],
+        ),
+      ),
+  ],
+  icon: const Icon(Icons.sort_rounded),
+);
 
 Widget collectionViewMenu({
   required bool useOverviewView,

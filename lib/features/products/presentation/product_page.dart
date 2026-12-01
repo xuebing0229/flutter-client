@@ -466,16 +466,6 @@ class _ProductPageState extends State<ProductPage> {
                         onSelected: (value) => widget.onSortModeChanged(value.name),
                       )
                     : null,
-                                    ),
-                                    Expanded(child: Text(mode.label)),
-                                  ],
-                                ),
-                              ),
-                          ];
-                        },
-                        icon: const Icon(Icons.sort_rounded),
-                      )
-                    : null,
                 cardView: widget.cardView,
                 viewControl: widget.featureStore.viewSwitch
                     ? collectionViewMenu(
