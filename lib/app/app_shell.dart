@@ -30,13 +30,13 @@ class GuildMaterialApp extends StatelessWidget {
         encoded != null &&
         encoded.isNotEmpty;
     // Android's default stretching overscroll can temporarily suppress a
-    // BackdropFilter while a short list is pulled past its edge (Flutter
-    // issue #138940). Only image-glass mode disables that decoration;
-    // standard scrolling and every other appearance mode remain unchanged.
+    // BackdropFilter while a list is pulled past its edge (Flutter #138940).
+    // MaterialScrollBehavior also uses it in Android browsers. Apply the
+    // same existing image-glass-only workaround to native and web. Normal
+    // scrolling and every other appearance mode remain unchanged.
     final disableImageGlassStretch =
         imageSystemUiActive &&
         themeStore.imageBackgroundMode == AppImageBackgroundMode.glass &&
-        !kIsWeb &&
         defaultTargetPlatform == TargetPlatform.android;
 
     return _ImageThemeSystemUiScope(

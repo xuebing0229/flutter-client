@@ -610,6 +610,11 @@ const adventurerNewsCatalog = <AdventurerNewsEntry>[
     title: '背景裁切与排单概况美化',
     description: '电脑端裁切自定义背景时可按住鼠标左键拖动，并使用滚轮缩放，操作提示随设备变化。排单概况跟随当前公会美化风格，经典、玻璃、全图覆盖等模式与排单卡片保持一致。',
   ),
+  AdventurerNewsEntry(
+    introducedBuild: 263,
+    title: '网页版玻璃滑动显示修复',
+    description: '网页版复用手机端的玻璃滑动保护，避免拉动列表边缘时玻璃模糊效果突然消失。其他主题和正常滚动保持原样。',
+  ),
 ];
 
 List<AdventurerNewsEntry> newsBetweenBuilds(

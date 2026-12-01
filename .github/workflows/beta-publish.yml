@@ -53,6 +53,9 @@ jobs:
       - name: Run full Flutter test suite
         run: flutter test
 
+      - name: Verify image glass scroll behavior in Chrome
+        run: flutter test --platform chrome test/core/theme/image_glass_scroll_test.dart
+
       - name: Smoke test Cloudflare relay runtime
         run: dart tool/test_public_relay_runtime.dart
 
