@@ -6,6 +6,7 @@ import 'package:file_selector/file_selector.dart';
 
 import 'app_backup_data.dart';
 import 'backup_asset_rules.dart';
+import 'backup_archive_validation.dart';
 
 class WebImportedBackup {
   const WebImportedBackup({
@@ -49,31 +50,18 @@ class WebBackupReader {
 
     final bytes = await picked.readAsBytes();
     final archive = ZipDecoder().decodeBytes(bytes, verify: true);
-    ArchiveFile? manifest;
-    final files = <String, ArchiveFile>{};
-
-    for (final file in archive) {
-      if (!file.isFile) continue;
-      final name = file.name;
-      if (name == BackupAssetRules.manifestFileName) {
-        if (manifest != null) {
-          throw const FormatException('备份中存在重复的 backup.json。');
-        }
-        manifest = file;
-        continue;
-      }
-      if (!BackupAssetRules.isAllowedAssetPath(name)) {
-        throw FormatException('备份中包含未知文件：$name');
-      }
-      files[name] = file;
-    }
-
-    if (manifest == null) {
-      throw const FormatException('完整备份缺少 backup.json。');
-    }
-
+    final indexed = indexBackupArchive(archive);
+    final files = indexed.files;
     final backup = AppBackupData.decode(
-      utf8.decode(_archiveFileBytes(manifest)),
+      utf8.decode(_archiveFileBytes(indexed.manifest)),
+    );
+    await validateBackupReferencedAssets(
+      backup: backup,
+      archivedAssetPaths: indexed.referencePaths,
+      assetSize: (path) async {
+        final file = files[path];
+        return file == null ? null : _archiveFileBytes(file).length;
+      },
     );
     final assets = <String, Uint8List>{};
     final referenceImages = [
@@ -82,14 +70,7 @@ class WebBackupReader {
     ];
     for (final image in referenceImages) {
       final file = files[image.relativePath];
-      if (file == null) {
-        throw FormatException('完整备份缺少参考图：${image.fileName}');
-      }
-      final assetBytes = _archiveFileBytes(file);
-      if (assetBytes.length != image.sizeBytes) {
-        throw FormatException('参考图大小校验失败：${image.fileName}');
-      }
-      assets[image.relativePath] = assetBytes;
+      assets[image.relativePath] = _archiveFileBytes(file!);
     }
 
     final desktopPetPaths =

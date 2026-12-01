@@ -5,6 +5,7 @@ import 'package:archive/archive_io.dart';
 import '../sync/sync_record_store.dart';
 import 'app_backup_data.dart';
 import 'backup_asset_rules.dart';
+import 'backup_archive_validation.dart';
 import 'data_portability_file_bridge.dart';
 import '../../features/orders/domain/queue_order.dart';
 
@@ -174,41 +175,7 @@ class FullBackupBundleService {
       input = InputFileStream(file.path);
       archive = ZipDecoder().decodeStream(input);
 
-      var hasManifest = false;
-      final assetEntryPaths = <String>{};
-      for (final entry in archive) {
-        if (entry.isSymbolicLink) {
-          throw const FormatException('备份中包含不允许的符号链接。');
-        }
-
-        final name = entry.name;
-        if (!BackupAssetRules.isSafeArchivePath(name)) {
-          throw const FormatException('备份中包含不安全的文件路径。');
-        }
-
-        if (entry.isFile) {
-          if (name == manifestFileName) {
-            hasManifest = true;
-            continue;
-          }
-          if (BackupAssetRules.isReferenceAssetPath(name)) {
-            assetEntryPaths.add(name);
-          } else if (!BackupAssetRules.isDesktopPetAssetPath(name)) {
-            throw FormatException('备份中包含未知文件：$name');
-          }
-        } else if (name != 'assets' &&
-            name != 'assets/' &&
-            name != 'desktop-pet' &&
-            name != 'desktop-pet/' &&
-            !name.startsWith('assets/order-reference-images') &&
-            !name.startsWith('desktop-pet/presets')) {
-          throw FormatException('备份中包含未知目录：$name');
-        }
-      }
-
-      if (!hasManifest) {
-        throw const FormatException('完整备份缺少 backup.json 数据清单。');
-      }
+      final indexed = indexBackupArchive(archive);
 
       await extractArchiveToDisk(archive, temporary.path);
 
@@ -220,10 +187,13 @@ class FullBackupBundleService {
       }
 
       final backup = AppBackupData.decode(await manifest.readAsString());
-      await _validateExtractedAssets(
+      await validateBackupReferencedAssets(
         backup: backup,
-        extractedRoot: temporary,
-        archivedAssetPaths: assetEntryPaths,
+        archivedAssetPaths: indexed.referencePaths,
+        assetSize: (path) async {
+          final file = File(_joinRelative(temporary.path, path));
+          return await file.exists() ? await file.length() : null;
+        },
       );
 
       await input.close();
@@ -308,56 +278,6 @@ class FullBackupBundleService {
     return result;
   }
 
-  Future<void> _validateExtractedAssets({
-    required AppBackupData backup,
-    required Directory extractedRoot,
-    required Set<String> archivedAssetPaths,
-  }) async {
-    final paths = <String>{};
-
-    Future<void> collect({
-      required String owner,
-      required Iterable<OrderReferenceImage> images,
-    }) async {
-      for (final image in images) {
-        final relativePath = image.relativePath;
-        if (!BackupAssetRules.isReferenceAssetPath(relativePath)) {
-          throw FormatException(
-            '$owner“${image.fileName}”包含无效参考图路径：$relativePath',
-          );
-        }
-        if (!paths.add(relativePath)) continue;
-
-        final file = File(_joinRelative(extractedRoot.path, relativePath));
-        if (!await file.exists()) {
-          throw FormatException(
-            '完整备份缺少参考图原文件：${image.fileName}',
-          );
-        }
-        if (await file.length() != image.sizeBytes) {
-          throw FormatException(
-            '完整备份中的参考图文件损坏：${image.fileName}',
-          );
-        }
-      }
-    }
-
-    for (final order in backup.orders) {
-      await collect(owner: '排单', images: order.referenceImages);
-    }
-    for (final product in backup.products) {
-      await collect(owner: '成品', images: product.referenceImages);
-    }
-
-    final extraPaths = archivedAssetPaths.difference(paths);
-    if (extraPaths.isNotEmpty) {
-      final preview = (extraPaths.toList()..sort()).take(3).join('、');
-      throw FormatException(
-        '完整备份包含未被数据清单引用的参考图文件：$preview'
-        '${extraPaths.length > 3 ? ' 等 ${extraPaths.length} 个' : ''}',
-      );
-    }
-  }
 
   static String _joinRelative(String root, String relativePath) {
     return <String>[

@@ -124,3 +124,11 @@ String safeThemePresetFileName(String value) {
       .replaceAll(RegExp(r'\s+'), ' ');
   return cleaned.isEmpty ? '冒险者公会配色' : cleaned;
 }
+
+/// Filename validation belongs to the common codec, not the file picker.
+void validateThemePresetFileName(String value) {
+  final name = value.toLowerCase();
+  if (!name.endsWith('.agtheme') && !name.endsWith('.json')) {
+    throw const FormatException('请选择 .agtheme 主题配色文件。');
+  }
+}

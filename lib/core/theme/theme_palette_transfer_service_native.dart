@@ -43,10 +43,7 @@ class ThemePaletteTransferService {
     if (picked == null) return null;
     final file = File(picked.path);
     try {
-      final name = picked.name.toLowerCase();
-      if (!name.endsWith('.agtheme') && !name.endsWith('.json')) {
-        throw const FormatException('请选择 .agtheme 主题配色文件。');
-      }
+      validateThemePresetFileName(picked.name);
       return _codec.decode(await file.readAsString());
     } finally {
       if (picked.temporary) {

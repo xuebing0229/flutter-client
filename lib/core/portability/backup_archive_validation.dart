@@ -1,0 +1,115 @@
+import 'package:archive/archive.dart';
+
+import '../../features/orders/domain/queue_order.dart';
+import 'app_backup_data.dart';
+import 'backup_asset_rules.dart';
+
+class BackupArchiveIndex {
+  const BackupArchiveIndex({required this.manifest, required this.files,
+    required this.referencePaths});
+  final ArchiveFile manifest;
+  final Map<String, ArchiveFile> files;
+  final Set<String> referencePaths;
+}
+
+/// Original native archive safety rules, shared by both import adapters.
+BackupArchiveIndex indexBackupArchive(Archive archive) {
+  ArchiveFile? manifest;
+  final files = <String, ArchiveFile>{};
+  final assetEntryPaths = <String>{};
+  for (final entry in archive) {
+    if (entry.isSymbolicLink) {
+      throw const FormatException('备份中包含不允许的符号链接。');
+    }
+
+    final name = entry.name;
+    if (!BackupAssetRules.isSafeArchivePath(name)) {
+      throw const FormatException('备份中包含不安全的文件路径。');
+    }
+
+    if (entry.isFile) {
+      if (name == BackupAssetRules.manifestFileName) {
+        if (manifest != null) {
+          throw const FormatException('备份中存在重复的 backup.json。');
+        }
+        manifest = entry;
+        continue;
+      }
+      if (files.containsKey(name)) {
+        throw FormatException('备份中存在重复文件：$name');
+      }
+      files[name] = entry;
+      if (BackupAssetRules.isReferenceAssetPath(name)) {
+        assetEntryPaths.add(name);
+      } else if (!BackupAssetRules.isDesktopPetAssetPath(name)) {
+        throw FormatException('备份中包含未知文件：$name');
+      }
+    } else if (name != 'assets' &&
+        name != 'assets/' &&
+        name != 'desktop-pet' &&
+        name != 'desktop-pet/' &&
+        !name.startsWith('assets/order-reference-images') &&
+        !name.startsWith('desktop-pet/presets')) {
+      throw FormatException('备份中包含未知目录：$name');
+    }
+  }
+
+  if (manifest == null) {
+    throw const FormatException('完整备份缺少 backup.json 数据清单。');
+  }
+
+  return BackupArchiveIndex(manifest: manifest, files: files,
+      referencePaths: assetEntryPaths);
+}
+
+Future<void> validateBackupReferencedAssets({
+  required AppBackupData backup,
+  required Future<int?> Function(String path) assetSize,
+  required Set<String> archivedAssetPaths,
+}) async {
+  final paths = <String>{};
+
+  Future<void> collect({
+    required String owner,
+    required Iterable<OrderReferenceImage> images,
+  }) async {
+    for (final image in images) {
+      final relativePath = image.relativePath;
+      if (!BackupAssetRules.isReferenceAssetPath(relativePath)) {
+        throw FormatException(
+          '$owner“${image.fileName}”包含无效参考图路径：$relativePath',
+        );
+      }
+      if (!paths.add(relativePath)) continue;
+
+      final size = await assetSize(relativePath);
+      if (size == null) {
+        throw FormatException(
+          '完整备份缺少参考图原文件：${image.fileName}',
+        );
+      }
+      if (size != image.sizeBytes) {
+        throw FormatException(
+          '完整备份中的参考图文件损坏：${image.fileName}',
+        );
+      }
+    }
+  }
+
+  for (final order in backup.orders) {
+    await collect(owner: '排单', images: order.referenceImages);
+  }
+  for (final product in backup.products) {
+    await collect(owner: '成品', images: product.referenceImages);
+  }
+
+  final extraPaths = archivedAssetPaths.difference(paths);
+  if (extraPaths.isNotEmpty) {
+    final preview = (extraPaths.toList()..sort()).take(3).join('、');
+    throw FormatException(
+      '完整备份包含未被数据清单引用的参考图文件：$preview'
+      '${extraPaths.length > 3 ? ' 等 ${extraPaths.length} 个' : ''}',
+    );
+  }
+}
+
