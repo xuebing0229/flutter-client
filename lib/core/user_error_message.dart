@@ -1,10 +1,11 @@
-import 'package:flutter/foundation.dart';
-
 /// Convert an exception at the presentation boundary, not in the data layer.
-/// Keep the original text in diagnostic logs while showing actionable Chinese.
-String userErrorMessage(Object error, {String? action}) {
+/// Raw transport diagnostics stay in the original status and diagnostic logs.
+String userErrorMessage(
+  Object error, {
+  String? action,
+  String fallback = '发生异常，请稍后重试。',
+}) {
   final raw = error.toString().trim();
-  debugPrint('操作异常：$raw');
   final lower = raw.toLowerCase();
   final String detail;
   if (lower.contains('no connected device has the required version of this file')) {
@@ -14,7 +15,7 @@ String userErrorMessage(Object error, {String? action}) {
     detail = '设备存储空间不足，请清理空间后重试。';
   } else if (lower.contains('permission denied') ||
       lower.contains('access is denied') || lower.contains('notallowederror')) {
-    detail = '没有所需的访问权限，请检查系统或浏览器权限。';
+    detail = '没有所需的访问权限，请检查设备存储权限或浏览器权限。';
   } else if (lower.contains('timed out') || lower.contains('timeoutexception')) {
     detail = '操作超时，请检查网络或设备状态后重试。';
   } else if (lower.contains('connection refused') ||
@@ -41,7 +42,7 @@ String userErrorMessage(Object error, {String? action}) {
       }
       detail = message;
     } else {
-      detail = '发生异常，请稍后重试。';
+      detail = fallback;
     }
   }
   if (action == null || detail.startsWith(action)) return detail;
