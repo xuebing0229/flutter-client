@@ -39,6 +39,8 @@ class WorkspaceSettingsCodec {
       'themePaletteId': themeStore.paletteId,
       'customThemePalettes': themeStore.exportCustomPalettes(),
       'uiStyle': themeStore.style.id,
+      if (themeStore.workspaceImageTheme case final imageTheme?)
+        'imageTheme': imageTheme,
       'pricingAdjustmentPresets': pricingPresetStore.toJson(),
       'receiptStyle': receiptStyleStore.toJson(),
       for (final feature in AppFeature.values)
@@ -104,6 +106,10 @@ class WorkspaceSettingsCodec {
       }
     } else {
       throw const FormatException('同步 UI 风格设置无效。');
+    }
+
+    if (settings.containsKey('imageTheme') && settings['imageTheme'] != null) {
+      await themeStore.applyWorkspaceImageTheme(settings['imageTheme']);
     }
 
     if (settings.containsKey('pricingAdjustmentPresets')) {
