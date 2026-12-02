@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 
@@ -128,7 +126,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
       return;
     }
 
-    final current = _order;
     final price = readCommissionPrice(context, draftPriceController);
     if (price == null) return;
     final titleChanged = title != _draftBaseline.title;
@@ -247,36 +244,16 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
       return fields;
     }
 
-    var latest = current;
-    final keepLocalConflictFields = <String>{};
-    final useSyncedConflictFields = <String>{};
-    while (true) {
-      if (!widget.store.contains(widget.orderId)) return;
-      latest = _order;
-      final unresolved = concurrentFields(latest)
-          .where(
-            (field) =>
-                !keepLocalConflictFields.contains(field) &&
-                !useSyncedConflictFields.contains(field),
-          )
-          .toList(growable: false);
-      if (unresolved.isEmpty) break;
-
-      final choice = await showConcurrentEditDialog(
-        context: context,
-        subject: '这笔排单',
-        fields: unresolved,
-      );
-      if (!mounted) return;
-      if (choice == ConcurrentEditChoice.useSynced) {
-        useSyncedConflictFields.addAll(unresolved);
-        continue;
-      }
-      if (choice != ConcurrentEditChoice.keepLocal) return;
-      keepLocalConflictFields.addAll(unresolved);
-    }
-
-    final currentForSave = latest;
+    final resolution = await resolveConcurrentEdit<QueueOrder>(
+      context: context,
+      subject: '这笔排单',
+      readLatest: () => widget.store.contains(widget.orderId)
+          ? _order : null,
+      concurrentFields: concurrentFields,
+    );
+    if (!mounted || resolution == null) return;
+    final currentForSave = resolution.latest;
+    final useSyncedConflictFields = resolution.useSyncedFields;
     final applyTitle =
         titleChanged && !useSyncedConflictFields.contains('图名');
     final applyClient =
@@ -429,31 +406,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
               '订单详情',
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
-            actions: [
-              if (!editingExistingDraft)
-                IconButton(
-                  tooltip: '编辑',
-                  onPressed: startExistingDraftEditing,
-                  icon: const Icon(Icons.edit_outlined),
-                )
-              else ...[
-                IconButton(
-                  tooltip: '取消编辑',
-                  onPressed: pickingDraftReferenceImages
-                      ? null
-                      : () => unawaited(cancelExistingDraftEditing()),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-                IconButton(
-                  tooltip: '保存',
-                  onPressed: pickingDraftReferenceImages
-                      ? null
-                      : () => unawaited(_save()),
-                  icon: const Icon(Icons.check_rounded),
-                ),
-              ],
-              const SizedBox(width: 6),
-            ],
+            actions: buildExistingDraftActions(onSave: _save),
           ),
           body: ListView(
             padding: AppLayoutSpacing.pageScrollPadding(

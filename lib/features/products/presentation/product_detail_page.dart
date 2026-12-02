@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../../core/finance/pricing_adjustments.dart';
@@ -177,7 +175,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
       soldCount = 1;
     }
 
-    final current = _product;
     final titleChanged = title != _draftBaseline.title;
     final platformChanged = commissionPlatform != _draftBaseline.platform;
     final saleTypeChanged = _saleType != _draftBaseline.saleType;
@@ -283,36 +280,16 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
       return fields;
     }
 
-    var latest = current;
-    final keepLocalConflictFields = <String>{};
-    final useSyncedConflictFields = <String>{};
-    while (true) {
-      if (!widget.store.contains(widget.productId)) return;
-      latest = _product;
-      final unresolved = concurrentFields(latest)
-          .where(
-            (field) =>
-                !keepLocalConflictFields.contains(field) &&
-                !useSyncedConflictFields.contains(field),
-          )
-          .toList(growable: false);
-      if (unresolved.isEmpty) break;
-
-      final choice = await showConcurrentEditDialog(
-        context: context,
-        subject: '这个成品',
-        fields: unresolved,
-      );
-      if (!mounted) return;
-      if (choice == ConcurrentEditChoice.useSynced) {
-        useSyncedConflictFields.addAll(unresolved);
-        continue;
-      }
-      if (choice != ConcurrentEditChoice.keepLocal) return;
-      keepLocalConflictFields.addAll(unresolved);
-    }
-
-    final currentForSave = latest;
+    final resolution = await resolveConcurrentEdit<FinishedProduct>(
+      context: context,
+      subject: '这个成品',
+      readLatest: () => widget.store.contains(widget.productId)
+          ? _product : null,
+      concurrentFields: concurrentFields,
+    );
+    if (!mounted || resolution == null) return;
+    final currentForSave = resolution.latest;
+    final useSyncedConflictFields = resolution.useSyncedFields;
     final applyTitle =
         titleChanged && !useSyncedConflictFields.contains('图名');
     final applyPrice =
@@ -447,31 +424,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
               '成品详情',
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
-            actions: [
-              if (!editingExistingDraft)
-                IconButton(
-                  tooltip: '编辑',
-                  onPressed: startExistingDraftEditing,
-                  icon: const Icon(Icons.edit_outlined),
-                )
-              else ...[
-                IconButton(
-                  tooltip: '取消编辑',
-                  onPressed: pickingDraftReferenceImages
-                      ? null
-                      : () => unawaited(cancelExistingDraftEditing()),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-                IconButton(
-                  tooltip: '保存',
-                  onPressed: pickingDraftReferenceImages
-                      ? null
-                      : () => unawaited(_save()),
-                  icon: const Icon(Icons.check_rounded),
-                ),
-              ],
-              const SizedBox(width: 6),
-            ],
+            actions: buildExistingDraftActions(onSave: _save),
           ),
           body: ListView(
             padding: AppLayoutSpacing.pageScrollPadding(

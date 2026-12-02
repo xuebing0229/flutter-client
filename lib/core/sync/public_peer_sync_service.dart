@@ -306,18 +306,7 @@ class PublicPeerSyncService extends ChangeNotifier {
     String? onlyTarget,
     bool requestReply = true,
   }) async {
-    if (_disposed || _syncing) return;
-    if (_relay?.connected != true) {
-      await _connectRelay();
-      if (_relay?.connected != true) return;
-    }
-
-    final targets = _targetIds(onlyTarget: onlyTarget);
-    if (targets.isEmpty) return;
-
-    _syncing = true;
-    notifyListeners();
-    try {
+    await _sendChanges(onlyTarget: onlyTarget, send: (targets) async {
       final state = captureAccountState();
       final index = await _recordIndex();
       final importHistory = await _importHistory();
@@ -336,33 +325,14 @@ class PublicPeerSyncService extends ChangeNotifier {
       for (final target in targets) {
         await _sendEncrypted(target, payload);
       }
-      _lastLocalRecordFingerprints =
-          Map<String, String>.from(index.fingerprints);
-      _lastLocalImportHistory = Set<String>.from(importHistory);
-      _lastLocalAccountFingerprint = accountFingerprint;
-      _lastError = null;
-    } catch (error) {
-      _lastError = '发送同步摘要失败：$error';
-    } finally {
-      _finishSending();
-    }
+      _rememberSentState(index.fingerprints, importHistory, accountFingerprint);
+    }, errorLabel: '发送同步摘要失败');
   }
 
   Future<void> _publishDelta({
     String? onlyTarget,
   }) async {
-    if (_disposed || _syncing) return;
-    if (_relay?.connected != true) {
-      await _connectRelay();
-      if (_relay?.connected != true) return;
-    }
-
-    final targets = _targetIds(onlyTarget: onlyTarget);
-    if (targets.isEmpty) return;
-
-    _syncing = true;
-    notifyListeners();
-    try {
+    await _sendChanges(onlyTarget: onlyTarget, send: (targets) async {
       final state = captureAccountState();
       final index = await _recordIndex();
       final importHistory = await _importHistory();
@@ -404,16 +374,44 @@ class PublicPeerSyncService extends ChangeNotifier {
         await _sendEncrypted(target, payload);
       }
 
-      _lastLocalRecordFingerprints =
-          Map<String, String>.from(index.fingerprints);
-      _lastLocalImportHistory = Set<String>.from(importHistory);
-      _lastLocalAccountFingerprint = accountFingerprint;
-      _lastError = null;
+      _rememberSentState(index.fingerprints, importHistory, accountFingerprint);
+    }, errorLabel: '发送同步增量失败');
+  }
+
+  Future<void> _sendChanges({
+    required String? onlyTarget,
+    required Future<void> Function(List<String>) send,
+    required String errorLabel,
+  }) async {
+    if (_disposed || _syncing) return;
+    if (_relay?.connected != true) {
+      await _connectRelay();
+      if (_relay?.connected != true) return;
+    }
+
+    final targets = _targetIds(onlyTarget: onlyTarget);
+    if (targets.isEmpty) return;
+
+    _syncing = true;
+    notifyListeners();
+    try {
+      await send(targets);
     } catch (error) {
-      _lastError = '发送同步增量失败：$error';
+      _lastError = '$errorLabel：$error';
     } finally {
       _finishSending();
     }
+  }
+
+  void _rememberSentState(
+    Map<String, String> fingerprints,
+    Set<String> importHistory,
+    String accountFingerprint,
+  ) {
+    _lastLocalRecordFingerprints = Map<String, String>.from(fingerprints);
+    _lastLocalImportHistory = Set<String>.from(importHistory);
+    _lastLocalAccountFingerprint = accountFingerprint;
+    _lastError = null;
   }
 
   Future<void> _publishSnapshot({

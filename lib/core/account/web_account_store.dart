@@ -115,22 +115,14 @@ class WebAccountStore extends ChangeNotifier with AccountSessionActions {
     required String accountName,
     required String password,
   }) async {
-    final license = await verifyAndRedeemAccountActivation(
+    await activateLocalAccount(
       activationCode: activationCode,
       accountName: accountName,
       password: password,
       verifier: _verifier,
       activationApi: _activationApi,
-      hasLocalAccount: _accounts.containsKey,
       claimFor: _activationClaimFor,
-      clearClaim: _clearActivationClaim,
-    );
-
-    await completeLocalAccountActivation(
-      license: license,
-      accountName: accountName,
-      password: password,
-      createDevice: () async {
+      createDevice: (license) async {
         final deviceId = _randomDeviceId();
         _rememberDeviceId(license.accountId, deviceId);
         return ActivatedDeviceIdentity(

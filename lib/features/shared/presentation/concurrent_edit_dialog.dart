@@ -40,3 +40,44 @@ Future<ConcurrentEditChoice> showConcurrentEditDialog({
 
   return choice ?? ConcurrentEditChoice.cancel;
 }
+
+class ConcurrentEditResolution<T> {
+  const ConcurrentEditResolution(this.latest, this.useSyncedFields);
+  final T latest;
+  final Set<String> useSyncedFields;
+}
+
+/// The same conflict loop for every editor: re-read after each dialog and
+/// preserve decisions for fields already resolved.
+Future<ConcurrentEditResolution<T>?> resolveConcurrentEdit<T extends Object>({
+  required BuildContext context,
+  required String subject,
+  required T? Function() readLatest,
+  required List<String> Function(T) concurrentFields,
+}) async {
+  final keepLocalFields = <String>{};
+  final useSyncedFields = <String>{};
+  while (context.mounted) {
+    final latest = readLatest();
+    if (latest == null) return null;
+    final unresolved = concurrentFields(latest)
+        .where((field) => !keepLocalFields.contains(field) &&
+            !useSyncedFields.contains(field))
+        .toList(growable: false);
+    if (unresolved.isEmpty) {
+      return ConcurrentEditResolution(latest, useSyncedFields);
+    }
+    final choice = await showConcurrentEditDialog(
+      context: context, subject: subject, fields: unresolved,
+    );
+    if (!context.mounted) return null;
+    if (choice == ConcurrentEditChoice.useSynced) {
+      useSyncedFields.addAll(unresolved);
+    } else if (choice == ConcurrentEditChoice.keepLocal) {
+      keepLocalFields.addAll(unresolved);
+    } else {
+      return null;
+    }
+  }
+  return null;
+}

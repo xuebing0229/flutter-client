@@ -365,22 +365,14 @@ class AccountStore extends ChangeNotifier with AccountSessionActions {
     required String accountName,
     required String password,
   }) async {
-    final license = await verifyAndRedeemAccountActivation(
+    await activateLocalAccount(
       activationCode: activationCode,
       accountName: accountName,
       password: password,
       verifier: _verifier,
       activationApi: _activationApi,
-      hasLocalAccount: _accounts.containsKey,
       claimFor: _activationClaimFor,
-      clearClaim: _clearActivationClaim,
-    );
-
-    await completeLocalAccountActivation(
-      license: license,
-      accountName: accountName,
-      password: password,
-      createDevice: () async {
+      createDevice: (license) async {
         final descriptor = await DeviceDescriptor.current();
         final installationId = await _installationIdentity();
         return ActivatedDeviceIdentity(

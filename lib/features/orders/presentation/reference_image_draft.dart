@@ -153,6 +153,32 @@ mixin ExistingReferenceImageDraft<T extends StatefulWidget>
     setState(() => editingExistingDraft = false);
   }
 
+  List<Widget> buildExistingDraftActions({required Future<void> Function() onSave}) => [
+              if (!editingExistingDraft)
+                IconButton(
+                  tooltip: '编辑',
+                  onPressed: startExistingDraftEditing,
+                  icon: const Icon(Icons.edit_outlined),
+                )
+              else ...[
+                IconButton(
+                  tooltip: '取消编辑',
+                  onPressed: pickingDraftReferenceImages
+                      ? null
+                      : () => unawaited(cancelExistingDraftEditing()),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+                IconButton(
+                  tooltip: '保存',
+                  onPressed: pickingDraftReferenceImages
+                      ? null
+                      : () => unawaited(onSave()),
+                  icon: const Icon(Icons.check_rounded),
+                ),
+              ],
+              const SizedBox(width: 6),
+  ];
+
   void finishExistingDraftEditing() {
     commitDraftReferenceImages();
     setState(() => editingExistingDraft = false);

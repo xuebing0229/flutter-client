@@ -79,8 +79,7 @@ void main() {
         'lib/core/account/web_account_store.dart',
       ]) {
         final text = source(path);
-        expect(text, contains('verifyAndRedeemAccountActivation'));
-        expect(text, contains('completeLocalAccountActivation('));
+        expect(text, contains('activateLocalAccount('));
         expect(text, contains('recoverOrCreateActivationClaim('));
         expect(text, contains('_sessionController().mergeSelectedAccountState('));
         expect(text, contains('_sessionController().touchCurrentDevice('));
