@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/finance/pricing_adjustments.dart';
+import '../../../core/finance/pricing_preset_store.dart';
 import '../../orders/domain/queue_order.dart';
+import 'pricing_preset_selector.dart';
 import 'spotlight_guide.dart';
 
 class FormFieldLabel extends StatelessWidget {
@@ -660,6 +663,38 @@ String _two(int number) => number.toString().padLeft(2, '0');
 /// Shared commission fields for new and existing orders/products.
 /// Each form retains ownership of its own save, validation and navigation.
 mixin CommissionDraftFields<T extends StatefulWidget> on State<T> {
+  final draftTitleController = TextEditingController();
+  final draftPriceController = TextEditingController();
+  final draftDescriptionController = TextEditingController();
+  final draftPricingAdjustments = <PricingAdjustment>[];
+  PricingPresetStore? get suppliedDraftPricingPresetStore => null;
+  late final PricingPresetStore? _suppliedDraftPricingPresetStore;
+  late final PricingPresetStore _effectiveDraftPricingPresetStore;
+
+  @override
+  void initState() {
+    super.initState();
+    _suppliedDraftPricingPresetStore = suppliedDraftPricingPresetStore;
+    _effectiveDraftPricingPresetStore =
+        _suppliedDraftPricingPresetStore ?? PricingPresetStore();
+  }
+
+  void loadDraftPricingAdjustments(Iterable<PricingAdjustment> adjustments) {
+    draftPricingAdjustments
+      ..clear()
+      ..addAll(adjustments.map((item) => item.snapshot()));
+  }
+
+  Widget buildDraftPricingSelector() => PricingPresetSelector(
+    store: _effectiveDraftPricingPresetStore,
+    selected: draftPricingAdjustments,
+    onChanged: (value) => setState(() {
+      draftPricingAdjustments
+        ..clear()
+        ..addAll(value);
+    }),
+  );
+
   final commissionOnlineController = TextEditingController(text: '100');
   final commissionOfflineController = TextEditingController(text: '0');
   CommissionPlatform commissionPlatform = CommissionPlatform.mihuashi;
@@ -734,6 +769,12 @@ mixin CommissionDraftFields<T extends StatefulWidget> on State<T> {
 
   @override
   void dispose() {
+    draftTitleController.dispose();
+    draftPriceController.dispose();
+    draftDescriptionController.dispose();
+    if (_suppliedDraftPricingPresetStore == null) {
+      _effectiveDraftPricingPresetStore.dispose();
+    }
     commissionOnlineController.dispose();
     commissionOfflineController.dispose();
     super.dispose();

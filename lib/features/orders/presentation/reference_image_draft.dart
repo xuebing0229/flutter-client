@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../data/order_reference_image_store.dart';
@@ -40,4 +42,78 @@ void showReferenceImageImportError(BuildContext context, Object error) {
       behavior: SnackBarBehavior.floating,
     ),
   );
+}
+
+
+/// Shared reference-image draft lifecycle for new and existing orders/products.
+/// Only images imported by the current draft are deleted on cancellation.
+mixin ReferenceImageDraft<T extends StatefulWidget> on State<T> {
+  final draftReferenceImageStore = OrderReferenceImageStore();
+  final draftReferenceImages = <OrderReferenceImage>[];
+  final _sessionAddedImages = <OrderReferenceImage>[];
+  bool pickingDraftReferenceImages = false;
+
+  String get draftReferenceAccountId;
+  String get draftReferenceEntityId;
+  bool get acceptsDraftReferenceImages => mounted;
+
+  void loadDraftReferenceImages(Iterable<OrderReferenceImage> images) {
+    draftReferenceImages
+      ..clear()
+      ..addAll(images);
+  }
+
+  void commitDraftReferenceImages() => _sessionAddedImages.clear();
+
+  Future<void> discardDraftReferenceImages() async {
+    final added = List<OrderReferenceImage>.from(_sessionAddedImages);
+    _sessionAddedImages.clear();
+    if (added.isNotEmpty) {
+      await draftReferenceImageStore.deleteImages(
+        accountId: draftReferenceAccountId,
+        images: added,
+      );
+    }
+  }
+
+  Future<void> addDraftReferenceImages() async {
+    if (pickingDraftReferenceImages) return;
+    await pickDraftReferenceImages(
+      store: draftReferenceImageStore,
+      accountId: draftReferenceAccountId,
+      entityId: draftReferenceEntityId,
+      canAccept: () => acceptsDraftReferenceImages,
+      isMounted: () => mounted,
+      setPicking: (value) => setState(() => pickingDraftReferenceImages = value),
+      onImported: (images) => setState(() {
+        draftReferenceImages.addAll(images);
+        _sessionAddedImages.addAll(images);
+      }),
+      onError: (error) => showReferenceImageImportError(context, error),
+    );
+  }
+
+  void removeDraftReferenceImage(OrderReferenceImage image) {
+    setState(() {
+      draftReferenceImages.removeWhere((item) => item.id == image.id);
+    });
+    final addedIndex = _sessionAddedImages.indexWhere(
+      (item) => item.id == image.id,
+    );
+    if (addedIndex != -1) {
+      final added = _sessionAddedImages.removeAt(addedIndex);
+      unawaited(
+        draftReferenceImageStore.deleteImages(
+          accountId: draftReferenceAccountId,
+          images: <OrderReferenceImage>[added],
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(discardDraftReferenceImages());
+    super.dispose();
+  }
 }

@@ -7,14 +7,12 @@ import '../../../core/finance/pricing_adjustments.dart';
 import '../../../core/finance/pricing_preset_store.dart';
 import '../../shared/domain/receipt_style_store.dart';
 import '../../shared/presentation/layout_spacing.dart';
-import '../../shared/presentation/pricing_preset_selector.dart';
 
 import '../../../core/features/app_feature_store.dart';
 import '../../shared/presentation/adjustment_widgets.dart';
 import '../../shared/presentation/concurrent_edit_dialog.dart';
 import '../../shared/presentation/detail_form_widgets.dart';
 import '../data/node_presets.dart';
-import '../data/order_reference_image_store.dart';
 import '../domain/queue_order.dart';
 import '../state/order_store.dart';
 import 'order_reference_image_widgets.dart';
@@ -45,21 +43,24 @@ class OrderDetailPage extends StatefulWidget {
   State<OrderDetailPage> createState() => _OrderDetailPageState();
 }
 
-class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftFields<OrderDetailPage> {
-  final _referenceImageStore = OrderReferenceImageStore();
-  final _referenceImages = <OrderReferenceImage>[];
+class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftFields<OrderDetailPage>, ReferenceImageDraft<OrderDetailPage> {
+  @override
+  PricingPresetStore? get suppliedDraftPricingPresetStore => widget.pricingPresetStore;
+
+  @override
+  String get draftReferenceAccountId => widget.accountId;
+
+  @override
+  String get draftReferenceEntityId => widget.orderId;
+
+  @override
+  bool get acceptsDraftReferenceImages => mounted && _editing;
+
   final _tags = <String>[];
-  final _pricingAdjustments = <PricingAdjustment>[];
-  final _sessionAddedReferenceImages = <OrderReferenceImage>[];
-  late final PricingPresetStore _effectivePricingPresetStore;
 
   bool _editing = false;
-  bool _pickingReferenceImages = false;
 
-  late final TextEditingController _titleController;
   late final TextEditingController _clientController;
-  late final TextEditingController _priceController;
-  late final TextEditingController _descriptionController;
 
   late String _presetId;
   late NodePreset _presetSnapshot;
@@ -74,51 +75,26 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
   @override
   void initState() {
     super.initState();
-    _effectivePricingPresetStore =
-        widget.pricingPresetStore ?? PricingPresetStore();
     final order = _order;
-    _titleController = TextEditingController();
     _clientController = TextEditingController();
-    _priceController = TextEditingController();
-    _descriptionController = TextEditingController();
     _loadDraft(order);
   }
 
   @override
   void dispose() {
-    if (_sessionAddedReferenceImages.isNotEmpty) {
-      unawaited(
-        _referenceImageStore.deleteImages(
-          accountId: widget.accountId,
-          images: List<OrderReferenceImage>.from(
-            _sessionAddedReferenceImages,
-          ),
-        ),
-      );
-    }
-    _titleController.dispose();
     _clientController.dispose();
-    _priceController.dispose();
-    _descriptionController.dispose();
-    if (widget.pricingPresetStore == null) {
-      _effectivePricingPresetStore.dispose();
-    }
     super.dispose();
   }
 
   void _loadDraft(QueueOrder order) {
     _draftBaseline = order;
-    _titleController.text = order.title;
+    draftTitleController.text = order.title;
     _clientController.text = order.clientName;
-    _priceController.text = order.price == 0 ? '' : _formatPrice(order.price);
-    _descriptionController.text = order.description;
+    draftPriceController.text = order.price == 0 ? '' : _formatPrice(order.price);
+    draftDescriptionController.text = order.description;
     _tags..clear()..addAll(order.tags);
-    _referenceImages
-      ..clear()
-      ..addAll(order.referenceImages);
-    _pricingAdjustments
-      ..clear()
-      ..addAll(order.pricingAdjustments.map((item) => item.snapshot()));
+    loadDraftReferenceImages(order.referenceImages);
+    loadDraftPricingAdjustments(order.pricingAdjustments);
     _presetId = order.nodePresetId;
     _presetSnapshot = order.nodePresetSnapshot.snapshot();
     _currentNodeId = order.currentNodeId;
@@ -133,65 +109,22 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
 
 
   void _startEditing() {
-    _sessionAddedReferenceImages.clear();
+    commitDraftReferenceImages();
     _loadDraft(_order);
     setState(() => _editing = true);
   }
 
   Future<void> _cancelEditing() async {
-    final added = List<OrderReferenceImage>.from(
-      _sessionAddedReferenceImages,
-    );
-    _sessionAddedReferenceImages.clear();
-    if (added.isNotEmpty) {
-      await _referenceImageStore.deleteImages(
-        accountId: widget.accountId,
-        images: added,
-      );
-    }
+    await discardDraftReferenceImages();
     if (!mounted) return;
     _loadDraft(_order);
     setState(() => _editing = false);
   }
 
-  Future<void> _addReferenceImages() async {
-    if (_pickingReferenceImages) return;
-    await pickDraftReferenceImages(
-      store: _referenceImageStore,
-      accountId: widget.accountId,
-      entityId: widget.orderId,
-      canAccept: () => mounted && _editing,
-      isMounted: () => mounted,
-      setPicking: (value) => setState(() => _pickingReferenceImages = value),
-      onImported: (images) => setState(() {
-        _referenceImages.addAll(images);
-        _sessionAddedReferenceImages.addAll(images);
-      }),
-      onError: (error) => showReferenceImageImportError(context, error),
-    );
-  }
-  void _removeReferenceImage(OrderReferenceImage image) {
-    setState(() {
-      _referenceImages.removeWhere((item) => item.id == image.id);
-    });
-
-    final addedIndex = _sessionAddedReferenceImages.indexWhere(
-      (item) => item.id == image.id,
-    );
-    if (addedIndex != -1) {
-      final added = _sessionAddedReferenceImages.removeAt(addedIndex);
-      unawaited(
-        _referenceImageStore.deleteImages(
-          accountId: widget.accountId,
-          images: <OrderReferenceImage>[added],
-        ),
-      );
-    }
-  }
 
   Future<void> _save() async {
     FocusManager.instance.primaryFocus?.unfocus();
-    final title = _titleController.text.trim();
+    final title = draftTitleController.text.trim();
     final client = _clientController.text.trim();
     if (title.isEmpty ||
         (widget.featureStore.clientInfo && client.isEmpty)) {
@@ -209,7 +142,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
     }
 
     final current = _order;
-    final price = readCommissionPrice(context, _priceController);
+    final price = readCommissionPrice(context, draftPriceController);
     if (price == null) return;
     final titleChanged = title != _draftBaseline.title;
     final clientChanged = client != _draftBaseline.clientName;
@@ -219,7 +152,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
     final nodeChanged =
         _currentNodeId != _draftBaseline.currentNodeId || presetChanged;
     final descriptionChanged =
-        _descriptionController.text.trim() != _draftBaseline.description;
+        draftDescriptionController.text.trim() != _draftBaseline.description;
     final tagsChanged = widget.featureStore.customTags &&
         !listEquals(_tags, _draftBaseline.tags);
     final priceChanged = price != _draftBaseline.price;
@@ -228,11 +161,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
     final onlinePercentChanged =
         commissionOnlinePercent != _draftBaseline.normalizedOnlinePercent;
     final referenceImagesChanged = !sameReferenceImages(
-      _referenceImages,
+      draftReferenceImages,
       _draftBaseline.referenceImages,
     );
     final pricingChanged = !samePricingAdjustments(
-      _pricingAdjustments,
+      draftPricingAdjustments,
       _draftBaseline.pricingAdjustments,
     );
 
@@ -263,12 +196,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
             latest.pricingAdjustments,
             _draftBaseline.pricingAdjustments,
           ) &&
-          !samePricingAdjustments(_pricingAdjustments, latest.pricingAdjustments)) {
+          !samePricingAdjustments(draftPricingAdjustments, latest.pricingAdjustments)) {
         fields.add('加价预设');
       }
       if (descriptionChanged &&
           latest.description != _draftBaseline.description &&
-          _descriptionController.text.trim() != latest.description) {
+          draftDescriptionController.text.trim() != latest.description) {
         fields.add('备注');
       }
       if (tagsChanged &&
@@ -431,11 +364,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
           : currentForSave.onlinePercent,
       pricingAdjustments: applyPricing
           ? <PricingAdjustment>[
-              for (final item in _pricingAdjustments) item.snapshot(),
+              for (final item in draftPricingAdjustments) item.snapshot(),
             ]
           : currentForSave.pricingAdjustments,
       description: applyDescription
-          ? _descriptionController.text.trim()
+          ? draftDescriptionController.text.trim()
           : currentForSave.description,
       tags: applyTags
           ? normalizeOrderTags(_tags)
@@ -443,14 +376,14 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
       referenceImages: referenceImagesChanged
           ? mergeReferenceImageEdits(
               baseline: _draftBaseline.referenceImages,
-              draft: _referenceImages,
+              draft: draftReferenceImages,
               current: currentForSave.referenceImages,
             )
           : currentForSave.referenceImages,
     );
 
     widget.store.updateOrder(updated);
-    _sessionAddedReferenceImages.clear();
+    commitDraftReferenceImages();
 
     setState(() => _editing = false);
   }
@@ -539,14 +472,14 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
               else ...[
                 IconButton(
                   tooltip: '取消编辑',
-                  onPressed: _pickingReferenceImages
+                  onPressed: pickingDraftReferenceImages
                       ? null
                       : () => unawaited(_cancelEditing()),
                   icon: const Icon(Icons.close_rounded),
                 ),
                 IconButton(
                   tooltip: '保存',
-                  onPressed: _pickingReferenceImages
+                  onPressed: pickingDraftReferenceImages
                       ? null
                       : () => unawaited(_save()),
                   icon: const Icon(Icons.check_rounded),
@@ -687,7 +620,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                   OrderReferenceImagesSection(
                     accountId: widget.accountId,
                     images: order.referenceImages,
-                    store: _referenceImageStore,
+                    store: draftReferenceImageStore,
                   ),
                   const SizedBox(height: 8),
                 ],
@@ -710,7 +643,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                 ),
               ] else ...[
                 const FormFieldLabel('图名'),
-                TextField(controller: _titleController),
+                TextField(controller: draftTitleController),
                 if (widget.featureStore.clientInfo) ...[
                   const SizedBox(height: 14),
                   const FormFieldLabel('单主'),
@@ -718,19 +651,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                 ],
                 const SizedBox(height: 14),
                 buildCommissionFields(
-                  priceController: _priceController,
+                  priceController: draftPriceController,
                   priceLabel: '基础稿价',
                 ),
                 const SizedBox(height: 14),
-                PricingPresetSelector(
-                  store: _effectivePricingPresetStore,
-                  selected: _pricingAdjustments,
-                  onChanged: (value) => setState(() {
-                    _pricingAdjustments
-                      ..clear()
-                      ..addAll(value);
-                  }),
-                ),
+                buildDraftPricingSelector(),
                 const SizedBox(height: 14),
                 const FormFieldLabel('截稿时间'),
                 DateTimePickerButton(
@@ -817,13 +742,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                   const SizedBox(height: 14),
                   OrderReferenceImagesSection(
                     accountId: widget.accountId,
-                    images: _referenceImages,
-                    store: _referenceImageStore,
+                    images: draftReferenceImages,
+                    store: draftReferenceImageStore,
                     editable: true,
-                    onAdd: _pickingReferenceImages
+                    onAdd: pickingDraftReferenceImages
                         ? null
-                        : () => unawaited(_addReferenceImages()),
-                    onRemove: _removeReferenceImage,
+                        : () => unawaited(addDraftReferenceImages()),
+                    onRemove: removeDraftReferenceImage,
                   ),
                 ],
                 if (widget.featureStore.customTags) ...[
@@ -839,7 +764,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                 const SizedBox(height: 14),
                 const FormFieldLabel('描述'),
                 TextField(
-                  controller: _descriptionController,
+                  controller: draftDescriptionController,
                   minLines: 3,
                   maxLines: 7,
                   decoration: const InputDecoration(hintText: '订单内容、要求或备注'),
@@ -848,7 +773,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed: _pickingReferenceImages ? null : _save,
+                    onPressed: pickingDraftReferenceImages ? null : _save,
                     icon: const Icon(Icons.check_rounded),
                     label: const Text('确认'),
                   ),
