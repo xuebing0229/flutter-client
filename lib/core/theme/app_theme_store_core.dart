@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -367,11 +368,17 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
       accountId: accountId, relativePath: asset.path,
     );
     if (bytes == null) return;
-    if (bytes.length != asset.sizeBytes) {
-      throw const FormatException('背景图片文件不完整。');
-    }
-    if (_imageThemeAccountId != accountId ||
-        _workspaceBackground?.path != asset.path) return;
+    await acceptWorkspaceBackgroundBytes(accountId, asset.path, bytes);
+  }
+
+  /// Used by both the local asset reader and the existing relay asset writer.
+  Future<void> acceptWorkspaceBackgroundBytes(
+    String accountId, String path, Uint8List bytes,
+  ) async {
+    final asset = _workspaceBackground;
+    if (_imageThemeAccountId != accountId || asset == null ||
+        asset.path != path || bytes.length != asset.sizeBytes ||
+        hasImageBackground) return;
     _imageBackgroundBase64 = base64Encode(bytes);
     notifyListeners();
     await persistTheme(_snapshot());
