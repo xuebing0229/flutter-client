@@ -174,7 +174,12 @@ class SyncCoordinator extends ChangeNotifier {
       List<SyncConflictView>.unmodifiable(_conflicts);
   int get conflictCount => _conflicts.length;
   DateTime? get lastSuccessfulSyncAt => _lastSuccessfulSyncAt;
-  String? get lastError => _lastError;
+  // Transport errors belong to the last transport snapshot, not to the
+  // local record reconciliation. A successful local merge cannot clear them.
+  String? get lastError => _transportStatus.error ??
+      (_transportStatus.folderErrors.isNotEmpty
+          ? '同步目录错误：${_transportStatus.folderErrors.first}'
+          : _lastError);
 
   Map<String, dynamic> get syncBaselineSettings {
     return <String, dynamic>{
@@ -844,7 +849,7 @@ class SyncCoordinator extends ChangeNotifier {
         await _prepareTransport(force: true);
       }
       if (!_transportPrepared) {
-        throw StateError(_lastError ?? '同步核心尚未准备好，请稍后重试。');
+        throw StateError(lastError ?? '同步核心尚未准备好，请稍后重试。');
       }
       if (remoteId == _transportStatus.deviceId?.trim()) {
         throw const FormatException('不能把当前设备作为新设备确认。');
@@ -947,7 +952,7 @@ class SyncCoordinator extends ChangeNotifier {
       // then. This keeps one-device operation sufficient.
       await _prepareTransport(force: true);
       if (!_transportPrepared) {
-        throw StateError(_lastError ?? '同步核心尚未准备好，请稍后重试。');
+        throw StateError(lastError ?? '同步核心尚未准备好，请稍后重试。');
       }
 
       await _flushLocalChanges();
@@ -1325,12 +1330,6 @@ class SyncCoordinator extends ChangeNotifier {
   Future<void> _refreshTransportStatus() async {
     try {
       _transportStatus = await _bridge.status(accountId: accountId);
-      if (_transportStatus.error != null) {
-        _lastError = _transportStatus.error;
-      } else if (_transportStatus.folderErrors.isNotEmpty) {
-        _lastError = '同步目录错误：${_transportStatus.folderErrors.first}';
-      }
-
       final ownTransportId = _transportStatus.deviceId?.trim();
       if (ownTransportId != null && ownTransportId.isNotEmpty) {
         final canonicalDeviceId =
