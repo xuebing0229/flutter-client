@@ -730,8 +730,11 @@ void main() {
         'lib/core/portability/backup_archive_validation.dart',
         'lib/core/portability/backup_restore_assets.dart',
       ]) {
-        expect(source(path), contains('backupReferenceImages('));
+        expect(source(path), contains('backupWorkspaceImages('));
       }
+      final shared = source('lib/core/portability/full_backup_logic.dart');
+      expect(shared, contains('backupReferenceImages(backup)'));
+      expect(shared, contains('ThemeBackgroundAsset.fromJson('));
     });
 
     test('relay protocol and backup rules stay shared', () {
