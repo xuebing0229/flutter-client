@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - 'feat/pwa-from-beta-182'
+      - 'fix/beta-268-sync-status-zh'
 
 permissions:
   contents: read
