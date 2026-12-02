@@ -237,7 +237,7 @@ String syncErrorMessage(Object error) {
     '',
   );
   if (RegExp(r'^[\u3400-\u9fff]').hasMatch(message)) {
-    final separator = message.indexOf('：');
+    final separator = message.indexOf(RegExp(r'[:：]'));
     if (separator >= 0 &&
         RegExp(r'[A-Za-z]{3,}').hasMatch(message.substring(separator + 1))) {
       return '${message.substring(0, separator)}。请稍后重试。';
