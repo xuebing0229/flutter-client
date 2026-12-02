@@ -69,25 +69,7 @@ class OrderOverviewSummaryCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  SummaryTag(
-                    text: order.platform.label,
-                    compact: true,
-                  ),
-                  const Spacer(),
-                  if (hasSyncConflict) ...[
-                    const SummarySyncConflictDot(),
-                    const SizedBox(width: 7),
-                  ],
-                  if (order.isPinned)
-                    Icon(
-                      Icons.push_pin_rounded,
-                      size: 16,
-                      color: colors.primary,
-                    ),
-                ],
-              ),
+              _buildCompactOrderHeader(context, order, hasSyncConflict),
               const SizedBox(height: 7),
               Align(
                 alignment: Alignment.centerLeft,
@@ -186,25 +168,9 @@ class OrderSummaryCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (compact) ...[
-                Row(
-                  children: [
-                    if (showPlatform)
-                      SummaryTag(
-                        text: order.platform.label,
-                        compact: true,
-                      ),
-                    const Spacer(),
-                    if (hasSyncConflict) ...[
-                      const SummarySyncConflictDot(),
-                      const SizedBox(width: 7),
-                    ],
-                    if (order.isPinned)
-                      Icon(
-                        Icons.push_pin_rounded,
-                        size: 16,
-                        color: colors.primary,
-                      ),
-                  ],
+                _buildCompactOrderHeader(
+                  context, order, hasSyncConflict,
+                  showPlatform: showPlatform,
                 ),
                 const SizedBox(height: 7),
                 Align(
@@ -784,3 +750,22 @@ String _formatMoney(double value) {
       ? value.toStringAsFixed(0)
       : value.toStringAsFixed(2);
 }
+
+Widget _buildCompactOrderHeader(
+  BuildContext context,
+  QueueOrder order,
+  bool hasSyncConflict, {
+  bool showPlatform = true,
+}) => Row(
+  children: [
+    if (showPlatform)
+      SummaryTag(text: order.platform.label, compact: true),
+    const Spacer(),
+    if (hasSyncConflict) ...[
+      const SummarySyncConflictDot(),
+      const SizedBox(width: 7),
+    ],
+    if (order.isPinned)
+      Icon(Icons.push_pin_rounded, size: 16, color: Theme.of(context).colorScheme.primary),
+  ],
+);

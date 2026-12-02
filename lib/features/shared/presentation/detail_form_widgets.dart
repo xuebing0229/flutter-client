@@ -849,3 +849,62 @@ bool validateCommissionTitle(
   );
   return false;
 }
+
+
+class OrderNodeChoices extends StatelessWidget {
+  const OrderNodeChoices({
+    required this.preset,
+    required this.currentNodeId,
+    required this.onChanged,
+    super.key,
+  });
+
+  final NodePreset preset;
+  final String currentNodeId;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final node in preset.nodes)
+          ChoiceChip(
+            label: Text('${node.name} ${node.progressPercent}%'),
+            selected: currentNodeId == node.id,
+            onSelected: (_) => onChanged(node.id),
+          ),
+      ],
+    );
+  }
+}
+
+Widget buildDraftSaveButton({
+  required String label,
+  required VoidCallback? onPressed,
+}) => SizedBox(
+  width: double.infinity,
+  child: FilledButton.icon(
+    onPressed: onPressed,
+    icon: const Icon(Icons.check_rounded),
+    label: Text(label),
+  ),
+);
+
+List<Widget> buildReadOnlyDetailFooter(BuildContext context, String description) => [
+  ReadOnlyDetailRow(
+    label: '描述',
+    value: description.trim().isEmpty ? '未填写' : description,
+    multiline: true,
+  ),
+  const SizedBox(height: 30),
+  SizedBox(
+    width: double.infinity,
+    child: OutlinedButton.icon(
+      onPressed: () => Navigator.of(context).pop(),
+      icon: const Icon(Icons.arrow_back_rounded),
+      label: const Text('返回'),
+    ),
+  ),
+];

@@ -576,23 +576,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                   ),
                   const SizedBox(height: 8),
                 ],
-                ReadOnlyDetailRow(
-                  label: '描述',
-                  value: order.description.trim().isEmpty
-                      ? '未填写'
-                      : order.description,
-                  multiline: true,
-                ),
-                const SizedBox(height: 20),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    label: const Text('返回'),
-                  ),
-                ),
+                ...buildReadOnlyDetailFooter(context, order.description),
               ] else ...[
                 const FormFieldLabel('图名'),
                 TextField(controller: draftTitleController),
@@ -673,22 +657,15 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                 ),
                 const SizedBox(height: 14),
                 const FormFieldLabel('当前节点'),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final item in _presetSnapshot.nodes)
-                      ChoiceChip(
-                        label: Text('${item.name} ${item.progressPercent}%'),
-                        selected: _currentNodeId == item.id,
-                        onSelected: (_) {
-                          setState(() {
-                            _currentNodeId = item.id;
-                            _nodeTouched = true;
-                          });
-                        },
-                      ),
-                  ],
+                OrderNodeChoices(
+                  preset: _presetSnapshot,
+                  currentNodeId: _currentNodeId,
+                  onChanged: (nodeId) {
+                    setState(() {
+                      _currentNodeId = nodeId;
+                      _nodeTouched = true;
+                    });
+                  },
                 ),
                 if (widget.featureStore.referenceImages) ...[
                   const SizedBox(height: 14),
@@ -707,13 +684,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                 const SizedBox(height: 14),
                 buildDraftDescription('订单内容、要求或备注'),
                 const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: pickingDraftReferenceImages ? null : _save,
-                    icon: const Icon(Icons.check_rounded),
-                    label: const Text('确认'),
-                  ),
+                buildDraftSaveButton(
+                  label: '确认',
+                  onPressed: pickingDraftReferenceImages ? null : _save,
                 ),
               ],
             ],

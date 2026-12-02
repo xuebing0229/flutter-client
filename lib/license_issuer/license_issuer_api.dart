@@ -319,15 +319,8 @@ class LicenseIssuerApi {
       );
     }
 
-    final uri = Uri.tryParse('$root$path');
-    final loopbackHttp = uri != null &&
-        uri.scheme == 'http' &&
-        (uri.host == '127.0.0.1' ||
-            uri.host == 'localhost' ||
-            uri.host == '::1');
-    if (uri == null ||
-        uri.host.isEmpty ||
-        (uri.scheme != 'https' && !loopbackHttp)) {
+    final uri = parseLicenseServiceUri(root, path);
+    if (uri == null) {
       throw const IssuerApiException(
         '激活服务器地址必须使用 HTTPS。',
         code: 'not_configured',
@@ -350,15 +343,7 @@ class LicenseIssuerApi {
         body: body == null ? null : jsonEncode(body),
       );
 
-      Map<String, dynamic> json = <String, dynamic>{};
-      if (response.body.isNotEmpty) {
-        final decoded = jsonDecode(response.body);
-        if (decoded is Map) {
-          json = decoded.map(
-            (key, value) => MapEntry(key.toString(), value),
-          );
-        }
-      }
+      final json = response.decodeJsonObject() ?? <String, dynamic>{};
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final message = json['message'];

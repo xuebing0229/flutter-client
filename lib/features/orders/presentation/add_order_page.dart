@@ -288,7 +288,7 @@ class _AddOrderPageState extends State<AddOrderPage> with CommissionDraftFields<
           ),
           const SizedBox(height: 14),
           const FormFieldLabel('当前节点'),
-          _NodeChoices(
+          OrderNodeChoices(
             preset: preset,
             currentNodeId: _currentNodeId,
             onChanged: (nodeId) {
@@ -315,44 +315,12 @@ class _AddOrderPageState extends State<AddOrderPage> with CommissionDraftFields<
           const SizedBox(height: 14),
           buildDraftDescription('订单内容、要求或备注'),
           const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: pickingDraftReferenceImages ? null : _save,
-              icon: const Icon(Icons.check_rounded),
-              label: const Text('保存'),
-            ),
+          buildDraftSaveButton(
+            label: '保存',
+            onPressed: pickingDraftReferenceImages ? null : _save,
           ),
         ],
       ),
-    );
-  }
-}
-
-class _NodeChoices extends StatelessWidget {
-  const _NodeChoices({
-    required this.preset,
-    required this.currentNodeId,
-    required this.onChanged,
-  });
-
-  final NodePreset preset;
-  final String currentNodeId;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final node in preset.nodes)
-          ChoiceChip(
-            label: Text('${node.name} ${node.progressPercent}%'),
-            selected: currentNodeId == node.id,
-            onSelected: (_) => onChanged(node.id),
-          ),
-      ],
     );
   }
 }

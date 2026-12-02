@@ -551,23 +551,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
                       );
                     },
                   ),
-                ReadOnlyDetailRow(
-                  label: '描述',
-                  value: product.description.trim().isEmpty
-                      ? '未填写'
-                      : product.description,
-                  multiline: true,
-                ),
-                const SizedBox(height: 20),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    label: const Text('返回'),
-                  ),
-                ),
+                ...buildReadOnlyDetailFooter(context, product.description),
               ] else ...[
                 const FormFieldLabel('图名'),
                 TextField(controller: draftTitleController),
@@ -627,13 +611,9 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
                 const SizedBox(height: 14),
                 buildDraftDescription('成品内容、说明或备注'),
                 const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: pickingDraftReferenceImages ? null : _save,
-                    icon: const Icon(Icons.check_rounded),
-                    label: const Text('确认'),
-                  ),
+                buildDraftSaveButton(
+                  label: '确认',
+                  onPressed: pickingDraftReferenceImages ? null : _save,
                 ),
               ],
             ],
