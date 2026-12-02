@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 import 'package:image/image.dart' as img;
 
 import '../../shared/data/receipt_style_image_bridge.dart';
@@ -54,12 +55,12 @@ Future<void> editAccountAvatar(
   } on FormatException catch (error) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(error.message)),
+      SnackBar(content: Text(userErrorMessage(error))),
     );
   } catch (error) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('头像更新失败：$error')),
+      SnackBar(content: Text(userErrorMessage(error, action: '头像更新失败'))),
     );
   }
 }
