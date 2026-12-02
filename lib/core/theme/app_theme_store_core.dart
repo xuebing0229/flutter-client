@@ -245,7 +245,9 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
     if (accountId != null) {
       if (_workspaceBackground != null &&
           _imageBackgroundBase64 == normalized &&
-          _imageBackgroundName == resolvedName) return;
+          _imageBackgroundName == resolvedName) {
+        return;
+      }
       final bytes = base64Decode(normalized);
       if (bytes.isEmpty) throw const FormatException('图片主题背景不能为空。');
       final path = 'assets/theme-backgrounds/'
@@ -378,7 +380,9 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
     final asset = _workspaceBackground;
     if (_imageThemeAccountId != accountId || asset == null ||
         asset.path != path || bytes.length != asset.sizeBytes ||
-        hasImageBackground) return;
+        hasImageBackground) {
+      return;
+    }
     _imageBackgroundBase64 = base64Encode(bytes);
     notifyListeners();
     await persistTheme(_snapshot());
