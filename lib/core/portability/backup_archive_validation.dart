@@ -41,7 +41,7 @@ BackupArchiveIndex indexBackupArchive(Archive archive) {
         throw FormatException('备份中存在重复文件：$name');
       }
       files[name] = entry;
-      if (BackupAssetRules.isReferenceAssetPath(name)) {
+      if (BackupAssetRules.isWorkspaceImageAssetPath(name)) {
         assetEntryPaths.add(name);
       } else if (!BackupAssetRules.isDesktopPetAssetPath(name)) {
         throw FormatException('备份中包含未知文件：$name');
@@ -51,6 +51,8 @@ BackupArchiveIndex indexBackupArchive(Archive archive) {
         name != 'desktop-pet' &&
         name != 'desktop-pet/' &&
         !name.startsWith('assets/order-reference-images') &&
+        name != 'assets/theme-backgrounds' &&
+        name != 'assets/theme-backgrounds/' &&
         !name.startsWith('desktop-pet/presets')) {
       throw FormatException('备份中包含未知目录：$name');
     }
@@ -88,11 +90,13 @@ Future<void> validateBackupReferencedAssets({
 }) async {
   final paths = <String>{};
 
-  for (final reference in backupReferenceImages(backup)) {
-    final owner = reference.owner;
-    final image = reference.image;
+  for (final image in backupWorkspaceImages(backup)) {
+    final owner = image.owner;
     final relativePath = image.relativePath;
-    if (!BackupAssetRules.isReferenceAssetPath(relativePath)) {
+    final validPath = owner == '背景图'
+        ? BackupAssetRules.isThemeBackgroundAssetPath(relativePath)
+        : BackupAssetRules.isReferenceAssetPath(relativePath);
+    if (!validPath) {
       throw FormatException(
         '$owner“${image.fileName}”包含无效参考图路径：$relativePath',
       );
@@ -102,12 +106,12 @@ Future<void> validateBackupReferencedAssets({
     final size = await assetSize(relativePath);
     if (size == null) {
       throw FormatException(
-        '完整备份缺少参考图原文件：${image.fileName}',
+        '完整备份缺少${owner == '背景图' ? '背景图' : '参考图'}原文件：${image.fileName}',
       );
     }
     if (size != image.sizeBytes) {
       throw FormatException(
-        '完整备份中的参考图文件损坏：${image.fileName}',
+        '完整备份中的${owner == '背景图' ? '背景图' : '参考图'}文件损坏：${image.fileName}',
       );
     }
   }
@@ -134,11 +138,13 @@ Future<Map<String, T>> collectBackupExportReferenceAssets<T extends Object>({
   final result = <String, T>{};
   final missing = <String>[];
 
-  for (final reference in backupReferenceImages(backup)) {
-    final owner = reference.owner;
-    final image = reference.image;
+  for (final image in backupWorkspaceImages(backup)) {
+    final owner = image.owner;
     final relativePath = image.relativePath;
-    if (!BackupAssetRules.isReferenceAssetPath(relativePath)) {
+    final validPath = owner == '背景图'
+        ? BackupAssetRules.isThemeBackgroundAssetPath(relativePath)
+        : BackupAssetRules.isReferenceAssetPath(relativePath);
+    if (!validPath) {
       throw FormatException(
         '$owner“${image.fileName}”包含无效参考图路径：$relativePath',
       );
@@ -150,7 +156,7 @@ Future<Map<String, T>> collectBackupExportReferenceAssets<T extends Object>({
     }
     if (await assetSize(asset) != image.sizeBytes) {
       throw StateError(
-        '参考图“${image.fileName}”文件大小与记录不一致，'
+        '${owner == '背景图' ? '背景图' : '参考图'}“${image.fileName}”文件大小与记录不一致，'
         '请等待设备同步稳定后再导出。',
       );
     }
@@ -159,7 +165,7 @@ Future<Map<String, T>> collectBackupExportReferenceAssets<T extends Object>({
   if (missing.isNotEmpty) {
     final preview = missing.take(3).join('、');
     throw StateError(
-      '还有 ${missing.length} 张参考图尚未同步到本机'
+      '还有 ${missing.length} 张图片尚未同步到本机'
       '（$preview${missing.length > 3 ? ' 等' : ''}），'
       '完整备份已取消。请等图片同步完成后再试。',
     );
