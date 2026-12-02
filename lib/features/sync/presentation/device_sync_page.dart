@@ -4,17 +4,23 @@ import 'package:flutter/material.dart';
 import '../../../core/portability/storage_byte_format.dart';
 
 import '../../../core/sync/sync_coordinator.dart';
+import '../../../core/cloud_sync/workspace_peer_sync_session.dart';
+import '../../../core/theme/app_theme_store.dart';
 import 'sync_page_common.dart';
 import 'sync_conflict_section.dart';
 
 class DeviceSyncPage extends StatefulWidget {
   const DeviceSyncPage({
     required this.coordinator,
+    this.peerSession,
+    this.themeStore,
     this.guideTargets,
     super.key,
   });
 
   final SyncCoordinator coordinator;
+  final WorkspacePeerSyncSession? peerSession;
+  final AppThemeStore? themeStore;
   final QuickStartGuideTargets? guideTargets;
 
   @override
@@ -45,12 +51,19 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
     final coordinator = widget.coordinator;
 
     return AnimatedBuilder(
-      animation: coordinator,
+      animation: Listenable.merge([
+        coordinator, widget.peerSession, widget.themeStore,
+      ]),
       builder: (context, _) {
         final status = coordinator.transportStatus;
         final colors = Theme.of(context).colorScheme;
-        final error = coordinator.lastError;
+        final online = widget.peerSession?.service;
+        final error = coordinator.lastError ?? online?.lastError;
         final hasPendingData = hasVisibleSyncProgress(status.syncProgress);
+        final backgroundPending = widget.themeStore?.workspaceBackgroundPath != null &&
+            widget.themeStore?.hasImageBackground == false;
+        final hasWebPeer = coordinator.accountStore.syncSnapshot?.activeDevices
+                .any((device) => device.platform == 'web') ?? false;
 
         return GuildDeviceSyncPageLayout(
           activationError: _activationError != null
@@ -102,11 +115,13 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                 ),
               ),
           action: SyncPrimaryAction(
-                  busy: coordinator.syncBusy,
-                  onPressed: coordinator.syncBusy || coordinator.syncPaused
+                  busy: coordinator.syncBusy || online?.syncing == true,
+                  onPressed: coordinator.syncBusy || coordinator.syncPaused ||
+                      online?.syncing == true
                       ? null
                       : () async {
                           try {
+                            online?.requestReconciliation();
                             await coordinator.refreshNow();
                             if (context.mounted) {
                               _message(context, '已发起同步');
@@ -119,7 +134,7 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                         },
                   label: coordinator.syncPaused
                       ? '同步已暂停'
-                      : coordinator.syncBusy
+                      : coordinator.syncBusy || online?.syncing == true
                           ? '同步中…'
                           : '同步',
               ),
@@ -158,6 +173,16 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                           status.running &&
                           status.connectedDeviceIds.isNotEmpty,
                     ),
+                    if (hasWebPeer) ...[
+                      const SizedBox(height: 8),
+                      SyncStatusRow(
+                        label: '网页同步通道',
+                        value: coordinator.syncPaused
+                            ? '已暂停'
+                            : online?.connected == true ? '已连接' : '等待连接',
+                        good: !coordinator.syncPaused && online?.connected == true,
+                      ),
+                    ],
                     if (status.folderState != null) ...[
                       const SizedBox(height: 8),
                       SyncStatusRow(
@@ -166,7 +191,9 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                             ? '已暂停'
                             : error != null
                                 ? '同步异常'
-                                : hasPendingData
+                                : backgroundPending
+                                    ? '等待背景图片'
+                                    : hasPendingData
                                     ? status.connectedDeviceIds.isEmpty
                                         ? '等待其他设备'
                                         : '正在同步'
@@ -174,6 +201,7 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                         good: !coordinator.syncPaused &&
                             error == null &&
                             !hasPendingData &&
+                            !backgroundPending &&
                             status.folderState == 'idle',
                       ),
                     ],
