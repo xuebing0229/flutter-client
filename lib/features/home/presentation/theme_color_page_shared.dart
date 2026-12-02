@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 import '../../shared/presentation/collection_widgets.dart';
 import 'package:flutter/services.dart';
 
@@ -333,8 +334,8 @@ class SharedThemeColorPage extends StatelessWidget {
 
   void _showError(BuildContext context, Object error) {
     final message = switch (error) {
-      FormatException(:final message) => message,
-      _ => '配色分享操作失败：$error',
+      FormatException() => userErrorMessage(error),
+      _ => userErrorMessage(error, action: '配色分享操作失败'),
     };
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
