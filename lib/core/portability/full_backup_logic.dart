@@ -1,4 +1,5 @@
 import 'app_backup_data.dart';
+import '../theme/app_theme_background.dart';
 import '../../features/focus/state/focus_store.dart';
 import '../../features/orders/data/node_presets.dart';
 import '../../features/orders/domain/queue_order.dart';
@@ -53,6 +54,25 @@ Iterable<({String owner, OrderReferenceImage image})> backupReferenceImages(
     for (final image in product.referenceImages) {
       yield (owner: '成品', image: image);
     }
+  }
+}
+
+/// Account images share the same archive and restore transaction. The
+/// reference-image count still counts only actual order/product references.
+Iterable<({String owner, String fileName, String relativePath, int sizeBytes})>
+    backupWorkspaceImages(AppBackupData backup) sync* {
+  for (final reference in backupReferenceImages(backup)) {
+    final image = reference.image;
+    yield (owner: reference.owner, fileName: image.fileName,
+      relativePath: image.relativePath, sizeBytes: image.sizeBytes);
+  }
+  final theme = backup.settings['imageTheme'];
+  if (theme == null) return;
+  if (theme is! Map) throw const FormatException('备份背景设置格式无效。');
+  final asset = ThemeBackgroundAsset.fromJson(theme['asset']);
+  if (asset != null) {
+    yield (owner: '背景图', fileName: asset.name,
+      relativePath: asset.path, sizeBytes: asset.sizeBytes);
   }
 }
 
