@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../../core/finance/pricing_adjustments.dart';
@@ -304,7 +305,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('导入背景图失败：$error'),
+          content: Text(userErrorMessage(error, action: '导入背景图失败')),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -679,8 +680,8 @@ class _ReceiptPageState extends State<ReceiptPage> {
     } catch (error) {
       if (!mounted) return;
       final message = error is FormatException
-          ? error.message
-          : '导入小票预设失败：$error';
+          ? userErrorMessage(error)
+          : userErrorMessage(error, action: '导入小票预设失败');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(message),
@@ -839,7 +840,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('生成小票失败：$error'),
+          content: Text(userErrorMessage(error, action: '生成小票失败')),
           behavior: SnackBarBehavior.floating,
         ),
       );
