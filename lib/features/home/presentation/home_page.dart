@@ -574,7 +574,8 @@ class _HomePageState extends State<HomePage>
     }
 
     final transportStatus = _syncCoordinator.transportStatus;
-    final nextProgress = transportStatus.connectedDeviceIds.isEmpty
+    final nextProgress = transportStatus.connectedDeviceIds.isEmpty ||
+            _syncCoordinator.lastError != null
         ? null
         : _activeSyncProgress(transportStatus.syncProgress);
     final nextSignature = _syncProgressSignature(nextProgress);
@@ -706,7 +707,11 @@ class _HomePageState extends State<HomePage>
         } else {
           await Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => DeviceSyncPage(coordinator: _syncCoordinator),
+              builder: (_) => DeviceSyncPage(
+                coordinator: _syncCoordinator,
+                peerSession: _peerSession,
+                themeStore: widget.themeStore,
+              ),
             ),
           );
         }
@@ -1226,6 +1231,8 @@ class _HomePageState extends State<HomePage>
         ),
       AppToolMenu.syncTool => DeviceSyncPage(
           coordinator: _syncCoordinator,
+          peerSession: _peerSession,
+          themeStore: widget.themeStore,
           guideTargets: _quickStartGuideTargets,
         ),
       AppToolMenu.feedbackTool => const FeedbackPage(),
