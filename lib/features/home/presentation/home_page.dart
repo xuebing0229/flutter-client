@@ -24,6 +24,7 @@ import '../../../core/settings/workspace_navigation_model.dart';
 import '../../../core/sync/public_peer_sync_service.dart';
 import '../../../core/sync/sync_coordinator.dart';
 import '../../../core/theme/app_theme_store.dart';
+import '../../../core/user_error_message.dart';
 import '../../../core/theme/guild_visual_theme.dart';
 import '../../account/presentation/account_page.dart';
 import '../../focus/state/focus_store.dart';
@@ -257,7 +258,7 @@ class _HomePageState extends State<HomePage>
     } catch (error) {
       _localDataHealthy = false;
       _nodePresetStore.replaceAll(const <NodePreset>[defaultNodePreset]);
-      errorMessage = '本地数据读取失败：$error';
+      errorMessage = userErrorMessage(error, action: '本地数据读取失败');
     }
 
     _orderStore.addListener(_onOrderStoreChanged);
