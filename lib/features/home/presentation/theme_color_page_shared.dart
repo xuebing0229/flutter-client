@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../shared/presentation/collection_widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_theme_palette.dart';
@@ -316,24 +317,12 @@ class SharedThemeColorPage extends StatelessWidget {
     BuildContext context,
     AppThemePalette palette,
   ) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await confirmDeleteDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('删除这个配色？'),
-        content: Text('“${palette.name}”会从我的配色中删除。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
+      title: '删除这个配色？',
+      message: '“${palette.name}”会从我的配色中删除。',
     );
-    if (confirmed == true) {
+    if (confirmed) {
       await store.deleteCustomPalette(palette.id);
     }
   }

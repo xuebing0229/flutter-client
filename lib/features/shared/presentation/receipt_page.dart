@@ -1115,16 +1115,25 @@ class _ReceiptPaperFrame extends StatelessWidget {
     required this.fontColor,
     required this.backgroundImage,
     required this.transparentBackground,
-    required this.child,
+    required this.headerText,
+    required this.content,
+    required this.subtitleId,
+    required this.subtitle,
+    required this.children,
   });
 
   final Color fontColor;
   final ImageProvider? backgroundImage;
   final bool transparentBackground;
-  final Widget child;
+  final String headerText;
+  final _ReceiptContentDraft content;
+  final String subtitleId;
+  final String subtitle;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
+    final visibleHeader = content.text('header', headerText);
     return Container(
       width: 360,
       constraints: const BoxConstraints(minHeight: 500),
@@ -1155,7 +1164,46 @@ class _ReceiptPaperFrame extends StatelessWidget {
           height: 1.45,
           fontFamily: 'monospace',
         ),
-        child: child,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (visibleHeader.isNotEmpty) ...[
+              Text(
+                visibleHeader,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: fontColor,
+                  fontSize: content.fontSize('header', 22),
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 2,
+                ),
+              ),
+              const SizedBox(height: 4),
+            ],
+            Text(
+              content.text(subtitleId, subtitle),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: content.fontSize(subtitleId, 14),
+              ),
+            ),
+            const SizedBox(height: 18),
+            _DashedDivider(color: fontColor),
+            const SizedBox(height: 14),
+            ...children,
+            const SizedBox(height: 28),
+            Text(
+              content.text('footer', 'THANK YOU'),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: fontColor,
+                fontSize: content.fontSize('footer', 14),
+                fontWeight: FontWeight.w700,
+                letterSpacing: 3,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1180,40 +1228,15 @@ class _AnnualReceiptPaper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final visibleHeader = content.text('header', headerText);
     return _ReceiptPaperFrame(
       fontColor: fontColor,
       backgroundImage: backgroundImage,
       transparentBackground: transparentBackground,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (visibleHeader.isNotEmpty) ...[
-            Text(
-              visibleHeader,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: fontColor,
-                fontSize: content.fontSize('header', 22),
-                fontWeight: FontWeight.w800,
-                letterSpacing: 2,
-              ),
-            ),
-            const SizedBox(height: 4),
-          ],
-          Text(
-            content.text(
-              'annual.subtitle',
-              '${data.year} 年度业务小票',
-            ),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: content.fontSize('annual.subtitle', 14),
-            ),
-          ),
-          const SizedBox(height: 18),
-          _DashedDivider(color: fontColor),
-          const SizedBox(height: 14),
+      headerText: headerText,
+      content: content,
+      subtitleId: 'annual.subtitle',
+      subtitle: '${data.year} 年度业务小票',
+      children: [
           _ReceiptTextRow(
             label: content.text('annual.client.label', '单主'),
             value: content.text('annual.client.value', data.clientName),
@@ -1266,19 +1289,7 @@ class _AnnualReceiptPaper extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 28),
-          Text(
-            content.text('footer', 'THANK YOU'),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: fontColor,
-              fontSize: content.fontSize('footer', 14),
-              fontWeight: FontWeight.w700,
-              letterSpacing: 3,
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -1380,7 +1391,6 @@ class _ReceiptPaper extends StatelessWidget {
       data.basePrice,
       data.pricingAdjustments,
     );
-    final visibleHeader = content.text('header', headerText);
 
     Widget pair({
       required String labelId,
@@ -1400,32 +1410,11 @@ class _ReceiptPaper extends StatelessWidget {
       fontColor: fontColor,
       backgroundImage: backgroundImage,
       transparentBackground: transparentBackground,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (visibleHeader.isNotEmpty) ...[
-            Text(
-              visibleHeader,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: fontColor,
-                fontSize: content.fontSize('header', 22),
-                fontWeight: FontWeight.w800,
-                letterSpacing: 2,
-              ),
-            ),
-            const SizedBox(height: 4),
-          ],
-          Text(
-            content.text('platform', data.platform),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: content.fontSize('platform', 14),
-            ),
-          ),
-          const SizedBox(height: 18),
-          _DashedDivider(color: fontColor),
-          const SizedBox(height: 14),
+      headerText: headerText,
+      content: content,
+      subtitleId: 'platform',
+      subtitle: data.platform,
+      children: [
           pair(
             labelId: 'item.label',
             label: '项目',
@@ -1508,19 +1497,7 @@ class _ReceiptPaper extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 28),
-          Text(
-            content.text('footer', 'THANK YOU'),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: fontColor,
-              fontSize: content.fontSize('footer', 14),
-              fontWeight: FontWeight.w700,
-              letterSpacing: 3,
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }

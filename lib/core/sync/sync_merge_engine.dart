@@ -293,6 +293,7 @@ class SyncMergeEngine {
         case SyncClockRelation.after:
           fields[fieldName] = a;
         case SyncClockRelation.equal:
+        case SyncClockRelation.concurrent:
           if (syncJsonEquals(a.value, b.value)) {
             fields[fieldName] = SyncFieldValue(
               value: a.value,
@@ -300,11 +301,9 @@ class SyncMergeEngine {
               updatedBy: _deterministicDevice(a.updatedBy, b.updatedBy),
             );
           } else {
-            final compactionWinner = _compactionWinnerForField(
-              fieldName,
-              left,
-              right,
-            );
+            final compactionWinner = relation == SyncClockRelation.equal
+                ? _compactionWinnerForField(fieldName, left, right)
+                : null;
             if (compactionWinner != null) {
               fields[fieldName] = compactionWinner == 0 ? a : b;
             } else {
@@ -314,20 +313,6 @@ class SyncMergeEngine {
                 a.clock.merge(b.clock),
               );
             }
-          }
-        case SyncClockRelation.concurrent:
-          if (syncJsonEquals(a.value, b.value)) {
-            fields[fieldName] = SyncFieldValue(
-              value: a.value,
-              clock: a.clock.merge(b.clock),
-              updatedBy: _deterministicDevice(a.updatedBy, b.updatedBy),
-            );
-          } else {
-            final conflict = _createConflict(left.id, fieldName, a, b);
-            generatedConflicts[conflict.id] = conflict;
-            fields[fieldName] = _deterministicField(a, b).withClock(
-              a.clock.merge(b.clock),
-            );
           }
       }
     }

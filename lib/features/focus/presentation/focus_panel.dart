@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../shared/presentation/collection_widgets.dart';
 
 import '../../../core/desktop_pet/desktop_pet_service.dart';
 import '../../../core/theme/guild_visual_theme.dart';
@@ -269,28 +270,14 @@ class _FocusPanelState extends State<FocusPanel> {
   }
 
   Future<void> _confirmDeleteSession(FocusSession session) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await confirmDeleteDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('删除这条专注记录？'),
-        content: Text(
-          '${_targetLabel(session)}\n'
+      title: '删除这条专注记录？',
+      message: '${_targetLabel(session)}\n'
           '时长 ${_formatDuration(session.durationAt())}\n'
           '删除后无法恢复。',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
     );
-    if (confirmed == true) {
+    if (confirmed) {
       widget.focusStore.removeById(session.id);
     }
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../shared/presentation/collection_widgets.dart';
+import '../../shared/presentation/concurrent_edit_dialog.dart';
 import '../../shared/presentation/preset_list_page.dart';
 
 import '../../shared/presentation/layout_spacing.dart';
@@ -158,35 +159,6 @@ class _NodePresetEditorPageState extends State<NodePresetEditorPage> {
     );
   }
 
-  Future<String?> _pickConcurrentResolution(List<String> fields) async {
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('这个预设已在另一处更新'),
-        content: Text(
-          '你编辑期间，同步设备也修改了${fields.join('、')}。'
-          '请选择保留哪一边；未冲突的修改会自动合并。',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop('remote'),
-            child: const Text('使用同步版本'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop('local'),
-            child: const Text('保留本机修改'),
-          ),
-        ],
-      ),
-    );
-    if (!mounted) return null;
-    return choice;
-  }
-
   Future<void> _save() async {
     final name = _nameController.text.trim();
 
@@ -261,21 +233,25 @@ class _NodePresetEditorPageState extends State<NodePresetEditorPage> {
         if (nodesConflict) '节点内容',
       ];
 
-      String? conflictChoice;
+      var conflictChoice = ConcurrentEditChoice.keepLocal;
       if (conflicts.isNotEmpty) {
-        conflictChoice = await _pickConcurrentResolution(conflicts);
-        if (!mounted || conflictChoice == null) return;
+        conflictChoice = await showConcurrentEditDialog(
+          context: context,
+          subject: '这个预设',
+          fields: conflicts,
+        );
+        if (!mounted || conflictChoice == ConcurrentEditChoice.cancel) return;
       }
 
       // Independent fields always merge. Choosing the synced version applies
       // only to the fields that actually conflicted; it must not erase an
       // unrelated local edit made in the same editor session.
       mergedName =
-          localNameChanged && !(conflictChoice == 'remote' && nameConflict)
+          localNameChanged && !(conflictChoice == ConcurrentEditChoice.useSynced && nameConflict)
               ? name
               : current.name;
       mergedNodes =
-          localNodesChanged && !(conflictChoice == 'remote' && nodesConflict)
+          localNodesChanged && !(conflictChoice == ConcurrentEditChoice.useSynced && nodesConflict)
               ? localNodes
               : current.nodes;
     }
