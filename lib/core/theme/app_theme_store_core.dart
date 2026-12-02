@@ -24,7 +24,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
   String? _imageThemeAccountId;
   ThemeBackgroundAsset? _workspaceBackground;
   bool _workspaceImageThemeKnown = false;
-  Future<void>? _backgroundRead;
+  ({String accountId, String path, Future<void> future})? _backgroundRead;
   final _backgroundAssets = OrderReferenceImageStore();
   final List<AppThemePalette> _customPalettes = <AppThemePalette>[];
 
@@ -136,6 +136,8 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
       _workspaceBackground = ThemeBackgroundAsset.fromJson(
         raw['workspaceBackground'],
       );
+      // Account assets are read from the account's shared store on login.
+      if (_imageThemeAccountId != null) _imageBackgroundBase64 = null;
       final imageFont = raw['imageFontColorValue'];
       _imageFontColorValue =
           imageFont is int ? imageFont : defaultImageFontColorValue;
@@ -237,7 +239,11 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
     final resolvedName = name.trim().isEmpty ? '背景图' : name.trim();
     final accountId = _imageThemeAccountId;
     if (accountId != null) {
+      if (_workspaceBackground != null &&
+          _imageBackgroundBase64 == normalized &&
+          _imageBackgroundName == resolvedName) return;
       final bytes = base64Decode(normalized);
+      if (bytes.isEmpty) throw const FormatException('图片主题背景不能为空。');
       final path = 'assets/theme-backgrounds/'
           '${DateTime.now().microsecondsSinceEpoch}-'
           '${Random.secure().nextInt(0x7fffffff).toRadixString(36)}.img';
@@ -271,7 +277,10 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
   Future<void> bindWorkspaceImageTheme(
     String accountId, {required bool migrateLegacy}
   ) async {
-    if (_imageThemeAccountId == accountId) return;
+    if (_imageThemeAccountId == accountId) {
+      await refreshWorkspaceImageTheme();
+      return;
+    }
     final legacy = _imageThemeAccountId == null &&
         migrateLegacy && hasImageBackground;
     _imageThemeAccountId = accountId;
@@ -303,13 +312,23 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
     }
     final asset = ThemeBackgroundAsset.fromJson(raw['asset']);
     final sameAsset = asset?.path == _workspaceBackground?.path;
+    final appearance = AppAppearanceMode.byId(raw['appearanceMode'] as String);
+    final mode = AppImageBackgroundMode.byId(raw['imageBackgroundMode'] as String);
+    final fit = AppImageFitMode.byId(raw['imageFitMode'] as String);
+    final font = raw['imageFontColorValue'] as int;
+    if (_workspaceImageThemeKnown && sameAsset &&
+        asset?.name == _workspaceBackground?.name &&
+        asset?.sizeBytes == _workspaceBackground?.sizeBytes &&
+        appearance == _appearanceMode && mode == _imageBackgroundMode &&
+        fit == _imageFitMode && font == _imageFontColorValue) {
+      await refreshWorkspaceImageTheme();
+      return;
+    }
     _workspaceImageThemeKnown = true;
-    _appearanceMode = AppAppearanceMode.byId(raw['appearanceMode'] as String);
-    _imageBackgroundMode = AppImageBackgroundMode.byId(
-      raw['imageBackgroundMode'] as String,
-    );
-    _imageFitMode = AppImageFitMode.byId(raw['imageFitMode'] as String);
-    _imageFontColorValue = raw['imageFontColorValue'] as int;
+    _appearanceMode = appearance;
+    _imageBackgroundMode = mode;
+    _imageFitMode = fit;
+    _imageFontColorValue = font;
     _workspaceBackground = asset;
     if (!sameAsset || asset == null) _imageBackgroundBase64 = null;
     _imageBackgroundName = asset?.name;
@@ -326,8 +345,16 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
     if (accountId == null || asset == null || hasImageBackground) {
       return Future<void>.value();
     }
-    return _backgroundRead ??= _loadWorkspaceBackground(accountId, asset)
-        .whenComplete(() => _backgroundRead = null);
+    final pending = _backgroundRead;
+    if (pending != null &&
+        pending.accountId == accountId && pending.path == asset.path) {
+      return pending.future;
+    }
+    final future = _loadWorkspaceBackground(accountId, asset);
+    _backgroundRead = (accountId: accountId, path: asset.path, future: future);
+    return future.whenComplete(() {
+      if (identical(_backgroundRead?.future, future)) _backgroundRead = null;
+    });
   }
 
   Future<void> _loadWorkspaceBackground(
@@ -427,7 +454,9 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
         'appearanceMode': _appearanceMode.id,
         'imageBackgroundMode': _imageBackgroundMode.id,
         'imageFitMode': _imageFitMode.id,
-        if (_imageBackgroundBase64 != null)
+        // Only the pre-upgrade local image needs this legacy cache. Account
+        // images already have a durable file in the existing asset store.
+        if (_imageThemeAccountId == null && _imageBackgroundBase64 != null)
           'imageBackgroundBase64': _imageBackgroundBase64,
         if (_imageBackgroundName != null)
           'imageBackgroundName': _imageBackgroundName,
