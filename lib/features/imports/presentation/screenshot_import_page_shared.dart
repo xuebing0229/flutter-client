@@ -4,6 +4,7 @@ import '../../shared/presentation/spotlight_guide.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 import 'package:flutter/services.dart';
 
 import '../../orders/data/node_presets.dart';
@@ -190,7 +191,7 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
       await Clipboard.setData(ClipboardData(text: output.toString()));
       _message('识别诊断已复制，可粘贴到聊天中核对');
     } catch (error) {
-      _message('复制识别诊断失败：$error');
+      _message(userErrorMessage(error, action: '复制识别诊断失败'));
     }
   }
 
@@ -406,7 +407,7 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
         } catch (error) {
           _ocrDiagnostics.add('截图 $_imageSerial 识别失败：$error\n');
           unreadable++;
-          firstError ??= error.toString();
+          firstError ??= userErrorMessage(error);
         }
       }
 
@@ -487,7 +488,7 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
       }
     } catch (error) {
       if (!mounted) return;
-      _message('读取截图失败：' + error.toString());
+      _message(userErrorMessage(error, action: '读取截图失败'));
     } finally {
       // One ONNX session for all screenshots in THIS selection. Release it
       // before the next selection; draft editing does not retain the model.
