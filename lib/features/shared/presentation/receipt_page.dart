@@ -13,6 +13,7 @@ import '../data/receipt_style_image_bridge.dart';
 import '../domain/receipt_style_store.dart';
 import '../domain/receipt_style_transfer.dart';
 import 'layout_spacing.dart';
+import 'collection_widgets.dart';
 import 'help_tooltip.dart';
 import 'receipt_style_share_image_page.dart';
 
@@ -603,31 +604,12 @@ class _ReceiptPageState extends State<ReceiptPage> {
   }
 
   Future<void> _saveCurrentStylePreset() async {
-    final controller = TextEditingController();
-    final name = await showDialog<String>(
+    final name = (await showNameInputDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('保存样式预设'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 20,
-          decoration: const InputDecoration(labelText: '名称'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(context).pop(controller.text.trim()),
-            child: const Text('保存'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
+      title: '保存样式预设',
+      decoration: const InputDecoration(labelText: '名称'),
+      maxLength: 20,
+    ))?.trim();
     if (name == null || name.trim().isEmpty || !mounted) return;
     widget.styleStore.saveCurrentPreset(
       name,

@@ -141,20 +141,13 @@ class _AddOrderPageState extends State<AddOrderPage> with CommissionDraftFields<
     final title = draftTitleController.text.trim();
     final client = _clientController.text.trim();
 
-    if (title.isEmpty ||
-        (widget.featureStore.clientInfo && client.isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            widget.featureStore.clientInfo
-                ? '图名和单主需要填写'
-                : '图名需要填写',
-          ),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      return;
-    }
+    if (!validateCommissionTitle(
+      context,
+      title: title,
+      requiredClient: widget.featureStore.clientInfo ? client : null,
+      missingMessage: widget.featureStore.clientInfo
+          ? '图名和单主需要填写' : '图名需要填写',
+    )) return;
 
     final price = readCommissionPrice(context, draftPriceController);
     if (price == null) return;
@@ -318,15 +311,7 @@ class _AddOrderPageState extends State<AddOrderPage> with CommissionDraftFields<
             ),
           ],
           const SizedBox(height: 14),
-          const FormFieldLabel('描述'),
-          TextField(
-            controller: draftDescriptionController,
-            minLines: 3,
-            maxLines: 7,
-            decoration: const InputDecoration(
-              hintText: '订单内容、要求或备注',
-            ),
-          ),
+          buildDraftDescription('订单内容、要求或备注'),
           const SizedBox(height: 20),
           SizedBox(
             width: double.infinity,

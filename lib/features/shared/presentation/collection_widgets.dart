@@ -779,3 +779,45 @@ void syncOverviewColumnsController({
     selection: TextSelection.collapsed(offset: text.length),
   );
 }
+
+Future<String?> showNameInputDialog({
+  required BuildContext context,
+  required String title,
+  required InputDecoration decoration,
+  String initialValue = '',
+  int? maxLength,
+  String confirmLabel = '保存',
+  bool submitOnDone = false,
+}) async {
+  final controller = TextEditingController(text: initialValue);
+  try {
+    return await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: maxLength,
+          decoration: decoration,
+          textInputAction: submitOnDone ? TextInputAction.done : null,
+          onSubmitted: submitOnDone
+              ? (value) => Navigator.of(dialogContext).pop(value)
+              : null,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+  } finally {
+    controller.dispose();
+  }
+}

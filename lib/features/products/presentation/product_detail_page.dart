@@ -167,15 +167,11 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
   Future<void> _save() async {
     FocusManager.instance.primaryFocus?.unfocus();
     final title = draftTitleController.text.trim();
-    if (title.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('请先填写图名'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      return;
-    }
+    if (!validateCommissionTitle(
+      context,
+      title: title,
+      missingMessage: '请先填写图名',
+    )) return;
 
     var soldCount = _saleType == ProductSaleType.multiple
         ? int.tryParse(_soldCountController.text.trim()) ?? 0
@@ -627,13 +623,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
                   buildDraftReferenceImagesSection(),
                 ],
                 const SizedBox(height: 14),
-                const FormFieldLabel('描述'),
-                TextField(
-                  controller: draftDescriptionController,
-                  minLines: 3,
-                  maxLines: 7,
-                  decoration: const InputDecoration(hintText: '成品内容、说明或备注'),
-                ),
+                buildDraftDescription('成品内容、说明或备注'),
                 const SizedBox(height: 20),
                 SizedBox(
                   width: double.infinity,

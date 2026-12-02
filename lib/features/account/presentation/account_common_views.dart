@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../core/account/account_models.dart';
 import '../../../core/theme/guild_visual_theme.dart';
 import '../../shared/presentation/layout_spacing.dart';
+import '../../shared/presentation/collection_widgets.dart';
 import '../../shared/presentation/spotlight_guide.dart';
 
 class AccountEntryItem {
@@ -885,34 +886,13 @@ class _AccountCredentialCardState extends State<AccountCredentialCard> {
   }
 
   Future<void> _changeAccountName() async {
-    final controller = TextEditingController(text: widget.accountName);
-    final value = await showDialog<String>(
+    final value = await showNameInputDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('修改账号名'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textInputAction: TextInputAction.done,
-          decoration: const InputDecoration(
-            labelText: '新账号名',
-            helperText: '2–32 个字符',
-          ),
-          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-            child: const Text('保存'),
-          ),
-        ],
-      ),
+      title: '修改账号名',
+      initialValue: widget.accountName,
+      decoration: const InputDecoration(labelText: '新账号名', helperText: '2–32 个字符'),
+      submitOnDone: true,
     );
-    controller.dispose();
     if (value == null || !mounted) return;
     try {
       await widget.onRenameAccount(value);
@@ -1221,31 +1201,13 @@ class _DeviceTile extends StatelessWidget {
   final VoidCallback? onRevoke;
 
   Future<void> _rename(BuildContext context) async {
-    final controller = TextEditingController(text: device.name);
-    final result = await showDialog<String>(
+    final result = await showNameInputDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('修改设备名称'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: '设备名称'),
-          textInputAction: TextInputAction.done,
-          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-            child: const Text('保存'),
-          ),
-        ],
-      ),
+      title: '修改设备名称',
+      initialValue: device.name,
+      decoration: const InputDecoration(labelText: '设备名称'),
+      submitOnDone: true,
     );
-    controller.dispose();
     if (result != null) onRename(result);
   }
 

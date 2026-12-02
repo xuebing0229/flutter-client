@@ -748,6 +748,19 @@ mixin CommissionDraftFields<T extends StatefulWidget> on State<T> {
     });
   }
 
+  Widget buildDraftDescription(String hint) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const FormFieldLabel('描述'),
+      TextField(
+        controller: draftDescriptionController,
+        minLines: 3,
+        maxLines: 7,
+        decoration: InputDecoration(hintText: hint),
+      ),
+    ],
+  );
+
   Widget buildCommissionFields({
     required String priceLabel,
     GlobalKey? platformKey,
@@ -838,3 +851,21 @@ List<Widget> buildDetailEditActions({
   ],
   const SizedBox(width: 6),
 ];
+
+bool validateCommissionTitle(
+  BuildContext context, {
+  required String title,
+  String? requiredClient,
+  required String missingMessage,
+}) {
+  if (title.isNotEmpty && (requiredClient == null || requiredClient.isNotEmpty)) {
+    return true;
+  }
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(missingMessage),
+      behavior: SnackBarBehavior.floating,
+    ),
+  );
+  return false;
+}

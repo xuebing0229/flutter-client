@@ -355,32 +355,14 @@ class _CustomThemeColorPageState extends State<CustomThemeColorPage> {
   }
 
   Future<void> _rename() async {
-    final controller = TextEditingController(text: _name);
-    final result = await showDialog<String>(
+    final result = (await showNameInputDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('方案名称'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 20,
-          decoration: const InputDecoration(
-            hintText: '例如：奶油蓝、深夜紫',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-            child: const Text('确定'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
+      title: '方案名称',
+      initialValue: _name,
+      decoration: const InputDecoration(hintText: '例如：奶油蓝、深夜紫'),
+      maxLength: 20,
+      confirmLabel: '确定',
+    ))?.trim();
     if (result == null || result.isEmpty || !mounted) return;
     setState(() => _name = result);
   }
@@ -388,31 +370,13 @@ class _CustomThemeColorPageState extends State<CustomThemeColorPage> {
   Future<void> _save({bool copy = false}) async {
     var name = _name;
     if (copy) {
-      final controller = TextEditingController(text: '$_name 副本');
-      final result = await showDialog<String>(
+      final result = (await showNameInputDialog(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('另存为新方案'),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            maxLength: 20,
-            decoration: const InputDecoration(labelText: '方案名称'),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () =>
-                  Navigator.of(context).pop(controller.text.trim()),
-              child: const Text('保存'),
-            ),
-          ],
-        ),
-      );
-      controller.dispose();
+        title: '另存为新方案',
+        initialValue: '$_name 副本',
+        decoration: const InputDecoration(labelText: '方案名称'),
+        maxLength: 20,
+      ))?.trim();
       if (result == null || result.isEmpty) return;
       name = result;
     }

@@ -49,15 +49,11 @@ class _AddProductPageState extends State<AddProductPage> with CommissionDraftFie
 
   void _save() {
     final title = draftTitleController.text.trim();
-    if (title.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('请先填写图名'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      return;
-    }
+    if (!validateCommissionTitle(
+      context,
+      title: title,
+      missingMessage: '请先填写图名',
+    )) return;
 
     final price = readCommissionPrice(context, draftPriceController);
     if (price == null) return;
@@ -136,13 +132,7 @@ class _AddProductPageState extends State<AddProductPage> with CommissionDraftFie
             buildDraftReferenceImagesSection(),
           ],
           const SizedBox(height: 14),
-          const FormFieldLabel('描述'),
-          TextField(
-            controller: draftDescriptionController,
-            minLines: 3,
-            maxLines: 7,
-            decoration: const InputDecoration(hintText: '成品内容、说明或备注'),
-          ),
+          buildDraftDescription('成品内容、说明或备注'),
           const SizedBox(height: 20),
           SizedBox(
             width: double.infinity,
