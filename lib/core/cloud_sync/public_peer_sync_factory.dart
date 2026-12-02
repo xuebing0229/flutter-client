@@ -4,6 +4,7 @@ import '../../features/orders/state/order_store.dart';
 import '../../features/products/state/product_store.dart';
 import '../account/account_models.dart';
 import '../sync/public_peer_sync_service.dart';
+import '../theme/app_theme_store.dart';
 
 PublicPeerSyncService createWorkspacePublicPeerSyncService({
   required String accountId,
@@ -16,6 +17,7 @@ PublicPeerSyncService createWorkspacePublicPeerSyncService({
   required OrderStore orderStore,
   required ProductStore productStore,
   required OrderReferenceImageStore referenceImageStore,
+  required AppThemeStore themeStore,
   bool Function(AccountDevice device)? shouldTargetDevice,
 }) {
   const importHistory = ScreenshotImportHistory();
@@ -32,6 +34,7 @@ PublicPeerSyncService createWorkspacePublicPeerSyncService({
         for (final image in order.referenceImages) image.relativePath,
       for (final product in productStore.products)
         for (final image in product.referenceImages) image.relativePath,
+      if (themeStore.workspaceBackgroundPath case final path?) path,
     },
     assetExists: (path) => referenceImageStore.assetExists(
       accountId: accountId,
@@ -41,11 +44,14 @@ PublicPeerSyncService createWorkspacePublicPeerSyncService({
       accountId: accountId,
       relativePath: path,
     ),
-    writeAsset: (path, bytes) => referenceImageStore.writeAssetBytes(
-      accountId: accountId,
-      relativePath: path,
-      bytes: bytes,
-    ),
+    writeAsset: (path, bytes) async {
+      await referenceImageStore.writeAssetBytes(
+        accountId: accountId, relativePath: path, bytes: bytes,
+      );
+      if (path == themeStore.workspaceBackgroundPath) {
+        await themeStore.refreshWorkspaceImageTheme();
+      }
+    },
     captureImportHistory: () => importHistory.read(accountId: accountId),
     mergeImportHistory: (fingerprints) => importHistory.markImported(
       accountId: accountId,
