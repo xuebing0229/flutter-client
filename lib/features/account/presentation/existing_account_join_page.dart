@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -92,9 +93,9 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
       if (mounted) setState(() => _busy = false);
       await _receiveFromAddDeviceCode(raw);
     } on FormatException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = userErrorMessage(error));
     } catch (error) {
-      if (mounted) setState(() => _error = '相册二维码识别失败：$error');
+      if (mounted) setState(() => _error = userErrorMessage(error, action: '相册二维码识别失败'));
     } finally {
       await controller?.dispose();
       if (Platform.isAndroid && temporaryPath != null) {
@@ -135,9 +136,9 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
       if (!mounted || source == null) return;
       await _adopt(source);
     } on FormatException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = userErrorMessage(error));
     } catch (error) {
-      if (mounted) setState(() => _error = '加入设备失败：$error');
+      if (mounted) setState(() => _error = userErrorMessage(error, action: '加入设备失败'));
     }
   }
 
@@ -154,7 +155,7 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
       await _adopt(source);
     } catch (error) {
       if (!mounted) return;
-      setState(() => _error = '读取数据包失败：$error');
+      setState(() => _error = userErrorMessage(error, action: '读取数据包失败'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -198,9 +199,9 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
       if (!mounted) return;
       Navigator.of(context).popUntil((route) => route.isFirst);
     } on FormatException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = userErrorMessage(error));
     } catch (error) {
-      if (mounted) setState(() => _error = '加入账号失败：$error');
+      if (mounted) setState(() => _error = userErrorMessage(error, action: '加入账号失败'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -345,10 +346,10 @@ class _ReceiveAccountTransferPageState
       Navigator.of(context).pop(adoptedSource);
     } on FormatException catch (error) {
       await session?.close();
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = userErrorMessage(error));
     } catch (error) {
       await session?.close();
-      if (mounted) setState(() => _error = '设备确认失败：$error');
+      if (mounted) setState(() => _error = userErrorMessage(error, action: '设备确认失败'));
     }
   }
 
