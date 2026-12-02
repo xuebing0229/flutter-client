@@ -86,15 +86,10 @@ class _ProductPageState extends State<ProductPage> {
   @override
   void didUpdateWidget(covariant ProductPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.overviewColumns == widget.overviewColumns) return;
-
-    final current = int.tryParse(_overviewColumnsController.text.trim());
-    if (current == widget.overviewColumns) return;
-
-    final text = widget.overviewColumns.toString();
-    _overviewColumnsController.value = TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
+    syncOverviewColumnsController(
+      controller: _overviewColumnsController,
+      previousColumns: oldWidget.overviewColumns,
+      columns: widget.overviewColumns,
     );
   }
 
@@ -267,33 +262,15 @@ class _ProductPageState extends State<ProductPage> {
     );
     if (!mounted || ids == null || ids.isEmpty) return;
 
-    final confirmed = await showDialog<bool>(
+    final confirmed = await confirmDeleteDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(
-          '删除 ${ids.length} 个成品？',
-        ),
-        content: const Text('删除后会从本地数据中移除，无法从归档页恢复。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor:
-                  Theme.of(dialogContext).colorScheme.error,
-              foregroundColor:
-                  Theme.of(dialogContext).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('批量删除'),
-          ),
-        ],
-      ),
+      title: '删除 ${ids.length} 个成品？',
+      message: '删除后会从本地数据中移除，无法从归档页恢复。',
+      confirmLabel: '批量删除',
+      destructive: true,
     );
 
-    if (confirmed == true) {
+    if (confirmed) {
       widget.store.deleteProducts(ids);
     }
   }

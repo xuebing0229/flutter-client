@@ -464,6 +464,8 @@ Future<bool> confirmDeleteDialog({
   required BuildContext context,
   required String title,
   required String message,
+  String confirmLabel = '删除',
+  bool destructive = false,
 }) async {
   final confirmed = await showDialog<bool>(
     context: context,
@@ -477,8 +479,12 @@ Future<bool> confirmDeleteDialog({
             child: const Text('取消'),
           ),
           FilledButton(
+            style: destructive ? FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ) : null,
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('删除'),
+            child: Text(confirmLabel),
           ),
         ],
       );
@@ -754,5 +760,22 @@ class CollectionOverviewColumnsField extends StatelessWidget {
         const Text('列'),
       ],
     ),
+  );
+}
+
+void syncOverviewColumnsController({
+  required TextEditingController controller,
+  required int previousColumns,
+  required int columns,
+}) {
+  if (previousColumns == columns) return;
+
+  final current = int.tryParse(controller.text.trim());
+  if (current == columns) return;
+
+  final text = columns.toString();
+  controller.value = TextEditingValue(
+    text: text,
+    selection: TextSelection.collapsed(offset: text.length),
   );
 }

@@ -96,14 +96,11 @@ class ResumableUpdateDownload {
         await response.drain<void>();
 
         if (totalBytes != null && totalBytes == existingBytes) {
-          if (!await matchesExpected(
+          await _verifyPartial(
             partial,
             expectedSizeBytes: expectedSizeBytes,
             expectedSha256: expectedSha256,
-          )) {
-            if (await partial.exists()) await partial.delete();
-            throw FormatException(integrityError);
-          }
+          );
           if (await target.exists()) await target.delete();
           await partial.rename(target.path);
           onProgress?.call(existingBytes, expectedSizeBytes ?? totalBytes);
@@ -186,14 +183,11 @@ class ResumableUpdateDownload {
         );
       }
 
-      if (!await matchesExpected(
+      await _verifyPartial(
         partial,
         expectedSizeBytes: expectedSizeBytes,
         expectedSha256: expectedSha256,
-      )) {
-        if (await partial.exists()) await partial.delete();
-        throw FormatException(integrityError);
-      }
+      );
 
       if (await target.exists()) await target.delete();
       await partial.rename(target.path);
@@ -202,5 +196,20 @@ class ResumableUpdateDownload {
     }
 
     return true;
+  }
+
+  Future<void> _verifyPartial(
+    File partial, {
+    int? expectedSizeBytes,
+    String? expectedSha256,
+  }) async {
+    if (!await matchesExpected(
+      partial,
+      expectedSizeBytes: expectedSizeBytes,
+      expectedSha256: expectedSha256,
+    )) {
+      if (await partial.exists()) await partial.delete();
+      throw FormatException(integrityError);
+    }
   }
 }

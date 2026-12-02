@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/portability/storage_byte_format.dart';
 
 import '../../../core/features/app_feature_store.dart';
 import '../../../core/sync/sync_coordinator_view.dart';
@@ -13,6 +14,7 @@ import '../../products/presentation/product_detail_page.dart';
 import '../../products/presentation/product_summary_card.dart';
 import '../../products/state/product_store.dart';
 import '../../shared/presentation/layout_spacing.dart';
+import '../../shared/presentation/collection_widgets.dart';
 import '../../../core/finance/pricing_preset_store.dart';
 import '../../shared/domain/receipt_style_store.dart';
 import '../../shared/presentation/spotlight_guide.dart';
@@ -136,18 +138,6 @@ class _ArchivePageState extends State<ArchivePage> {
     return '${date.year}-${two(date.month)}-${two(date.day)}';
   }
 
-  String _formatBytes(int bytes) {
-    if (bytes < 1024) return '$bytes B';
-    const units = <String>['KB', 'MB', 'GB', 'TB'];
-    var value = bytes / 1024;
-    var unitIndex = 0;
-    while (value >= 1024 && unitIndex < units.length - 1) {
-      value /= 1024;
-      unitIndex++;
-    }
-    final digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
-    return '${value.toStringAsFixed(digits)} ${units[unitIndex]}';
-  }
 
   Future<void> _cleanupArchivedRange() async {
     if (_cleaning) return;
@@ -228,41 +218,23 @@ class _ArchivePageState extends State<ArchivePage> {
       return;
     }
 
-    final confirmed = await showDialog<bool>(
+    final confirmed = await confirmDeleteDialog(
       context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('永久删除这段时间的归档？'),
-          content: Text(
-            '归档时间：${_formatDate(range.start)} ～ '
+      title: '永久删除这段时间的归档？',
+      message: '归档时间：${_formatDate(range.start)} ～ '
             '${_formatDate(range.end)}\n\n'
             '排单：${orders.length} 个\n'
             '成品：${products.length} 个\n'
             '参考图：${images.length} 张'
-            '${imageBytes > 0 ? '（约 ${_formatBytes(imageBytes)}）' : ''}'
+            '${imageBytes > 0 ? '（约 ${formatStorageBytes(imageBytes)}）' : ''}'
             '$legacyWarning'
             '\n\n删除后无法从归档恢复，对应的历史收入、日程记录和参考图也会一起移除，'
             '并同步删除到其他设备。'
             '如需长期留存，建议先导出完整备份。',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(dialogContext).colorScheme.error,
-                foregroundColor: Theme.of(dialogContext).colorScheme.onError,
-              ),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('永久删除'),
-            ),
-          ],
-        );
-      },
+      confirmLabel: '永久删除',
+      destructive: true,
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
 
     setState(() => _cleaning = true);
     String? syncWarning;

@@ -1,6 +1,7 @@
 import '../../shared/presentation/spotlight_guide.dart';
 
 import 'package:flutter/material.dart';
+import '../../../core/portability/storage_byte_format.dart';
 
 import '../../../core/sync/sync_coordinator.dart';
 import 'sync_page_common.dart';
@@ -282,8 +283,8 @@ class _SyncTransferProgress extends StatelessWidget {
           if (globalBytes > 0) ...[
             const SizedBox(height: 8),
             Text(
-              '${_formatBytes(completedBytes)} / ${_formatBytes(globalBytes)}'
-              '${needBytes > 0 ? ' · 剩余 ${_formatBytes(needBytes)}' : ''}',
+              '${formatStorageBytes(completedBytes)} / ${formatStorageBytes(globalBytes)}'
+              '${needBytes > 0 ? ' · 剩余 ${formatStorageBytes(needBytes)}' : ''}',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),
@@ -297,18 +298,6 @@ class _SyncTransferProgress extends StatelessWidget {
 
 
 
-String _formatBytes(int bytes) {
-  if (bytes < 1024) return '$bytes B';
-  const units = <String>['KB', 'MB', 'GB', 'TB'];
-  var value = bytes / 1024;
-  var unitIndex = 0;
-  while (value >= 1024 && unitIndex < units.length - 1) {
-    value /= 1024;
-    unitIndex++;
-  }
-  final digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
-  return '${value.toStringAsFixed(digits)} ${units[unitIndex]}';
-}
 
 String _folderStateLabel(String value) {
   return switch (value) {
