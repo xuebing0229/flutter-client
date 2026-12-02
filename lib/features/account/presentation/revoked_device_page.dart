@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 
 import '../../../core/account/account_store.dart';
 import '../../../core/portability/app_backup_data.dart';
@@ -45,7 +46,7 @@ class RevokedDevicePage extends StatelessWidget {
     } catch (error) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('解绑确认写入失败：$error')),
+        SnackBar(content: Text(userErrorMessage(error, action: '解绑确认写入失败'))),
       );
     }
   }
