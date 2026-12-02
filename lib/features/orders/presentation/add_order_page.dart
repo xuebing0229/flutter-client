@@ -147,7 +147,9 @@ class _AddOrderPageState extends State<AddOrderPage> with CommissionDraftFields<
       requiredClient: widget.featureStore.clientInfo ? client : null,
       missingMessage: widget.featureStore.clientInfo
           ? '图名和单主需要填写' : '图名需要填写',
-    )) return;
+    )) {
+      return;
+    }
 
     final price = readCommissionPrice(context, draftPriceController);
     if (price == null) return;

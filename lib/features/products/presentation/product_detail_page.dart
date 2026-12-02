@@ -171,7 +171,9 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
       context,
       title: title,
       missingMessage: '请先填写图名',
-    )) return;
+    )) {
+      return;
+    }
 
     var soldCount = _saleType == ProductSaleType.multiple
         ? int.tryParse(_soldCountController.text.trim()) ?? 0

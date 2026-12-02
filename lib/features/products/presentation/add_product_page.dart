@@ -53,7 +53,9 @@ class _AddProductPageState extends State<AddProductPage> with CommissionDraftFie
       context,
       title: title,
       missingMessage: '请先填写图名',
-    )) return;
+    )) {
+      return;
+    }
 
     final price = readCommissionPrice(context, draftPriceController);
     if (price == null) return;
