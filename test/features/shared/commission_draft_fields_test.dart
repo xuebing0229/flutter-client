@@ -11,18 +11,12 @@ class _Form extends StatefulWidget {
 }
 
 class _FormState extends State<_Form> with CommissionDraftFields<_Form> {
-  final price = TextEditingController();
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SingleChildScrollView(
-      child: buildCommissionFields(priceController: price, priceLabel: '原始稿价'),
+      child: buildCommissionFields(priceLabel: '原始稿价'),
     ),
   );
-  @override
-  void dispose() {
-    price.dispose();
-    super.dispose();
-  }
 }
 
 void main() {

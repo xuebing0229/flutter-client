@@ -749,7 +749,6 @@ mixin CommissionDraftFields<T extends StatefulWidget> on State<T> {
   }
 
   Widget buildCommissionFields({
-    required TextEditingController priceController,
     required String priceLabel,
     GlobalKey? platformKey,
     GlobalKey? priceKey,
@@ -771,7 +770,7 @@ mixin CommissionDraftFields<T extends StatefulWidget> on State<T> {
         children: [
           FormFieldLabel(priceLabel),
           TextField(
-            controller: priceController,
+            controller: draftPriceController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(prefixText: '¥ '),
           ),
@@ -810,3 +809,32 @@ double? readCommissionPrice(BuildContext context, TextEditingController controll
   }
   return price;
 }
+
+/// The common detail-page buttons, without owning the page's editing state.
+List<Widget> buildDetailEditActions({
+  required bool editing,
+  required bool pickingImages,
+  required VoidCallback onEdit,
+  required VoidCallback onCancel,
+  required VoidCallback onSave,
+}) => [
+  if (!editing)
+    IconButton(
+      tooltip: '编辑',
+      onPressed: onEdit,
+      icon: const Icon(Icons.edit_outlined),
+    )
+  else ...[
+    IconButton(
+      tooltip: '取消编辑',
+      onPressed: pickingImages ? null : onCancel,
+      icon: const Icon(Icons.close_rounded),
+    ),
+    IconButton(
+      tooltip: '保存',
+      onPressed: pickingImages ? null : onSave,
+      icon: const Icon(Icons.check_rounded),
+    ),
+  ],
+  const SizedBox(width: 6),
+];

@@ -27,7 +27,7 @@ class LocalDeviceRemovalSnapshot {
   final String deviceId;
 }
 
-class AccountStore extends ChangeNotifier with AccountSessionActions {
+class AccountStore extends ChangeNotifier {
   AccountStore({
     OfflineLicenseVerifier verifier = const OfflineLicenseVerifier(),
     ActivationApiClient activationApi = const ActivationApiClient(),
@@ -365,14 +365,22 @@ class AccountStore extends ChangeNotifier with AccountSessionActions {
     required String accountName,
     required String password,
   }) async {
-    await activateLocalAccount(
+    final license = await verifyAndRedeemAccountActivation(
       activationCode: activationCode,
       accountName: accountName,
       password: password,
       verifier: _verifier,
       activationApi: _activationApi,
+      hasLocalAccount: _accounts.containsKey,
       claimFor: _activationClaimFor,
-      createDevice: (license) async {
+      clearClaim: _clearActivationClaim,
+    );
+
+    await completeLocalAccountActivation(
+      license: license,
+      accountName: accountName,
+      password: password,
+      createDevice: () async {
         final descriptor = await DeviceDescriptor.current();
         final installationId = await _installationIdentity();
         return ActivatedDeviceIdentity(
@@ -389,8 +397,46 @@ class AccountStore extends ChangeNotifier with AccountSessionActions {
     );
   }
 
-  @override
-  AccountSessionController get sessionControllerForActions => _sessionController();
+  Future<void> selectLocalAccount(String accountId) =>
+      _sessionController().selectLocalAccount(accountId);
+
+  Future<bool> unlock({
+    required String accountName,
+    required String password,
+  }) =>
+      _sessionController().unlock(
+        accountName: accountName,
+        password: password,
+      );
+
+  Future<void> renameDevice(String deviceId, String name) =>
+      _sessionController().renameDevice(deviceId, name);
+
+  Future<void> renameCurrentDevice(String name) =>
+      _sessionController().renameCurrentDevice(name);
+
+  Future<void> renameAccount(String name) =>
+      _sessionController().renameAccount(name);
+
+  Future<void> setAccountAvatarBytes(List<int> bytes) =>
+      _sessionController().setAccountAvatarBytes(bytes);
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) =>
+      _sessionController().changePassword(
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+
+  Future<void> revokeDevice(String deviceId) =>
+      _sessionController().revokeDevice(deviceId);
+
+  Future<void> lock() => _sessionController().lock();
+
+  Future<void> returnToAccountChooser() =>
+      _sessionController().returnToAccountChooser();
 
   AccountSessionController _sessionController() {
     return AccountSessionController(
@@ -412,10 +458,6 @@ class AccountStore extends ChangeNotifier with AccountSessionActions {
       },
     );
   }
-
-
-
-
 
   Future<void> touchCurrentDevice({bool notify = true}) =>
       _sessionController().touchCurrentDevice(
@@ -654,12 +696,6 @@ class AccountStore extends ChangeNotifier with AccountSessionActions {
     notifyListeners();
   }
 
-
-
-
-
-
-
   Future<void> adoptSyncedAccount(
     AccountSyncState incoming, {
     String? preferredDeviceId,
@@ -757,7 +793,6 @@ class AccountStore extends ChangeNotifier with AccountSessionActions {
   }
 }
 
-
 @visibleForTesting
 bool isSameDeviceIdentityForAutomaticDedupe({
   required String installationId,
@@ -776,7 +811,6 @@ bool isSameDeviceIdentityForAutomaticDedupe({
       candidateTransportId.isNotEmpty &&
       candidateTransportId == syncTransportId.trim();
 }
-
 
 String _randomId() => base64UrlEncode(_randomBytes(12)).replaceAll('=', '');
 

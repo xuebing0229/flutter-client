@@ -137,8 +137,6 @@ class _AddOrderPageState extends State<AddOrderPage> with CommissionDraftFields<
     super.dispose();
   }
 
-
-
   void _save() {
     final title = draftTitleController.text.trim();
     final client = _clientController.text.trim();
@@ -258,7 +256,7 @@ class _AddOrderPageState extends State<AddOrderPage> with CommissionDraftFields<
           ],
           const SizedBox(height: 14),
           buildCommissionFields(
-            priceController: draftPriceController,
+
             priceLabel: '原始稿价',
             platformKey: widget.guideTargets?.addOrderPlatformKey,
             priceKey: widget.guideTargets?.addOrderPriceKey,

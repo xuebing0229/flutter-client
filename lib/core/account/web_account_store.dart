@@ -14,7 +14,7 @@ import 'account_session_controller.dart';
 import 'offline_license.dart';
 import '../web/web_platform_bridge.dart';
 
-class WebAccountStore extends ChangeNotifier with AccountSessionActions {
+class WebAccountStore extends ChangeNotifier {
   WebAccountStore({
     OfflineLicenseVerifier verifier = const OfflineLicenseVerifier(),
     ActivationApiClient activationApi = const ActivationApiClient(),
@@ -115,14 +115,22 @@ class WebAccountStore extends ChangeNotifier with AccountSessionActions {
     required String accountName,
     required String password,
   }) async {
-    await activateLocalAccount(
+    final license = await verifyAndRedeemAccountActivation(
       activationCode: activationCode,
       accountName: accountName,
       password: password,
       verifier: _verifier,
       activationApi: _activationApi,
+      hasLocalAccount: _accounts.containsKey,
       claimFor: _activationClaimFor,
-      createDevice: (license) async {
+      clearClaim: _clearActivationClaim,
+    );
+
+    await completeLocalAccountActivation(
+      license: license,
+      accountName: accountName,
+      password: password,
+      createDevice: () async {
         final deviceId = _randomDeviceId();
         _rememberDeviceId(license.accountId, deviceId);
         return ActivatedDeviceIdentity(
@@ -174,8 +182,46 @@ class WebAccountStore extends ChangeNotifier with AccountSessionActions {
         ),
       );
 
-  @override
-  AccountSessionController get sessionControllerForActions => _sessionController();
+  Future<void> selectLocalAccount(String accountId) =>
+      _sessionController().selectLocalAccount(accountId);
+
+  Future<bool> unlock({
+    required String accountName,
+    required String password,
+  }) =>
+      _sessionController().unlock(
+        accountName: accountName,
+        password: password,
+      );
+
+  Future<void> renameDevice(String deviceId, String name) =>
+      _sessionController().renameDevice(deviceId, name);
+
+  Future<void> renameCurrentDevice(String name) =>
+      _sessionController().renameCurrentDevice(name);
+
+  Future<void> renameAccount(String name) =>
+      _sessionController().renameAccount(name);
+
+  Future<void> setAccountAvatarBytes(List<int> bytes) =>
+      _sessionController().setAccountAvatarBytes(bytes);
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) =>
+      _sessionController().changePassword(
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+
+  Future<void> revokeDevice(String deviceId) =>
+      _sessionController().revokeDevice(deviceId);
+
+  Future<void> lock() => _sessionController().lock();
+
+  Future<void> returnToAccountChooser() =>
+      _sessionController().returnToAccountChooser();
 
   AccountSessionController _sessionController() {
     return AccountSessionController(
@@ -207,16 +253,6 @@ class WebAccountStore extends ChangeNotifier with AccountSessionActions {
           platform: 'web',
         ),
       );
-
-
-
-
-
-
-
-
-
-
 
   Future<void> removeSelectedLocalAccount() async {
     final id = _selectedAccountId;

@@ -39,7 +39,7 @@ class ProductDetailPage extends StatefulWidget {
   State<ProductDetailPage> createState() => _ProductDetailPageState();
 }
 
-class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDraftFields<ProductDetailPage>, ReferenceImageDraft<ProductDetailPage>, ExistingReferenceImageDraft<ProductDetailPage> {
+class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDraftFields<ProductDetailPage>, ReferenceImageDraft<ProductDetailPage> {
   @override
   PricingPresetStore? get suppliedDraftPricingPresetStore => widget.pricingPresetStore;
 
@@ -48,8 +48,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
 
   @override
   String get draftReferenceEntityId => widget.productId;
-
-
 
   late final TextEditingController _soldCountController;
 
@@ -93,10 +91,23 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
     );
   }
 
+  bool _editing = false;
 
   @override
-  void reloadExistingDraft() => _loadDraft(_product);
+  bool get acceptsDraftReferenceImages => mounted && _editing;
 
+  void _startEditing() {
+    commitDraftReferenceImages();
+    _loadDraft(_product);
+    setState(() => _editing = true);
+  }
+
+  Future<void> _cancelEditing() async {
+    await discardDraftReferenceImages();
+    if (!mounted) return;
+    _loadDraft(_product);
+    setState(() => _editing = false);
+  }
 
   Future<void> _editSupplement(FinishedProduct product) async {
     final result = await showAdjustmentDialog(
@@ -280,16 +291,36 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
       return fields;
     }
 
-    final resolution = await resolveConcurrentEdit<FinishedProduct>(
-      context: context,
-      subject: '这个成品',
-      readLatest: () => widget.store.contains(widget.productId)
-          ? _product : null,
-      concurrentFields: concurrentFields,
-    );
-    if (!mounted || resolution == null) return;
-    final currentForSave = resolution.latest;
-    final useSyncedConflictFields = resolution.useSyncedFields;
+    var latest = _product;
+    final keepLocalConflictFields = <String>{};
+    final useSyncedConflictFields = <String>{};
+    while (true) {
+      if (!widget.store.contains(widget.productId)) return;
+      latest = _product;
+      final unresolved = concurrentFields(latest)
+          .where(
+            (field) =>
+                !keepLocalConflictFields.contains(field) &&
+                !useSyncedConflictFields.contains(field),
+          )
+          .toList(growable: false);
+      if (unresolved.isEmpty) break;
+
+      final choice = await showConcurrentEditDialog(
+        context: context,
+        subject: '这个成品',
+        fields: unresolved,
+      );
+      if (!mounted) return;
+      if (choice == ConcurrentEditChoice.useSynced) {
+        useSyncedConflictFields.addAll(unresolved);
+        continue;
+      }
+      if (choice != ConcurrentEditChoice.keepLocal) return;
+      keepLocalConflictFields.addAll(unresolved);
+    }
+
+    final currentForSave = latest;
     final applyTitle =
         titleChanged && !useSyncedConflictFields.contains('图名');
     final applyPrice =
@@ -404,7 +435,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
       ),
     );
 
-    finishExistingDraftEditing();
+    commitDraftReferenceImages();
+    setState(() => _editing = false);
   }
 
   @override
@@ -424,7 +456,13 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
               '成品详情',
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
-            actions: buildExistingDraftActions(onSave: _save),
+            actions: buildDetailEditActions(
+              editing: _editing,
+              pickingImages: pickingDraftReferenceImages,
+              onEdit: _startEditing,
+              onCancel: _cancelEditing,
+              onSave: _save,
+            ),
           ),
           body: ListView(
             padding: AppLayoutSpacing.pageScrollPadding(
@@ -434,7 +472,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
               right: 18,
             ),
             children: [
-              if (!editingExistingDraft) ...[
+              if (!_editing) ...[
                 ReadOnlyDetailRow(label: '图名', value: product.title),
                 ReadOnlyDetailRow(label: '平台', value: product.platform.label),
                 ReadOnlyDetailRow(label: '售卖方式', value: product.saleType.label),
@@ -537,7 +575,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
                 TextField(controller: draftTitleController),
                 const SizedBox(height: 14),
                 buildCommissionFields(
-                  priceController: draftPriceController,
+
                   priceLabel: '基础稿价',
                 ),
                 const SizedBox(height: 14),
@@ -613,7 +651,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
     );
   }
 }
-
 
 class _SaleHistoryDetailRow extends StatelessWidget {
   const _SaleHistoryDetailRow({

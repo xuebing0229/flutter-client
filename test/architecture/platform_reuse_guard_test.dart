@@ -79,7 +79,8 @@ void main() {
         'lib/core/account/web_account_store.dart',
       ]) {
         final text = source(path);
-        expect(text, contains('activateLocalAccount('));
+        expect(text, contains('verifyAndRedeemAccountActivation('));
+        expect(text, contains('completeLocalAccountActivation('));
         expect(text, contains('recoverOrCreateActivationClaim('));
         expect(text, contains('_sessionController().mergeSelectedAccountState('));
         expect(text, contains('_sessionController().touchCurrentDevice('));
@@ -89,6 +90,7 @@ void main() {
 
       final sharedSession =
           source('lib/core/account/account_session_controller.dart');
+      expect(sharedSession, isNot(contains('mixin AccountSessionActions')));
       expect(sharedSession, contains('accountCredentialsMatch'));
       expect(sharedSession, contains('accountStatusForRecord'));
 

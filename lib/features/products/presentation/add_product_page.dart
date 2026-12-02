@@ -38,7 +38,6 @@ class _AddProductPageState extends State<AddProductPage> with CommissionDraftFie
   @override
   String get draftReferenceEntityId => _draftProductId;
 
-
   ProductSaleType _saleType = ProductSaleType.single;
   late final String _draftProductId;
 
@@ -47,8 +46,6 @@ class _AddProductPageState extends State<AddProductPage> with CommissionDraftFie
     super.initState();
     _draftProductId = 'product-${DateTime.now().microsecondsSinceEpoch}';
   }
-
-
 
   void _save() {
     final title = draftTitleController.text.trim();
@@ -114,7 +111,7 @@ class _AddProductPageState extends State<AddProductPage> with CommissionDraftFie
           TextField(controller: draftTitleController),
           const SizedBox(height: 14),
           buildCommissionFields(
-            priceController: draftPriceController,
+
             priceLabel: '原始稿价',
           ),
           const SizedBox(height: 14),

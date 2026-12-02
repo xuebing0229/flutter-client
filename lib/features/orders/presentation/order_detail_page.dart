@@ -41,7 +41,7 @@ class OrderDetailPage extends StatefulWidget {
   State<OrderDetailPage> createState() => _OrderDetailPageState();
 }
 
-class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftFields<OrderDetailPage>, ReferenceImageDraft<OrderDetailPage>, ExistingReferenceImageDraft<OrderDetailPage> {
+class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftFields<OrderDetailPage>, ReferenceImageDraft<OrderDetailPage> {
   @override
   PricingPresetStore? get suppliedDraftPricingPresetStore => widget.pricingPresetStore;
 
@@ -51,9 +51,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
   @override
   String get draftReferenceEntityId => widget.orderId;
 
-
   final _tags = <String>[];
-
 
   late final TextEditingController _clientController;
 
@@ -63,7 +61,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
   bool _nodeTouched = false;
   DateTime? _deadline;
   late QueueOrder _draftBaseline;
-
 
   QueueOrder get _order => widget.store.byId(widget.orderId);
 
@@ -102,10 +99,23 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
     );
   }
 
+  bool _editing = false;
 
   @override
-  void reloadExistingDraft() => _loadDraft(_order);
+  bool get acceptsDraftReferenceImages => mounted && _editing;
 
+  void _startEditing() {
+    commitDraftReferenceImages();
+    _loadDraft(_order);
+    setState(() => _editing = true);
+  }
+
+  Future<void> _cancelEditing() async {
+    await discardDraftReferenceImages();
+    if (!mounted) return;
+    _loadDraft(_order);
+    setState(() => _editing = false);
+  }
 
   Future<void> _save() async {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -244,16 +254,36 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
       return fields;
     }
 
-    final resolution = await resolveConcurrentEdit<QueueOrder>(
-      context: context,
-      subject: '这笔排单',
-      readLatest: () => widget.store.contains(widget.orderId)
-          ? _order : null,
-      concurrentFields: concurrentFields,
-    );
-    if (!mounted || resolution == null) return;
-    final currentForSave = resolution.latest;
-    final useSyncedConflictFields = resolution.useSyncedFields;
+    var latest = _order;
+    final keepLocalConflictFields = <String>{};
+    final useSyncedConflictFields = <String>{};
+    while (true) {
+      if (!widget.store.contains(widget.orderId)) return;
+      latest = _order;
+      final unresolved = concurrentFields(latest)
+          .where(
+            (field) =>
+                !keepLocalConflictFields.contains(field) &&
+                !useSyncedConflictFields.contains(field),
+          )
+          .toList(growable: false);
+      if (unresolved.isEmpty) break;
+
+      final choice = await showConcurrentEditDialog(
+        context: context,
+        subject: '这笔排单',
+        fields: unresolved,
+      );
+      if (!mounted) return;
+      if (choice == ConcurrentEditChoice.useSynced) {
+        useSyncedConflictFields.addAll(unresolved);
+        continue;
+      }
+      if (choice != ConcurrentEditChoice.keepLocal) return;
+      keepLocalConflictFields.addAll(unresolved);
+    }
+
+    final currentForSave = latest;
     final applyTitle =
         titleChanged && !useSyncedConflictFields.contains('图名');
     final applyClient =
@@ -329,7 +359,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
     );
 
     widget.store.updateOrder(updated);
-    finishExistingDraftEditing();
+    commitDraftReferenceImages();
+    setState(() => _editing = false);
   }
 
   Future<void> _editSupplement(QueueOrder order) async {
@@ -406,7 +437,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
               '订单详情',
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
-            actions: buildExistingDraftActions(onSave: _save),
+            actions: buildDetailEditActions(
+              editing: _editing,
+              pickingImages: pickingDraftReferenceImages,
+              onEdit: _startEditing,
+              onCancel: _cancelEditing,
+              onSave: _save,
+            ),
           ),
           body: ListView(
             padding: AppLayoutSpacing.pageScrollPadding(
@@ -416,7 +453,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
               right: 18,
             ),
             children: [
-              if (!editingExistingDraft) ...[
+              if (!_editing) ...[
                 ReadOnlyDetailRow(label: '图名', value: order.title),
                 if (widget.featureStore.clientInfo)
                   ReadOnlyDetailRow(
@@ -571,7 +608,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                 ],
                 const SizedBox(height: 14),
                 buildCommissionFields(
-                  priceController: draftPriceController,
+
                   priceLabel: '基础稿价',
                 ),
                 const SizedBox(height: 14),
