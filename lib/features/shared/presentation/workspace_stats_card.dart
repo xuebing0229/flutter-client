@@ -64,3 +64,35 @@ class WorkspaceInfoCard extends StatelessWidget {
     );
   }
 }
+
+Widget buildSectionCardContent(
+  BuildContext context, {
+  required String title,
+  required IconData icon,
+  required Widget child,
+  EdgeInsetsGeometry padding = const EdgeInsets.fromLTRB(18, 16, 18, 16),
+  double titleGap = 12,
+}) {
+  return Padding(
+    padding: padding,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon),
+            const SizedBox(width: 10),
+            Text(
+              title,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: titleGap),
+        child,
+      ],
+    ),
+  );
+}

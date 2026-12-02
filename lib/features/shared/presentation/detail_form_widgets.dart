@@ -4,6 +4,7 @@ import '../../../core/finance/pricing_adjustments.dart';
 import '../../../core/finance/pricing_preset_store.dart';
 import '../../orders/domain/queue_order.dart';
 import 'pricing_preset_selector.dart';
+import 'calendar_month_grid.dart';
 import 'spotlight_guide.dart';
 
 class FormFieldLabel extends StatelessWidget {
@@ -556,30 +557,13 @@ class _DeadlineMonthGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final firstDay = DateTime(month.year, month.month, 1);
-    final firstOffset = firstDay.weekday % 7;
-    final dayCount = DateTime(month.year, month.month + 1, 0).day;
-    final totalCells = ((firstOffset + dayCount + 6) ~/ 7) * 7;
-
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: totalCells,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 7,
-        childAspectRatio: 1.0,
-      ),
-      itemBuilder: (context, index) {
-        final day = index - firstOffset + 1;
-        if (day < 1 || day > dayCount) {
-          return const SizedBox.shrink();
-        }
-
-        final date = DateTime(month.year, month.month, day);
+    return buildCalendarMonthGrid(
+      month: month,
+      dayBuilder: (date) {
         return _DeadlineDayCell(
           date: date,
-          selected: selected != null && _sameDayDate(date, selected!),
-          today: _sameDayDate(date, DateTime.now()),
+          selected: DateUtils.isSameDay(date, selected),
+          today: DateUtils.isSameDay(date, DateTime.now()),
           onTap: () => onSelect(date),
         );
       },
@@ -646,11 +630,7 @@ class _DeadlineDayCell extends StatelessWidget {
   }
 }
 
-bool _sameDayDate(DateTime left, DateTime right) {
-  return left.year == right.year &&
-      left.month == right.month &&
-      left.day == right.day;
-}
+
 
 String formatDateTimeValue(DateTime value) {
   return '${value.year}-${_two(value.month)}-${_two(value.day)} '

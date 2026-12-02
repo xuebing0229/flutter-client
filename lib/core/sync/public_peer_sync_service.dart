@@ -692,6 +692,15 @@ class PublicPeerSyncService extends ChangeNotifier {
     }
   }
 
+  Future<bool> _mergeIncomingAccount(Map<dynamic, dynamic> raw) async {
+    final incoming = AccountSyncState.fromCompatibleJson(
+      raw.map((key, value) => MapEntry(key.toString(), value)),
+    );
+    if (incoming.accountId != accountId) return false;
+    await mergeAccountState(incoming);
+    return true;
+  }
+
   Future<void> _receiveManifest(
     String sender,
     Map<String, dynamic> payload,
@@ -700,13 +709,10 @@ class PublicPeerSyncService extends ChangeNotifier {
     final manifestRaw = payload['records'];
     if (accountRaw is! Map || manifestRaw is! Map) return;
 
-    final incomingAccount = AccountSyncState.fromCompatibleJson(
-      accountRaw.map((key, value) => MapEntry(key.toString(), value)),
-    );
-    if (incomingAccount.accountId != accountId) return;
-
-    await mergeAccountState(incomingAccount);
-    if (captureAccountState().isRevoked(deviceId)) return;
+    if (!await _mergeIncomingAccount(accountRaw) ||
+        captureAccountState().isRevoked(deviceId)) {
+      return;
+    }
 
     final remoteManifest = <String, String>{
       for (final entry in manifestRaw.entries)
@@ -822,12 +828,10 @@ class PublicPeerSyncService extends ChangeNotifier {
 
     final accountRaw = payload['account'];
     if (accountRaw is Map) {
-      final incomingAccount = AccountSyncState.fromCompatibleJson(
-        accountRaw.map((key, value) => MapEntry(key.toString(), value)),
-      );
-      if (incomingAccount.accountId != accountId) return;
-      await mergeAccountState(incomingAccount);
-      if (captureAccountState().isRevoked(deviceId)) return;
+      if (!await _mergeIncomingAccount(accountRaw) ||
+          captureAccountState().isRevoked(deviceId)) {
+        return;
+      }
     }
 
     final records = <Map<String, dynamic>>[

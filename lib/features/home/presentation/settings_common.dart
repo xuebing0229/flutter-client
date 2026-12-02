@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme_store.dart';
 import '../../../core/theme/app_ui_style.dart';
 import '../../../core/theme/guild_visual_theme.dart';
 import '../../shared/presentation/layout_spacing.dart';
+import '../../shared/presentation/workspace_stats_card.dart';
 import '../../shared/presentation/spotlight_guide.dart';
 import '../../shared/presentation/help_tooltip.dart';
 import 'about_page.dart';
@@ -422,27 +423,13 @@ class GuildSettingsSectionCard extends StatelessWidget {
             ? Theme.of(context).colorScheme.surface
             : Colors.transparent,
         borderRadius: radius,
-        child: Padding(
+        child: buildSectionCardContent(
+          context,
+          title: title,
+          icon: icon,
+          child: child,
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(icon),
-                  const SizedBox(width: 10),
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              child,
-            ],
-          ),
+          titleGap: 8,
         ),
       ),
     );

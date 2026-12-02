@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../shared/presentation/layout_spacing.dart';
+import '../../shared/presentation/calendar_month_grid.dart';
 
 import '../../../core/features/app_feature_store.dart';
 import '../../orders/data/node_presets.dart';
@@ -51,7 +52,7 @@ class _SchedulePageState extends State<SchedulePage> {
       return !order.isArchived &&
           !order.isCompleted &&
           deadline != null &&
-          _sameDay(deadline, date);
+          DateUtils.isSameDay(deadline, date);
     }).toList();
   }
 
@@ -60,7 +61,7 @@ class _SchedulePageState extends State<SchedulePage> {
       final completedAt = order.completedAt;
       return completedAt != null &&
           order.archiveOutcome != OrderArchiveOutcome.terminated &&
-          _sameDay(completedAt, date);
+          DateUtils.isSameDay(completedAt, date);
     }).toList();
   }
 
@@ -73,7 +74,7 @@ class _SchedulePageState extends State<SchedulePage> {
 
     for (final product in widget.productStore.products) {
       for (final soldAt in product.saleRecords) {
-        if (_sameDay(soldAt, date)) {
+        if (DateUtils.isSameDay(soldAt, date)) {
           result.add(_ProductSaleOccurrence(product: product, soldAt: soldAt));
         }
       }
@@ -100,7 +101,7 @@ class _SchedulePageState extends State<SchedulePage> {
     for (final order in widget.store.orders) {
       if (!order.isArchived) continue;
       final incomeAt = order.settledAt ?? order.completedAt;
-      if (incomeAt != null && _sameDay(incomeAt, date)) {
+      if (incomeAt != null && DateUtils.isSameDay(incomeAt, date)) {
         total += order.settlementIncome;
       }
     }
@@ -384,11 +385,6 @@ class _MonthGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final firstDay = DateTime(month.year, month.month, 1);
-    final firstOffset = firstDay.weekday % 7;
-    final dayCount = DateTime(month.year, month.month + 1, 0).day;
-    final totalCells = ((firstOffset + dayCount + 6) ~/ 7) * 7;
-
     return LayoutBuilder(
       builder: (context, constraints) {
         final desktop = constraints.maxWidth >= 900;
@@ -398,26 +394,15 @@ class _MonthGrid extends StatelessWidget {
             ? (constraints.maxWidth / 7 * 0.45).clamp(64.0, 74.0).toDouble()
             : (constraints.maxWidth / 7 * 1.05).clamp(56.0, 96.0).toDouble();
 
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: totalCells,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 7,
-            mainAxisExtent: cellHeight,
-          ),
-          itemBuilder: (context, index) {
-            final dayNumber = index - firstOffset + 1;
-            if (dayNumber < 1 || dayNumber > dayCount) {
-              return const SizedBox.shrink();
-            }
-
-            final date = DateTime(month.year, month.month, dayNumber);
+        return buildCalendarMonthGrid(
+          month: month,
+          cellHeight: cellHeight,
+          dayBuilder: (date) {
             final pending = pendingCount(date);
             final completed = completedCount(date);
             final sold = saleCount(date);
-            final selected = _sameDay(date, selectedDate);
-            final today = _sameDay(date, DateTime.now());
+            final selected = DateUtils.isSameDay(date, selectedDate);
+            final today = DateUtils.isSameDay(date, DateTime.now());
 
             return _CalendarCell(
               date: date,
@@ -649,11 +634,7 @@ class _EmptySection extends StatelessWidget {
   }
 }
 
-bool _sameDay(DateTime left, DateTime right) {
-  return left.year == right.year &&
-      left.month == right.month &&
-      left.day == right.day;
-}
+
 
 String _money(double value) {
   return value == value.roundToDouble()

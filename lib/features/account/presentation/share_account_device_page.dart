@@ -12,6 +12,7 @@ import '../../../core/account/qr_image_decoder.dart';
 import '../../../core/portability/data_portability_file_bridge.dart';
 import '../../../core/sync/sync_coordinator.dart';
 import '../../shared/presentation/layout_spacing.dart';
+import '../../shared/presentation/workspace_stats_card.dart';
 
 class ShareAccountDevicePage extends StatefulWidget {
   const ShareAccountDevicePage({
@@ -750,27 +751,11 @@ class _AddDeviceCard extends StatelessWidget {
     return Material(
       color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(18),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon),
-                const SizedBox(width: 10),
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            child,
-          ],
-        ),
+      child: buildSectionCardContent(
+        context,
+        title: title,
+        icon: icon,
+        child: child,
       ),
     );
   }

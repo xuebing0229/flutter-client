@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../account/account_models.dart';
 import '../portability/backup_asset_rules.dart';
 import '../storage/atomic_file.dart';
+import '../storage/directory_copy.dart';
 import '../sync/embedded_syncthing_bridge.dart';
 import '../sync/sync_record_store.dart';
 
@@ -337,29 +338,6 @@ class DesktopPetSettings extends ChangeNotifier {
     return Directory('${support.path}/desktop-pet');
   }
 
-  Future<void> _copyDirectory(
-    Directory source,
-    Directory destination,
-  ) async {
-    await destination.create(recursive: true);
-    await for (final entity in source.list(followLinks: false)) {
-      final name = entity.uri.pathSegments
-          .where((segment) => segment.isNotEmpty)
-          .last;
-      if (entity is File) {
-        await entity.copy(
-          '${destination.path}${Platform.pathSeparator}$name',
-        );
-      } else if (entity is Directory) {
-        await _copyDirectory(
-          entity,
-          Directory(
-            '${destination.path}${Platform.pathSeparator}$name',
-          ),
-        );
-      }
-    }
-  }
 
   Future<void> _migrateLegacyAccountRoot(
     Directory legacyRoot,
@@ -391,7 +369,7 @@ class DesktopPetSettings extends ChangeNotifier {
       '${target.path}${Platform.pathSeparator}presets',
     );
     if (await legacyPresets.exists()) {
-      await _copyDirectory(legacyPresets, targetPresets);
+      await copyDirectoryContents(legacyPresets, targetPresets);
     }
 
     final decoded = jsonDecode(await legacyConfig.readAsString());

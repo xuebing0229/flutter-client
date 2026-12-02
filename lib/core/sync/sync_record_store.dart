@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../account/account_models.dart';
 import '../storage/atomic_file.dart';
+import '../storage/directory_copy.dart';
 import 'sync_merge_engine.dart';
 import 'sync_models.dart';
 import 'portable_sync_record_codec.dart';
@@ -245,7 +246,7 @@ class SyncRecordStore {
             '${previous.path}/account-states',
           );
           if (await previousAccountStates.exists()) {
-            await _copyDirectory(
+            await copyDirectoryContents(
               previousAccountStates,
               Directory('${staging.path}/account-states'),
             );
@@ -254,7 +255,7 @@ class SyncRecordStore {
             '${previous.path}/revocation-acks',
           );
           if (await previousRevocationAcks.exists()) {
-            await _copyDirectory(
+            await copyDirectoryContents(
               previousRevocationAcks,
               Directory('${staging.path}/revocation-acks'),
             );
@@ -268,7 +269,7 @@ class SyncRecordStore {
           for (final name in const <String>['auxiliary', 'desktop-pet']) {
             final source = Directory('${previous.path}/$name');
             if (await source.exists()) {
-              await _copyDirectory(
+              await copyDirectoryContents(
                 source,
                 Directory('${staging.path}/$name'),
               );
@@ -283,7 +284,7 @@ class SyncRecordStore {
           if (assetSourceDirectory == null) {
             final previousAssets = Directory('${previous.path}/assets');
             if (await previousAssets.exists()) {
-              await _copyDirectory(
+              await copyDirectoryContents(
                 previousAssets,
                 Directory('${staging.path}/assets'),
               );
@@ -293,7 +294,7 @@ class SyncRecordStore {
 
         if (assetSourceDirectory != null &&
             await assetSourceDirectory.exists()) {
-          await _copyDirectory(
+          await copyDirectoryContents(
             assetSourceDirectory,
             Directory('${staging.path}/assets'),
           );
@@ -437,19 +438,6 @@ class SyncRecordStore {
     await atomicWriteString(file, content);
   }
 
-  Future<void> _copyDirectory(Directory source, Directory destination) async {
-    await destination.create(recursive: true);
-    await for (final entity in source.list(followLinks: false)) {
-      final name = entity.uri.pathSegments
-          .where((segment) => segment.isNotEmpty)
-          .last;
-      if (entity is File) {
-        await entity.copy('${destination.path}/$name');
-      } else if (entity is Directory) {
-        await _copyDirectory(entity, Directory('${destination.path}/$name'));
-      }
-    }
-  }
 }
 
 class _RecordVariant {

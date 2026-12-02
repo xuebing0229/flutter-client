@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/guild_visual_theme.dart';
+import '../../shared/presentation/workspace_stats_card.dart';
 
 /// The same page shell and section order on native and browser clients.
 class GuildDeviceSyncPageLayout extends StatelessWidget {
@@ -62,27 +63,11 @@ class SyncSectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GuildContentPanel(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon),
-                const SizedBox(width: 10),
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            child,
-          ],
-        ),
+      child: buildSectionCardContent(
+        context,
+        title: title,
+        icon: icon,
+        child: child,
       ),
     );
   }
