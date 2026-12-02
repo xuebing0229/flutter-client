@@ -35,7 +35,7 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
       await widget.coordinator.activateTransport();
     } catch (e) {
       if (mounted) {
-        setState(() => _activationError = '同步启动失败: $e');
+        setState(() => _activationError = '同步启动失败：${syncErrorMessage(e)}');
       }
     }
   }
@@ -49,6 +49,8 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
       builder: (context, _) {
         final status = coordinator.transportStatus;
         final colors = Theme.of(context).colorScheme;
+        final error = coordinator.lastError;
+        final hasPendingData = hasVisibleSyncProgress(status.syncProgress);
 
         return GuildDeviceSyncPageLayout(
           activationError: _activationError != null
@@ -111,7 +113,7 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                             }
                           } catch (error) {
                             if (context.mounted) {
-                              _message(context, '同步失败：$error');
+                              _message(context, '同步失败：${syncErrorMessage(error)}');
                             }
                           }
                         },
@@ -160,11 +162,22 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                       const SizedBox(height: 8),
                       SyncStatusRow(
                         label: '数据状态',
-                        value: _folderStateLabel(status.folderState!),
-                        good: status.folderState == 'idle',
+                        value: coordinator.syncPaused
+                            ? '已暂停'
+                            : error != null
+                                ? '同步异常'
+                                : hasPendingData
+                                    ? status.connectedDeviceIds.isEmpty
+                                        ? '等待其他设备'
+                                        : '正在同步'
+                                    : _folderStateLabel(status.folderState!),
+                        good: !coordinator.syncPaused &&
+                            error == null &&
+                            !hasPendingData &&
+                            status.folderState == 'idle',
                       ),
                     ],
-                    if (hasVisibleSyncProgress(status.syncProgress)) ...[
+                    if (!coordinator.syncPaused && error == null && hasPendingData) ...[
                       const SizedBox(height: 14),
                       _SyncTransferProgress(progress: status.syncProgress!),
                     ],
@@ -176,10 +189,10 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                           : '${coordinator.conflictCount} 项待确认',
                       good: coordinator.conflictCount == 0,
                     ),
-                    if (coordinator.lastError != null) ...[
+                    if (error != null) ...[
                       const SizedBox(height: 12),
                       Text(
-                        coordinator.lastError!,
+                        syncErrorMessage(error),
                         style: TextStyle(color: colors.error),
                       ),
                     ],
@@ -295,6 +308,6 @@ String _folderStateLabel(String value) {
     'syncing' => '正在同步',
     'scanning' => '正在检查改动',
     'error' => '同步异常',
-    _ => value,
+    _ => '等待同步',
   };
 }
