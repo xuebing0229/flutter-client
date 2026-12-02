@@ -26,7 +26,6 @@ class _ReceiptStyleShareImagePageState
   static const _transfer = ReceiptStyleTransfer();
 
   final GlobalKey _cardKey = GlobalKey();
-  bool _saving = false;
 
   MemoryImage? _backgroundImage() {
     final raw = widget.preset.backgroundImageBase64;
@@ -62,40 +61,25 @@ class _ReceiptStyleShareImagePageState
           ),
 
       ],
-      saving: _saving,
       onSave: _saveImage,
+      successMessage: '小票预设分享图片已经保存。',
     );
   }
 
-  Future<void> _saveImage() async {
-    if (_saving) return;
-    setState(() => _saving = true);
-    try {
-      final background = _backgroundImage();
-      if (background != null) {
-        await precacheImage(background, context);
-      }
-      final png = await captureShareImagePng(_cardKey,
-        notReadyMessage: '分享卡片还没有准备好。',
-      );
-
-      final bytes = _transfer.attachPresetToPng(png, widget.preset);
-      final saved = await _imageBridge.exportImage(
-        fileName: '${_safeName(widget.preset.name)}-小票预设.png',
-        bytes: bytes,
-      );
-      if (!mounted || !saved) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('小票预设分享图片已经保存。')),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('生成分享图片失败：$error')),
-      );
-    } finally {
-      if (mounted) setState(() => _saving = false);
+  Future<bool> _saveImage() async {
+    final background = _backgroundImage();
+    if (background != null) {
+      await precacheImage(background, context);
     }
+    final png = await captureShareImagePng(_cardKey,
+      notReadyMessage: '分享卡片还没有准备好。',
+    );
+
+    final bytes = _transfer.attachPresetToPng(png, widget.preset);
+    return _imageBridge.exportImage(
+      fileName: '${_safeName(widget.preset.name)}-小票预设.png',
+      bytes: bytes,
+    );
   }
 
   String _safeName(String value) {

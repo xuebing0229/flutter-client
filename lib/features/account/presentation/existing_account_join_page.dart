@@ -352,18 +352,11 @@ class _ReceiveAccountTransferPageState
     }
   }
 
-  Future<void> _copyResponse() async {
-    final response = _session?.response.encode();
-    if (response == null) return;
-    await Clipboard.setData(ClipboardData(text: response));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('回应码已复制，请粘贴到原设备'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
+  Future<void> _copyResponse() => copyPairingResponse(
+    context,
+    _session?.response.encode(),
+    message: '回应码已复制，请粘贴到原设备',
+  );
 
   Future<void> _copyDiagnostics() async {
     final session = _session;

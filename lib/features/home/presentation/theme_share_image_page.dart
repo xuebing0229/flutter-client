@@ -24,7 +24,6 @@ class _ThemeShareImagePageState extends State<ThemeShareImagePage> {
   static const _imageExporter = ThemeShareImageExporter();
 
   final GlobalKey _cardKey = GlobalKey();
-  bool _saving = false;
 
   @override
   Widget build(BuildContext context) {
@@ -42,35 +41,20 @@ class _ThemeShareImagePageState extends State<ThemeShareImagePage> {
             ),
           ),
       ],
-      saving: _saving,
       onSave: _saveImage,
+      successMessage: '分享图片已经保存。',
     );
   }
 
-  Future<void> _saveImage() async {
-    if (_saving) return;
-    setState(() => _saving = true);
-    try {
-      final bytes = await captureShareImagePng(_cardKey,
-        notReadyMessage: '分享卡片还没有准备好，请稍后再试。',
-      );
+  Future<bool> _saveImage() async {
+    final bytes = await captureShareImagePng(_cardKey,
+      notReadyMessage: '分享卡片还没有准备好，请稍后再试。',
+    );
 
-      final saved = await _imageExporter.export(
-        fileName: '${safeThemePresetFileName(widget.palette.name)}-主题分享.png',
-        bytes: bytes,
-      );
-      if (!mounted || !saved) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('分享图片已经保存。')),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('生成分享图片失败：$error')),
-      );
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
+    return _imageExporter.export(
+      fileName: '${safeThemePresetFileName(widget.palette.name)}-主题分享.png',
+      bytes: bytes,
+    );
   }
 }
 

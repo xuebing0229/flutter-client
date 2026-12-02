@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 /// Common original share-card page layout; the card and payload remain distinct.
-class ShareImagePageLayout extends StatelessWidget {
+class ShareImagePageLayout extends StatefulWidget {
   const ShareImagePageLayout({
     required this.title, required this.cardKey, required this.card,
-    required this.details, required this.saving, required this.onSave,
+    required this.details, required this.onSave, required this.successMessage,
     super.key,
   });
 
@@ -16,32 +16,58 @@ class ShareImagePageLayout extends StatelessWidget {
   final GlobalKey cardKey;
   final Widget card;
   final List<Widget> details;
-  final bool saving;
-  final VoidCallback onSave;
+  final Future<bool> Function() onSave;
+  final String successMessage;
+
+  @override
+  State<ShareImagePageLayout> createState() => _ShareImagePageLayoutState();
+}
+
+class _ShareImagePageLayoutState extends State<ShareImagePageLayout> {
+  bool _saving = false;
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final saved = await widget.onSave();
+      if (!mounted || !saved) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(widget.successMessage)),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('生成分享图片失败：$error')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(title: Text(widget.title)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 120),
         children: [
-          Center(child: RepaintBoundary(key: cardKey, child: card)),
+          Center(child: RepaintBoundary(key: widget.cardKey, child: widget.card)),
           const SizedBox(height: 18),
-          ...details,
+          ...widget.details,
         ],
       ),
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.fromLTRB(16, 8, 16, 14),
         child: FilledButton.icon(
-          onPressed: saving ? null : onSave,
-          icon: saving
+          onPressed: _saving ? null : _save,
+          icon: _saving
               ? const SizedBox.square(
                   dimension: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.image_outlined),
-          label: Text(saving ? '正在生成…' : '保存分享图片'),
+          label: Text(_saving ? '正在生成…' : '保存分享图片'),
         ),
       ),
     );

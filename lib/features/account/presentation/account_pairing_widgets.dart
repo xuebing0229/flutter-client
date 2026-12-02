@@ -229,3 +229,16 @@ class GuildPairingError extends StatelessWidget {
     );
   }
 }
+
+Future<void> copyPairingResponse(
+  BuildContext context,
+  String? response, {
+  required String message,
+}) async {
+  if (response == null) return;
+  await Clipboard.setData(ClipboardData(text: response));
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+  );
+}

@@ -4,7 +4,6 @@ import 'dart:async';
 import 'dart:html' as html;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../core/account/account_transfer_protocol.dart';
 import '../../../core/account/account_package_adoption.dart';
@@ -148,18 +147,11 @@ class _WebExistingAccountJoinPageState
     }
   }
 
-  Future<void> _copyResponse() async {
-    final response = _session?.response.encode();
-    if (response == null) return;
-    await Clipboard.setData(ClipboardData(text: response));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('回应码已复制，请粘贴回原设备确认'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
+  Future<void> _copyResponse() => copyPairingResponse(
+    context,
+    _session?.response.encode(),
+    message: '回应码已复制，请粘贴回原设备确认',
+  );
 
 
   String _browserDeviceName() {

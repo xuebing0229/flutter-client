@@ -276,16 +276,9 @@ class _AccountActivationViewState extends State<AccountActivationView> {
                           decoration: InputDecoration(
                             labelText: '登录密码',
                             prefixIcon: const Icon(Icons.lock_outline_rounded),
-                            suffixIcon: IconButton(
-                              tooltip: _showPassword ? '隐藏密码' : '显示密码',
-                              onPressed: () => setState(
-                                () => _showPassword = !_showPassword,
-                              ),
-                              icon: Icon(
-                                _showPassword
-                                    ? Icons.visibility_off_outlined
-                                    : Icons.visibility_outlined,
-                              ),
+                            suffixIcon: _PasswordVisibilityButton(
+                              visible: _showPassword,
+                              onPressed: () => setState(() => _showPassword = !_showPassword),
                             ),
                           ),
                         ),
@@ -299,17 +292,9 @@ class _AccountActivationViewState extends State<AccountActivationView> {
                           decoration: InputDecoration(
                             labelText: '确认密码',
                             prefixIcon: const Icon(Icons.lock_reset_rounded),
-                            suffixIcon: IconButton(
-                              tooltip:
-                                  _showPasswordAgain ? '隐藏密码' : '显示密码',
-                              onPressed: () => setState(
-                                () => _showPasswordAgain = !_showPasswordAgain,
-                              ),
-                              icon: Icon(
-                                _showPasswordAgain
-                                    ? Icons.visibility_off_outlined
-                                    : Icons.visibility_outlined,
-                              ),
+                            suffixIcon: _PasswordVisibilityButton(
+                              visible: _showPasswordAgain,
+                              onPressed: () => setState(() => _showPasswordAgain = !_showPasswordAgain),
                             ),
                           ),
                         ),
@@ -492,16 +477,9 @@ class _AccountLoginViewState extends State<AccountLoginView> {
                           decoration: InputDecoration(
                             labelText: '密码',
                             prefixIcon: const Icon(Icons.lock_outline_rounded),
-                            suffixIcon: IconButton(
-                              tooltip: _showPassword ? '隐藏密码' : '显示密码',
-                              onPressed: () => setState(
-                                () => _showPassword = !_showPassword,
-                              ),
-                              icon: Icon(
-                                _showPassword
-                                    ? Icons.visibility_off_outlined
-                                    : Icons.visibility_outlined,
-                              ),
+                            suffixIcon: _PasswordVisibilityButton(
+                              visible: _showPassword,
+                              onPressed: () => setState(() => _showPassword = !_showPassword),
                             ),
                           ),
                         ),
@@ -1101,17 +1079,10 @@ class _AccountCredentialCardState extends State<AccountCredentialCard> {
                           onPressed: _changePassword,
                           icon: const Icon(Icons.edit_outlined),
                         ),
-                        IconButton(
-                          tooltip: _showPassword ? '隐藏密码' : '显示密码',
-                          onPressed: () => setState(
-                            () => _showPassword = !_showPassword,
-                          ),
-                          icon: Icon(
-                            _showPassword
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined,
-                          ),
-                        ),
+                        _PasswordVisibilityButton(
+                              visible: _showPassword,
+                              onPressed: () => setState(() => _showPassword = !_showPassword),
+                            ),
                         IconButton(
                           tooltip: '复制密码',
                           onPressed: () => _copy(password, '密码'),
@@ -1422,4 +1393,21 @@ Future<void> removeLocalAccountWithConfirmation(
       SnackBar(content: Text('移除本机账号失败：$error')),
     );
   }
+}
+
+class _PasswordVisibilityButton extends StatelessWidget {
+  const _PasswordVisibilityButton({
+    required this.visible,
+    required this.onPressed,
+  });
+
+  final bool visible;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: visible ? '隐藏密码' : '显示密码',
+    onPressed: onPressed,
+    icon: Icon(visible ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+  );
 }
