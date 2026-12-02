@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 
 import '../data/order_reference_image_store.dart';
 import '../domain/queue_order.dart';
@@ -487,7 +488,7 @@ class _OrderReferenceImageViewerPageState
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('保存失败：$error'),
+          content: Text(userErrorMessage(error, action: '保存失败')),
           behavior: SnackBarBehavior.floating,
         ),
       );
