@@ -36,6 +36,7 @@ import '../../shared/domain/receipt_style_store.dart';
 import '../../shared/domain/collection_view_preferences.dart';
 import '../../shared/presentation/spotlight_guide.dart';
 import '../../sync/presentation/device_sync_page.dart';
+import '../../sync/presentation/sync_page_common.dart';
 import 'abstract_mode_guide.dart';
 import 'adventurer_news_dialog.dart';
 import 'app_drawer.dart';
@@ -523,17 +524,7 @@ class _HomePageState extends State<HomePage>
   Map<String, dynamic>? _activeSyncProgress(
     Map<String, dynamic>? progress,
   ) {
-    if (progress == null) return null;
-    final completion = ((progress['completion'] as num?)?.toDouble() ?? 100)
-        .clamp(0, 100)
-        .toDouble();
-    final globalBytes = (progress['globalBytes'] as num?)?.toInt() ?? 0;
-    final needBytes = (progress['needBytes'] as num?)?.toInt() ?? 0;
-    final globalItems = (progress['globalItems'] as num?)?.toInt() ?? 0;
-    final needItems = (progress['needItems'] as num?)?.toInt() ?? 0;
-    final hasData = globalBytes > 0 || globalItems > 0;
-    final unfinished = completion < 99.95 || needBytes > 0 || needItems > 0;
-    if (!hasData || !unfinished) return null;
+    if (progress == null || !hasVisibleSyncProgress(progress)) return null;
     return Map<String, dynamic>.from(progress);
   }
 

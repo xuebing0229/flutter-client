@@ -53,3 +53,18 @@ bool syncRecordIdentityMatches(SyncRecord record) {
   return embeddedId is String && embeddedId == record.id;
 }
 
+
+/// Stable record ordering for native and browser portable workspace exports.
+List<Map<String, dynamic>> encodePortableSyncRecords(
+  Map<SyncEntityKind, Map<String, SyncRecord>> recordsByKind,
+) {
+    final result = <Map<String, dynamic>>[];
+    for (final kind in SyncEntityKind.values) {
+      final records = recordsByKind[kind]!;
+      final ids = records.keys.toList()..sort();
+      for (final id in ids) {
+        result.add(Map<String, dynamic>.from(records[id]!.toJson()));
+      }
+    }
+    return result;
+  }

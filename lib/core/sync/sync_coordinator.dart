@@ -20,6 +20,7 @@ import '../../features/products/state/product_store.dart';
 import 'account_sync_record_store.dart';
 import 'embedded_syncthing_bridge.dart';
 import 'portable_sync_workspace_validator.dart';
+import 'portable_sync_record_codec.dart';
 import 'sync_gc_ack_store.dart';
 import 'sync_merge_engine.dart';
 import 'sync_models.dart';
@@ -185,17 +186,8 @@ class SyncCoordinator extends ChangeNotifier {
     };
   }
 
-  List<Map<String, dynamic>> _portableRecordsFromCurrentBaseline() {
-    final result = <Map<String, dynamic>>[];
-    for (final kind in SyncEntityKind.values) {
-      final records = _lastFlushedRecords[kind]!;
-      final ids = records.keys.toList()..sort();
-      for (final id in ids) {
-        result.add(Map<String, dynamic>.from(records[id]!.toJson()));
-      }
-    }
-    return result;
-  }
+  List<Map<String, dynamic>> _portableRecordsFromCurrentBaseline() =>
+      encodePortableSyncRecords(_lastFlushedRecords);
 
   void restoreSyncBaseline(Object? raw) {
     if (_initialized || _disposed || raw is! Map) return;

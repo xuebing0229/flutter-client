@@ -116,17 +116,8 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
       if (item.kind == SyncEntityKind.product) item.recordId,
   };
 
-  List<Map<String, dynamic>> get portableRecordsSnapshot {
-    final result = <Map<String, dynamic>>[];
-    for (final kind in SyncEntityKind.values) {
-      final records = _records[kind]!;
-      final ids = records.keys.toList()..sort();
-      for (final id in ids) {
-        result.add(Map<String, dynamic>.from(records[id]!.toJson()));
-      }
-    }
-    return result;
-  }
+  List<Map<String, dynamic>> get portableRecordsSnapshot =>
+      encodePortableSyncRecords(_records);
 
   void restorePortableRecords(Iterable<Map<String, dynamic>> records) {
     if (_initialized || _disposed) return;
