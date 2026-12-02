@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 import 'package:flutter/rendering.dart';
 
 /// Common original share-card page layout; the card and payload remain distinct.
@@ -38,7 +39,7 @@ class _ShareImagePageLayoutState extends State<ShareImagePageLayout> {
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('生成分享图片失败：$error')),
+        SnackBar(content: Text(userErrorMessage(error, action: '生成分享图片失败'))),
       );
     } finally {
       if (mounted) setState(() => _saving = false);
