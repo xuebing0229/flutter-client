@@ -62,6 +62,9 @@ class AppThemeStore extends AppThemeStoreCore {
             'imageBackgroundBase64',
             'imageBackgroundName',
             'imageFontColorValue',
+            'imageThemeAccountId',
+            'workspaceImageThemeKnown',
+            'workspaceBackground',
           ]) {
             if (raw.containsKey(key)) result[key] = raw[key];
           }
@@ -107,6 +110,9 @@ class AppThemeStore extends AppThemeStoreCore {
                 'imageBackgroundName': value['imageBackgroundName'],
               'imageFontColorValue':
                   value['imageFontColorValue'] ?? AppThemeStoreCore.defaultImageFontColorValue,
+              'imageThemeAccountId': value['imageThemeAccountId'],
+              'workspaceImageThemeKnown': value['workspaceImageThemeKnown'],
+              'workspaceBackground': value['workspaceBackground'],
             }),
             flush: true,
           ),
