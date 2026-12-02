@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 
 import '../../../core/theme/app_theme_background.dart';
 import '../../../core/theme/app_theme_store.dart';
@@ -58,7 +59,7 @@ class _ImageThemePageState extends State<ImageThemePage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('导入背景图失败：$error'),
+          content: Text(userErrorMessage(error, action: '导入背景图失败')),
           behavior: SnackBarBehavior.floating,
         ),
       );
