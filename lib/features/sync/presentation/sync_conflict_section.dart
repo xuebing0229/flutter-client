@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 
 import '../../../core/account/account_models.dart';
 import '../../../core/sync/sync_models.dart';
@@ -68,7 +69,7 @@ class SyncConflictSection extends StatelessWidget {
                               );
                             } catch (error) {
                               if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('处理冲突失败：$error')));
+                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userErrorMessage(error, action: '处理冲突失败'))));
                               }
                             }
                           },
