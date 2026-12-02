@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - 'audit/beta-267-continuation'
+      - 'fix/beta-268-sync-status-zh'
 
 permissions:
   contents: read
