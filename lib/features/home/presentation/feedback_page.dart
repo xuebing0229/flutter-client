@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -35,7 +36,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
     try {
       await openFeedbackLink(feedbackFormUrl);
     } catch (error) {
-      _message('无法打开反馈链接：$error');
+      _message(userErrorMessage(error, action: '无法打开反馈链接'));
     }
   }
 
@@ -66,7 +67,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
       );
       if (saved) _message('反馈图片已保存');
     } catch (error) {
-      _message('保存图片失败：$error');
+      _message(userErrorMessage(error, action: '保存图片失败'));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
