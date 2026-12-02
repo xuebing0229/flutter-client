@@ -471,6 +471,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       orderStore: _orderStore,
       productStore: _productStore,
       referenceImageStore: _referenceImageStore,
+      themeStore: widget.themeStore,
     ));
   }
 
@@ -532,6 +533,11 @@ class _WebWorkspaceState extends State<_WebWorkspace>
           await widget.accountStore.mergeCurrentAccountState(backupAccount);
         }
         startupPlan = WorkspaceStartupPlan(backup);
+        await widget.themeStore.bindWorkspaceImageTheme(
+          _accountId,
+          migrateLegacy: startupPlan.hasSettings &&
+              !backup.settings.containsKey('imageTheme'),
+        );
         _bootstrapOnlyWorkspace = startupPlan.bootstrapOnly;
         _retainedSettings = Map<String, dynamic>.from(backup.settings)
           ..remove('bootstrapOnly')
@@ -558,6 +564,9 @@ class _WebWorkspaceState extends State<_WebWorkspace>
           _syncUi.restorePortableRecords(backup.syncRecords!);
         }
       } else {
+        await widget.themeStore.bindWorkspaceImageTheme(
+          _accountId, migrateLegacy: false,
+        );
         _bootstrapOnlyWorkspace = false;
         _retainedSettings = <String, dynamic>{};
       }
