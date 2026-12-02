@@ -168,7 +168,7 @@ class GuildSyncAutoControl extends StatelessWidget {
         } catch (error) {
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text('切换同步状态失败：$error'),
+              content: Text('切换同步状态失败：${syncErrorMessage(error)}'),
               behavior: SnackBarBehavior.floating,
             ));
           }
@@ -209,4 +209,40 @@ bool hasVisibleSyncProgress(Map<String, dynamic>? progress) {
     repairingHandshake: remoteState == 'notSharing' || remoteState == 'paused',
     peerLabel: deviceName.isEmpty ? '另一台设备' : '「$deviceName」',
   );
+}
+
+ 
+/// Translate transport diagnostics at the shared user-facing boundary.
+/// The coordinator retains the original diagnostic for troubleshooting.
+String syncErrorMessage(Object error) {
+  final raw = error.toString().trim();
+  final lower = raw.toLowerCase();
+  if (lower.contains('no connected device has the required version of this file')) {
+    return '暂无在线设备持有所需的数据版本。请打开最近同步过的设备并保持同步开启。';
+  }
+  if (lower.contains('no space left on device') ||
+      lower.contains('disk full')) {
+    return '设备存储空间不足，请清理空间后重试。';
+  }
+  if (lower.contains('permission denied') || lower.contains('access is denied')) {
+    return '无法访问同步文件，请检查设备存储权限。';
+  }
+  if (lower.contains('timed out') || lower.contains('timeoutexception') ||
+      lower.contains('connection refused') || lower.contains('network is unreachable') ||
+      lower.contains('failed host lookup') || lower.contains('connection reset')) {
+    return '同步连接失败，请检查网络后重试。';
+  }
+  final message = raw.replaceFirst(
+    RegExp(r'^(?:Bad state|FormatException|StateError|Exception):\s*'),
+    '',
+  );
+  if (RegExp(r'^[\u3400-\u9fff]').hasMatch(message)) {
+    final separator = message.indexOf('：');
+    if (separator >= 0 &&
+        RegExp(r'[A-Za-z]{3,}').hasMatch(message.substring(separator + 1))) {
+      return '${message.substring(0, separator)}。请稍后重试。';
+    }
+    return message;
+  }
+  return '同步遇到异常，请稍后重试。';
 }
