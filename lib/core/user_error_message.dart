@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 /// Convert an exception at the presentation boundary, not in the data layer.
 /// Raw transport diagnostics stay in the original status and diagnostic logs.
 String userErrorMessage(
@@ -6,6 +8,7 @@ String userErrorMessage(
   String fallback = '发生异常，请稍后重试。',
 }) {
   final raw = error.toString().trim();
+  if (action != null) debugPrint('$action：$raw');
   final lower = raw.toLowerCase();
   final String detail;
   if (lower.contains('no connected device has the required version of this file')) {
