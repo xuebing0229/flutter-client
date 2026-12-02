@@ -259,6 +259,13 @@ class SyncCoordinator extends ChangeNotifier {
     });
   }
 
+  /// Online peers write the same record graph as native peers. Apply it
+  /// before the relay asks for referenced assets, without restarting Syncthing.
+  Future<void> reconcilePeerRecords() => _enqueue(
+    () => _reconcileFromSyncDirectory(seedMissing: false),
+    showBusy: false,
+  );
+
   Future<List<Map<String, dynamic>>> exportPortableRecords() async {
     return (await exportPortableWorkspace()).syncRecords;
   }
