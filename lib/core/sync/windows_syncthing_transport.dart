@@ -223,8 +223,12 @@ class WindowsSyncthingTransport {
           final errors = root['errors'];
           if (errors is List) {
             for (final item in errors) {
-              final message = _asMap(item)['error']?.toString().trim() ?? '';
-              if (message.isNotEmpty) folderErrors.add(message);
+              final entry = _asMap(item);
+              final message = entry['error']?.toString().trim() ?? '';
+              final path = entry['path']?.toString().trim() ?? '';
+              if (message.isNotEmpty) {
+                folderErrors.add(path.isEmpty ? message : '$path: $message');
+              }
             }
           }
         }
