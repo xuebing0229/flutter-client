@@ -176,10 +176,22 @@ class SyncCoordinator extends ChangeNotifier {
   DateTime? get lastSuccessfulSyncAt => _lastSuccessfulSyncAt;
   // Transport errors belong to the last transport snapshot, not to the
   // local record reconciliation. A successful local merge cannot clear them.
-  String? get lastError => _transportStatus.error ??
-      (_transportStatus.folderErrors.isNotEmpty
-          ? '同步目录错误：${_transportStatus.folderErrors.first}'
-          : _lastError);
+  String? get lastError {
+    if (!_syncPaused) {
+      if (_transportStatus.error != null) return _transportStatus.error;
+      if (_transportStatus.folderErrors.isNotEmpty) {
+        return '同步目录错误：${_transportStatus.folderErrors.first}';
+      }
+      if (_transportStatus.connectedDeviceIds.any((id) {
+        final remote = _transportStatus.remoteFolderStates[id];
+        return remote == 'notSharing' || remote == 'paused';
+      })) {
+        return '设备已经连接，但另一台设备的同步目录尚未共享或已暂停。'
+            '请让另一台设备保持打开并恢复同步。';
+      }
+    }
+    return _lastError;
+  }
 
   Map<String, dynamic> get syncBaselineSettings {
     return <String, dynamic>{
@@ -1303,19 +1315,6 @@ class SyncCoordinator extends ChangeNotifier {
         .whereType<String>()
         .where((id) => id.isNotEmpty)
         .toSet();
-    final connectedExpectedIds = expectedRemoteIds.intersection(
-      _transportStatus.connectedDeviceIds.toSet(),
-    );
-
-    // Device connectivity alone is not a completed sync handshake. Syncthing
-    // reports "valid" only when the peer shares this exact account folder back.
-    // The previous repair path returned as soon as the peer existed in config,
-    // which could leave a connected notSharing/paused peer stuck at 0% forever.
-    final brokenFolderHandshake = connectedExpectedIds.where((id) {
-      final remoteState = _transportStatus.remoteFolderStates[id]?.trim();
-      return remoteState == 'notSharing' || remoteState == 'paused';
-    }).toSet();
-
     final missingConfiguredPeer =
         !expectedRemoteIds.every(configuredRemoteIds.contains);
     if (missingConfiguredPeer) {
@@ -1324,13 +1323,6 @@ class SyncCoordinator extends ChangeNotifier {
       // fixed by repeatedly rewriting our local Syncthing configuration.
       await _pairKnownTransportPeers(state);
       await _refreshTransportStatus();
-      return;
-    }
-
-    if (brokenFolderHandshake.isNotEmpty) {
-      _lastError =
-          '设备已经连接，但另一台设备的同步目录尚未共享或已暂停。'
-          '请让另一台设备保持打开并恢复同步。';
     }
   }
 
@@ -1482,10 +1474,14 @@ class SyncCoordinator extends ChangeNotifier {
       awaitingInitialRemoteWorkspace: _awaitingInitialRemoteWorkspace,
     );
 
+    String? applyError;
     _applyingRemote = true;
     try {
       for (final kind in SyncEntityKind.values) {
-        await _applyEntityRecords(kind, recordsByKind[kind]!);
+        final error = await _workspaceEngine.applyEntityRecords(
+          kind, recordsByKind[kind]!,
+        );
+        applyError ??= error;
       }
     } finally {
       _applyingRemote = false;
@@ -1526,8 +1522,8 @@ class SyncCoordinator extends ChangeNotifier {
     }
     _hasRestoredSyncBaseline = false;
     _conflicts = _collectConflicts(recordsByKind);
-    _lastSuccessfulSyncAt = DateTime.now();
-    _lastError = null;
+    if (applyError == null) _lastSuccessfulSyncAt = DateTime.now();
+    _lastError = applyError;
     if (gcChanged && _transportPrepared) {
       try {
         await _bridge.requestScan(accountId: accountId);
@@ -1836,14 +1832,6 @@ class SyncCoordinator extends ChangeNotifier {
       accountId: accountId, record: record,
     ),
   );
-
-  Future<void> _applyEntityRecords(
-    SyncEntityKind kind,
-    Map<String, SyncRecord> records,
-  ) async {
-    final error = await _workspaceEngine.applyEntityRecords(kind, records);
-    if (error != null) _lastError = error;
-  }
 
   List<SyncConflictView> _collectConflicts(
     Map<SyncEntityKind, Map<String, SyncRecord>> recordsByKind,
