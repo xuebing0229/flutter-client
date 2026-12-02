@@ -1,8 +1,7 @@
 import 'dart:convert';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
+import 'share_image_page_common.dart';
 
 import '../data/receipt_style_image_bridge.dart';
 import '../domain/receipt_style_store.dart';
@@ -42,21 +41,11 @@ class _ReceiptStyleShareImagePageState
   @override
   Widget build(BuildContext context) {
     final background = _backgroundImage();
-    return Scaffold(
-      appBar: AppBar(title: const Text('小票预设分享图片')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 120),
-        children: [
-          Center(
-            child: RepaintBoundary(
-              key: _cardKey,
-              child: _ReceiptStyleShareCard(
-                preset: widget.preset,
-                backgroundImage: background,
-              ),
-            ),
-          ),
-          const SizedBox(height: 18),
+    return ShareImagePageLayout(
+      title: '小票预设分享图片',
+      cardKey: _cardKey,
+      card: _ReceiptStyleShareCard(preset: widget.preset, backgroundImage: background),
+      details: [
           Text(
             '这张 PNG 自带完整小票预设，包含字体颜色和自定义背景。对方可在「样式预设 → 从分享图片导入」中选择这张图恢复。',
             style: TextStyle(
@@ -71,21 +60,10 @@ class _ReceiptStyleShareImagePageState
               fontSize: 12,
             ),
           ),
-        ],
-      ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-        child: FilledButton.icon(
-          onPressed: _saving ? null : _saveImage,
-          icon: _saving
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.image_outlined),
-          label: Text(_saving ? '正在生成…' : '保存分享图片'),
-        ),
-      ),
+
+      ],
+      saving: _saving,
+      onSave: _saveImage,
     );
   }
 
@@ -97,20 +75,9 @@ class _ReceiptStyleShareImagePageState
       if (background != null) {
         await precacheImage(background, context);
       }
-      await WidgetsBinding.instance.endOfFrame;
-      final boundary =
-          _cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary == null) {
-        throw StateError('分享卡片还没有准备好。');
-      }
-
-      final image = await boundary.toImage(pixelRatio: 3);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
-      final png = byteData?.buffer.asUint8List();
-      if (png == null || png.isEmpty) {
-        throw StateError('分享图片生成失败。');
-      }
+      final png = await captureShareImagePng(_cardKey,
+        notReadyMessage: '分享卡片还没有准备好。',
+      );
 
       final bytes = _transfer.attachPresetToPng(png, widget.preset);
       final saved = await _imageBridge.exportImage(

@@ -192,39 +192,14 @@ class ScreenshotLayoutParser {
     for (final line in prepared) {
       final match = _date.firstMatch(_repairDateMonthOcr(line.text));
       if (match == null) continue;
-      final year = int.parse(match.group(1)!);
-      final month = int.parse(match.group(2)!);
-      final day = int.parse(match.group(3)!);
-      var hour = int.tryParse(match.group(4) ?? '') ?? 0;
-      var minute = int.tryParse(match.group(5) ?? '') ?? 0;
-      var hasTime = match.group(4) != null;
-      if (!hasTime) {
-        // OCR may split the screenshot's date and clock into nearby text boxes.
-        // A distant phone status bar clock must not fill an order deadline.
-        final clocks = prepared.where((candidate) =>
-            !identical(candidate, line) &&
-            // A node/icon line below the date is not the deadline clock.
-            // Split date+clock belongs on the SAME horizontal text row.
-            (candidate.centerY - line.centerY).abs() <= 20 &&
-            candidate.left >= line.left + 60 &&
-            candidate.left <= line.right + 100 &&
-            _clock.hasMatch(candidate.text.trim())).toList()
-          ..sort((a, b) => (a.centerY - line.centerY).abs()
-              .compareTo((b.centerY - line.centerY).abs()));
-        if (clocks.isNotEmpty) {
-          final matchedClock = _clock.firstMatch(clocks.first.text.trim())!;
-          hour = int.parse(matchedClock.group(1)!);
-          minute = int.parse(matchedClock.group(2)!);
-          hasTime = true;
-        }
-      }
-      if (month < 1 || month > 12 || day < 1 || day > 31 ||
-          hour > 23 || minute > 59) {
-        continue;
-      }
-      final value = DateTime(year, month, day, hour, minute);
-      if (value.month != month || value.day != day) continue;
-      dates.add((line, value, hasTime));
+      final parsed = parseScreenshotDeadlineMatch(
+        match: match,
+        line: line,
+        prepared: prepared,
+        clockPattern: _clock,
+        minimumClockOffset: 60,
+      );
+      if (parsed != null) dates.add((line, parsed.$1, parsed.$2));
     }
 
     // A MiHuashi order detail page is one business record even when its
@@ -915,4 +890,47 @@ class _ScreenshotDeadlineAnchor {
   final bool hasTime;
   final String? relativeText;
   final bool isTitleAnchor;
+}
+
+/// Original date/clock matching; platform callers retain their geometry thresholds.
+(DateTime, bool)? parseScreenshotDeadlineMatch({
+  required RegExpMatch match,
+  required ScreenshotTextLine line,
+  required Iterable<ScreenshotTextLine> prepared,
+  required RegExp clockPattern,
+  required double minimumClockOffset,
+}) {
+  final year = int.parse(match.group(1)!);
+  final month = int.parse(match.group(2)!);
+  final day = int.parse(match.group(3)!);
+  var hour = int.tryParse(match.group(4) ?? '') ?? 0;
+  var minute = int.tryParse(match.group(5) ?? '') ?? 0;
+  var hasTime = match.group(4) != null;
+  if (!hasTime) {
+    // OCR may split the screenshot's date and clock into nearby text boxes.
+    // A distant phone status bar clock must not fill an order deadline.
+    final clocks = prepared.where((candidate) =>
+        !identical(candidate, line) &&
+        // A node/icon line below the date is not the deadline clock.
+        // Split date+clock belongs on the SAME horizontal text row.
+        (candidate.centerY - line.centerY).abs() <= 20 &&
+        candidate.left >= line.left + minimumClockOffset &&
+        candidate.left <= line.right + 100 &&
+        clockPattern.hasMatch(candidate.text.trim())).toList()
+      ..sort((a, b) => (a.centerY - line.centerY).abs()
+          .compareTo((b.centerY - line.centerY).abs()));
+    if (clocks.isNotEmpty) {
+      final matchedClock = clockPattern.firstMatch(clocks.first.text.trim())!;
+      hour = int.parse(matchedClock.group(1)!);
+      minute = int.parse(matchedClock.group(2)!);
+      hasTime = true;
+    }
+  }
+  if (month < 1 || month > 12 || day < 1 || day > 31 ||
+      hour > 23 || minute > 59) {
+    return null;
+  }
+  final value = DateTime(year, month, day, hour, minute);
+  if (value.year != year || value.month != month || value.day != day) return null;
+  return (value, hasTime);
 }

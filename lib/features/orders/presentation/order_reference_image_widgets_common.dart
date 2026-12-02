@@ -370,16 +370,15 @@ class _ReferenceImageTile extends StatefulWidget {
   State<_ReferenceImageTile> createState() => _ReferenceImageTileState();
 }
 
-class _ReferenceImageTileState extends State<_ReferenceImageTile> {
-  Uint8List? _bytes;
-  bool _loading = true;
-  Timer? _retryTimer;
-
+class _ReferenceImageTileState extends State<_ReferenceImageTile> with _ReferenceImageLoading<_ReferenceImageTile> {
   @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
+  OrderReferenceImageStore get referenceStore => widget.store;
+  @override
+  String get referenceAccountId => widget.accountId;
+  @override
+  String get referenceRelativePath => widget.image.relativePath;
+
+
 
   @override
   void didUpdateWidget(covariant _ReferenceImageTile oldWidget) {
@@ -393,38 +392,7 @@ class _ReferenceImageTileState extends State<_ReferenceImageTile> {
     }
   }
 
-  @override
-  void dispose() {
-    _retryTimer?.cancel();
-    super.dispose();
-  }
 
-  Future<void> _load() async {
-    try {
-      final bytes = await widget.store.readAssetBytes(
-        accountId: widget.accountId,
-        relativePath: widget.image.relativePath,
-      );
-      if (!mounted) return;
-      setState(() {
-        _bytes = bytes;
-        _loading = false;
-      });
-      if (bytes == null) {
-        _retryTimer?.cancel();
-        _retryTimer = Timer(
-          const Duration(seconds: 2),
-          () => unawaited(_load()),
-        );
-      }
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _bytes = null;
-        _loading = false;
-      });
-    }
-  }
 
   void _open() {
     Navigator.of(context).push(
@@ -487,50 +455,18 @@ class OrderReferenceImageViewerPage extends StatefulWidget {
 }
 
 class _OrderReferenceImageViewerPageState
-    extends State<OrderReferenceImageViewerPage> {
-  Uint8List? _bytes;
-  bool _loading = true;
+    extends State<OrderReferenceImageViewerPage> with _ReferenceImageLoading<OrderReferenceImageViewerPage> {
+  @override
+  OrderReferenceImageStore get referenceStore => widget.store;
+  @override
+  String get referenceAccountId => widget.accountId;
+  @override
+  String get referenceRelativePath => widget.image.relativePath;
+
   bool _saving = false;
-  Timer? _retryTimer;
 
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
 
-  @override
-  void dispose() {
-    _retryTimer?.cancel();
-    super.dispose();
-  }
 
-  Future<void> _load() async {
-    try {
-      final bytes = await widget.store.readAssetBytes(
-        accountId: widget.accountId,
-        relativePath: widget.image.relativePath,
-      );
-      if (!mounted) return;
-      setState(() {
-        _bytes = bytes;
-        _loading = false;
-      });
-      if (bytes == null) {
-        _retryTimer?.cancel();
-        _retryTimer = Timer(
-          const Duration(seconds: 2),
-          () => unawaited(_load()),
-        );
-      }
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _bytes = null;
-        _loading = false;
-      });
-    }
-  }
 
   Future<void> _save() async {
     if (_saving || _bytes == null) return;
@@ -588,5 +524,54 @@ class _OrderReferenceImageViewerPageState
       missingBody: '文件到达当前设备后会自动显示，不需要重新进入详情页。',
       onRefresh: () => unawaited(_load()),
     );
+  }
+}
+
+/// The same original asset loading and retry lifecycle for both image views.
+mixin _ReferenceImageLoading<T extends StatefulWidget> on State<T> {
+  OrderReferenceImageStore get referenceStore;
+  String get referenceAccountId;
+  String get referenceRelativePath;
+  Uint8List? _bytes;
+  bool _loading = true;
+  Timer? _retryTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _retryTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final bytes = await referenceStore.readAssetBytes(
+        accountId: referenceAccountId,
+        relativePath: referenceRelativePath,
+      );
+      if (!mounted) return;
+      setState(() {
+        _bytes = bytes;
+        _loading = false;
+      });
+      if (bytes == null) {
+        _retryTimer?.cancel();
+        _retryTimer = Timer(
+          const Duration(seconds: 2),
+          () => unawaited(_load()),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _bytes = null;
+        _loading = false;
+      });
+    }
   }
 }

@@ -90,40 +90,14 @@ class ScreenshotHuajiaDetailParser {
       }
       final match = _date.firstMatch(line.text);
       if (match == null) continue;
-      final year = int.parse(match.group(1)!);
-      final month = int.parse(match.group(2)!);
-      final day = int.parse(match.group(3)!);
-      var hour = int.tryParse(match.group(4) ?? '') ?? 0;
-      var minute = int.tryParse(match.group(5) ?? '') ?? 0;
-      var hasTime = match.group(4) != null;
-      if (!hasTime) {
-        // Chinese ML Kit sometimes emits the date and HH:mm as separate
-        // boxes. Only a clock on the SAME deadline row is authoritative;
-        // a clock in the status bar or file list must not be reused.
-        final clocks = prepared.where((other) =>
-            !identical(other, line) &&
-            (other.centerY - line.centerY).abs() <= 20 &&
-            other.left >= line.left + 55 &&
-            other.left <= line.right + 100 &&
-            _clock.hasMatch(other.text.trim())).toList()
-          ..sort((a, b) => (a.centerY - line.centerY).abs()
-              .compareTo((b.centerY - line.centerY).abs()));
-        if (clocks.isNotEmpty) {
-          final clock = _clock.firstMatch(clocks.first.text.trim())!;
-          hour = int.parse(clock.group(1)!);
-          minute = int.parse(clock.group(2)!);
-          hasTime = true;
-        }
-      }
-      if (month < 1 || month > 12 || day < 1 || day > 31 ||
-          hour > 23 || minute > 59) {
-        continue;
-      }
-      final date = DateTime(year, month, day, hour, minute);
-      if (date.year != year || date.month != month || date.day != day) {
-        continue;
-      }
-      dates.add((line, date, hasTime));
+      final parsed = parseScreenshotDeadlineMatch(
+        match: match,
+        line: line,
+        prepared: prepared,
+        clockPattern: _clock,
+        minimumClockOffset: 55,
+      );
+      if (parsed != null) dates.add((line, parsed.$1, parsed.$2));
     }
     dates.sort((a, b) {
       final aScore = a.$1.text.contains('截稿') ? 0 : 1;

@@ -702,6 +702,19 @@ mixin CommissionDraftFields<T extends StatefulWidget> on State<T> {
   HuajiaLoveLevel commissionLoveLevel = HuajiaLoveLevel.none;
   double commissionOnlinePercent = 100;
 
+  bool hasConcurrentCommissionChange(
+    CommissionIncome baseline,
+    CommissionIncome latest,
+  ) {
+    final local = (commissionPlatform, commissionFeeEnabled,
+        commissionLoveLevel, commissionOnlinePercent);
+    final original = (baseline.platform, baseline.feeEnabled,
+        baseline.huajiaLoveLevel, baseline.normalizedOnlinePercent);
+    final remote = (latest.platform, latest.feeEnabled,
+        latest.huajiaLoveLevel, latest.normalizedOnlinePercent);
+    return local != original && remote != original && local != remote;
+  }
+
   void loadCommissionFields({
     required CommissionPlatform platform,
     required bool feeEnabled,

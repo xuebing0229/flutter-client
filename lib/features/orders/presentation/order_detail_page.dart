@@ -43,7 +43,7 @@ class OrderDetailPage extends StatefulWidget {
   State<OrderDetailPage> createState() => _OrderDetailPageState();
 }
 
-class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftFields<OrderDetailPage>, ReferenceImageDraft<OrderDetailPage> {
+class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftFields<OrderDetailPage>, ReferenceImageDraft<OrderDetailPage>, ExistingReferenceImageDraft<OrderDetailPage> {
   @override
   PricingPresetStore? get suppliedDraftPricingPresetStore => widget.pricingPresetStore;
 
@@ -53,12 +53,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
   @override
   String get draftReferenceEntityId => widget.orderId;
 
-  @override
-  bool get acceptsDraftReferenceImages => mounted && _editing;
 
   final _tags = <String>[];
 
-  bool _editing = false;
 
   late final TextEditingController _clientController;
 
@@ -108,18 +105,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
   }
 
 
-  void _startEditing() {
-    commitDraftReferenceImages();
-    _loadDraft(_order);
-    setState(() => _editing = true);
-  }
-
-  Future<void> _cancelEditing() async {
-    await discardDraftReferenceImages();
-    if (!mounted) return;
-    _loadDraft(_order);
-    setState(() => _editing = false);
-  }
+  @override
+  void reloadExistingDraft() => _loadDraft(_order);
 
 
   Future<void> _save() async {
@@ -210,25 +197,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
         fields.add('自定义标签');
       }
 
-      final localCommissionChanged =
-          platformChanged ||
-          feeChanged ||
-          loveLevelChanged ||
-          onlinePercentChanged;
-      final remoteCommissionChanged =
-          latest.platform != _draftBaseline.platform ||
-          latest.feeEnabled != _draftBaseline.feeEnabled ||
-          latest.huajiaLoveLevel != _draftBaseline.huajiaLoveLevel ||
-          latest.normalizedOnlinePercent !=
-              _draftBaseline.normalizedOnlinePercent;
-      final localCommissionMatchesCurrent =
-          commissionPlatform == latest.platform &&
-          commissionFeeEnabled == latest.feeEnabled &&
-          commissionLoveLevel == latest.huajiaLoveLevel &&
-          commissionOnlinePercent == latest.normalizedOnlinePercent;
-      if (localCommissionChanged &&
-          remoteCommissionChanged &&
-          !localCommissionMatchesCurrent) {
+      if (hasConcurrentCommissionChange(_draftBaseline, latest)) {
         fields.add('平台与手续费设置');
       }
 
@@ -383,9 +352,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
     );
 
     widget.store.updateOrder(updated);
-    commitDraftReferenceImages();
-
-    setState(() => _editing = false);
+    finishExistingDraftEditing();
   }
 
   Future<void> _editSupplement(QueueOrder order) async {
@@ -463,10 +430,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
             actions: [
-              if (!_editing)
+              if (!editingExistingDraft)
                 IconButton(
                   tooltip: '编辑',
-                  onPressed: _startEditing,
+                  onPressed: startExistingDraftEditing,
                   icon: const Icon(Icons.edit_outlined),
                 )
               else ...[
@@ -474,7 +441,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                   tooltip: '取消编辑',
                   onPressed: pickingDraftReferenceImages
                       ? null
-                      : () => unawaited(_cancelEditing()),
+                      : () => unawaited(cancelExistingDraftEditing()),
                   icon: const Icon(Icons.close_rounded),
                 ),
                 IconButton(
@@ -496,7 +463,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
               right: 18,
             ),
             children: [
-              if (!_editing) ...[
+              if (!editingExistingDraft) ...[
                 ReadOnlyDetailRow(label: '图名', value: order.title),
                 if (widget.featureStore.clientInfo)
                   ReadOnlyDetailRow(
@@ -740,16 +707,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                 ),
                 if (widget.featureStore.referenceImages) ...[
                   const SizedBox(height: 14),
-                  OrderReferenceImagesSection(
-                    accountId: widget.accountId,
-                    images: draftReferenceImages,
-                    store: draftReferenceImageStore,
-                    editable: true,
-                    onAdd: pickingDraftReferenceImages
-                        ? null
-                        : () => unawaited(addDraftReferenceImages()),
-                    onRemove: removeDraftReferenceImage,
-                  ),
+                  buildDraftReferenceImagesSection(),
                 ],
                 if (widget.featureStore.customTags) ...[
                   const SizedBox(height: 14),

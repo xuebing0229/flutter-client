@@ -11,7 +11,6 @@ import '../../shared/presentation/spotlight_guide.dart';
 import '../data/node_presets.dart';
 import '../domain/queue_order.dart';
 import '../state/order_store.dart';
-import 'order_reference_image_widgets.dart';
 import 'reference_image_draft.dart';
 import 'order_tags_editor.dart';
 
@@ -308,16 +307,7 @@ class _AddOrderPageState extends State<AddOrderPage> with CommissionDraftFields<
           ),
           if (widget.featureStore.referenceImages) ...[
             const SizedBox(height: 14),
-            OrderReferenceImagesSection(
-              accountId: widget.accountId,
-              images: draftReferenceImages,
-              store: draftReferenceImageStore,
-              editable: true,
-              onAdd: pickingDraftReferenceImages
-                  ? null
-                  : () => unawaited(addDraftReferenceImages()),
-              onRemove: removeDraftReferenceImage,
-            ),
+            buildDraftReferenceImagesSection(),
           ],
           if (widget.featureStore.customTags) ...[
             const SizedBox(height: 14),

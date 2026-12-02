@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../../core/features/app_feature_store.dart';
@@ -8,7 +6,6 @@ import '../../../core/finance/pricing_preset_store.dart';
 import '../../shared/presentation/detail_form_widgets.dart';
 import '../../shared/presentation/layout_spacing.dart';
 import '../../orders/domain/queue_order.dart';
-import '../../orders/presentation/order_reference_image_widgets.dart';
 import '../../orders/presentation/reference_image_draft.dart';
 import '../domain/finished_product.dart';
 import '../state/product_store.dart';
@@ -139,16 +136,7 @@ class _AddProductPageState extends State<AddProductPage> with CommissionDraftFie
           ),
           if (widget.featureStore.referenceImages) ...[
             const SizedBox(height: 14),
-            OrderReferenceImagesSection(
-              accountId: widget.accountId,
-              images: draftReferenceImages,
-              store: draftReferenceImageStore,
-              editable: true,
-              onAdd: pickingDraftReferenceImages
-                  ? null
-                  : () => unawaited(addDraftReferenceImages()),
-              onRemove: removeDraftReferenceImage,
-            ),
+            buildDraftReferenceImagesSection(),
           ],
           const SizedBox(height: 14),
           const FormFieldLabel('描述'),

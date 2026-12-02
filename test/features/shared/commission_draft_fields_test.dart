@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_app/features/orders/domain/queue_order.dart';
+import 'package:flutter_app/features/products/domain/finished_product.dart';
 import 'package:flutter_app/features/shared/presentation/detail_form_widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -25,6 +26,24 @@ class _FormState extends State<_Form> with CommissionDraftFields<_Form> {
 }
 
 void main() {
+  testWidgets('commission conflict detection shares baseline/local/remote rules', (tester) async {
+    final key = GlobalKey<_FormState>();
+    await tester.pumpWidget(MaterialApp(home: _Form(key: key)));
+    final state = key.currentState!;
+    const baseline = FinishedProduct(id: 'product-1', title: 'A',
+        platform: CommissionPlatform.mihuashi, saleType: ProductSaleType.single,
+        feeEnabled: true);
+    final remote = baseline.copyWith(platform: CommissionPlatform.huajia, feeEnabled: false);
+    expect(state.hasConcurrentCommissionChange(baseline, remote), isFalse);
+    state.setCommissionPlatform(CommissionPlatform.offline);
+    await tester.pump();
+    expect(state.hasConcurrentCommissionChange(baseline, remote), isTrue);
+    state.setCommissionPlatform(CommissionPlatform.huajia);
+    await tester.pump();
+    expect(state.hasConcurrentCommissionChange(baseline, remote), isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('shared commission fields preserve platform defaults and percentage rules', (tester) async {
     final key = GlobalKey<_FormState>();
     await tester.pumpWidget(MaterialApp(home: _Form(key: key)));

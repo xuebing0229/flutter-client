@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../shared/presentation/collection_widgets.dart';
 
 import '../../../core/theme/app_theme_palette.dart';
 import '../../../core/theme/app_theme_store.dart';
@@ -438,22 +439,10 @@ class _CustomThemeColorPageState extends State<CustomThemeColorPage> {
   Future<void> _delete() async {
     final id = _editingId;
     if (id == null) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await confirmDeleteDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('删除这个配色？'),
-        content: Text('“$_name”会从自定义方案中删除。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
+      title: '删除这个配色？',
+      message: '“$_name”会从自定义方案中删除。',
     );
     if (confirmed != true) return;
     await widget.store.deleteCustomPalette(id);

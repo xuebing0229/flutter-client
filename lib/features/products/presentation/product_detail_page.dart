@@ -12,7 +12,6 @@ import '../../shared/presentation/adjustment_widgets.dart';
 import '../../shared/presentation/concurrent_edit_dialog.dart';
 import '../../shared/presentation/detail_form_widgets.dart';
 import '../../orders/domain/queue_order.dart';
-import '../../orders/presentation/order_reference_image_widgets.dart';
 import '../../orders/presentation/reference_image_draft.dart';
 import '../domain/finished_product.dart';
 import '../state/product_store.dart';
@@ -41,7 +40,7 @@ class ProductDetailPage extends StatefulWidget {
   State<ProductDetailPage> createState() => _ProductDetailPageState();
 }
 
-class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDraftFields<ProductDetailPage>, ReferenceImageDraft<ProductDetailPage> {
+class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDraftFields<ProductDetailPage>, ReferenceImageDraft<ProductDetailPage>, ExistingReferenceImageDraft<ProductDetailPage> {
   @override
   PricingPresetStore? get suppliedDraftPricingPresetStore => widget.pricingPresetStore;
 
@@ -51,10 +50,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
   @override
   String get draftReferenceEntityId => widget.productId;
 
-  @override
-  bool get acceptsDraftReferenceImages => mounted && _editing;
 
-  bool _editing = false;
 
   late final TextEditingController _soldCountController;
 
@@ -99,18 +95,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
   }
 
 
-  void _startEditing() {
-    commitDraftReferenceImages();
-    _loadDraft(_product);
-    setState(() => _editing = true);
-  }
-
-  Future<void> _cancelEditing() async {
-    await discardDraftReferenceImages();
-    if (!mounted) return;
-    _loadDraft(_product);
-    setState(() => _editing = false);
-  }
+  @override
+  void reloadExistingDraft() => _loadDraft(_product);
 
 
   Future<void> _editSupplement(FinishedProduct product) async {
@@ -245,25 +231,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
         fields.add('描述');
       }
 
-      final localCommissionChanged =
-          platformChanged ||
-          feeChanged ||
-          loveLevelChanged ||
-          onlinePercentChanged;
-      final remoteCommissionChanged =
-          latest.platform != _draftBaseline.platform ||
-          latest.feeEnabled != _draftBaseline.feeEnabled ||
-          latest.huajiaLoveLevel != _draftBaseline.huajiaLoveLevel ||
-          latest.normalizedOnlinePercent !=
-              _draftBaseline.normalizedOnlinePercent;
-      final localCommissionMatchesCurrent =
-          commissionPlatform == latest.platform &&
-          commissionFeeEnabled == latest.feeEnabled &&
-          commissionLoveLevel == latest.huajiaLoveLevel &&
-          commissionOnlinePercent == latest.normalizedOnlinePercent;
-      if (localCommissionChanged &&
-          remoteCommissionChanged &&
-          !localCommissionMatchesCurrent) {
+      if (hasConcurrentCommissionChange(_draftBaseline, latest)) {
         fields.add('平台与手续费设置');
       }
 
@@ -458,9 +426,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
       ),
     );
 
-    commitDraftReferenceImages();
-
-    setState(() => _editing = false);
+    finishExistingDraftEditing();
   }
 
   @override
@@ -481,10 +447,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
             actions: [
-              if (!_editing)
+              if (!editingExistingDraft)
                 IconButton(
                   tooltip: '编辑',
-                  onPressed: _startEditing,
+                  onPressed: startExistingDraftEditing,
                   icon: const Icon(Icons.edit_outlined),
                 )
               else ...[
@@ -492,7 +458,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
                   tooltip: '取消编辑',
                   onPressed: pickingDraftReferenceImages
                       ? null
-                      : () => unawaited(_cancelEditing()),
+                      : () => unawaited(cancelExistingDraftEditing()),
                   icon: const Icon(Icons.close_rounded),
                 ),
                 IconButton(
@@ -514,7 +480,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
               right: 18,
             ),
             children: [
-              if (!_editing) ...[
+              if (!editingExistingDraft) ...[
                 ReadOnlyDetailRow(label: '图名', value: product.title),
                 ReadOnlyDetailRow(label: '平台', value: product.platform.label),
                 ReadOnlyDetailRow(label: '售卖方式', value: product.saleType.label),
@@ -666,16 +632,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
                 ],
                 if (widget.featureStore.referenceImages) ...[
                   const SizedBox(height: 14),
-                  OrderReferenceImagesSection(
-                    accountId: widget.accountId,
-                    images: draftReferenceImages,
-                    store: draftReferenceImageStore,
-                    editable: true,
-                    onAdd: pickingDraftReferenceImages
-                        ? null
-                        : () => unawaited(addDraftReferenceImages()),
-                    onRemove: removeDraftReferenceImage,
-                  ),
+                  buildDraftReferenceImagesSection(),
                 ],
                 const SizedBox(height: 14),
                 const FormFieldLabel('描述'),

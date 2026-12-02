@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/order_reference_image_store.dart';
 import '../domain/queue_order.dart';
+import 'order_reference_image_widgets.dart';
 
 /// Original order-editor picker lifecycle shared with product editors.
 Future<void> pickDraftReferenceImages({
@@ -111,9 +112,49 @@ mixin ReferenceImageDraft<T extends StatefulWidget> on State<T> {
     }
   }
 
+  Widget buildDraftReferenceImagesSection() => OrderReferenceImagesSection(
+    accountId: draftReferenceAccountId,
+    images: draftReferenceImages,
+    store: draftReferenceImageStore,
+    editable: true,
+    onAdd: pickingDraftReferenceImages
+        ? null
+        : () => unawaited(addDraftReferenceImages()),
+    onRemove: removeDraftReferenceImage,
+  );
+
   @override
   void dispose() {
     unawaited(discardDraftReferenceImages());
     super.dispose();
+  }
+}
+
+
+/// Existing editors reload their own business fields, but share the session lifecycle.
+mixin ExistingReferenceImageDraft<T extends StatefulWidget>
+    on State<T>, ReferenceImageDraft<T> {
+  bool editingExistingDraft = false;
+  void reloadExistingDraft();
+
+  @override
+  bool get acceptsDraftReferenceImages => mounted && editingExistingDraft;
+
+  void startExistingDraftEditing() {
+    commitDraftReferenceImages();
+    reloadExistingDraft();
+    setState(() => editingExistingDraft = true);
+  }
+
+  Future<void> cancelExistingDraftEditing() async {
+    await discardDraftReferenceImages();
+    if (!mounted) return;
+    reloadExistingDraft();
+    setState(() => editingExistingDraft = false);
+  }
+
+  void finishExistingDraftEditing() {
+    commitDraftReferenceImages();
+    setState(() => editingExistingDraft = false);
   }
 }

@@ -262,6 +262,7 @@ void main() {
         expect(form, contains('readCommissionPrice('));
         expect(form, contains('ReferenceImageDraft<'));
         expect(form, contains('buildDraftPricingSelector()'));
+        expect(form, contains('buildDraftReferenceImagesSection()'));
         expect(form, isNot(contains('pickDraftReferenceImages(')));
         expect(form, isNot(contains('PricingPresetSelector(')));
         expect(form, isNot(contains('CommissionSettingsEditor(')));

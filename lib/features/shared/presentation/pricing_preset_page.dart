@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'collection_widgets.dart';
+import 'preset_list_page.dart';
 
 import '../../../core/finance/pricing_adjustments.dart';
 import '../../../core/finance/pricing_preset_store.dart';
@@ -24,62 +26,16 @@ class PricingPresetPage extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('加价预设', style: TextStyle(fontWeight: FontWeight.w700)),
-      ),
-      body: AnimatedBuilder(
-        animation: store,
-        builder: (context, _) {
-          if (store.presets.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  '暂无加价预设',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            );
-          }
-          return ListView.separated(
-            padding: AppLayoutSpacing.pageScrollPaddingWithAction(
-              context,
-              left: 16,
-              top: 16,
-              right: 16,
-            ),
-            itemCount: store.presets.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 10),
-            itemBuilder: (context, index) {
-              final preset = store.presets[index];
-              return Card(
-                margin: EdgeInsets.zero,
-                child: ListTile(
-                  title: Text(
-                    preset.name,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text(preset.formulaLabel),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _openEditor(context, preset: preset),
-                ),
-              );
-            },
-          );
-        },
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openEditor(context),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('新建'),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => PresetListPage<PricingAdjustment>(
+    title: '加价预设',
+    createLabel: '新建',
+    emptyMessage: '暂无加价预设',
+    store: store,
+    presets: () => store.presets,
+    name: (preset) => preset.name,
+    subtitle: (preset) => Text(preset.formulaLabel),
+    onOpen: (context, preset) => _openEditor(context, preset: preset),
+  );
 }
 
 class _PricingPresetEditorPage extends StatefulWidget {
@@ -209,22 +165,10 @@ class _PricingPresetEditorPageState extends State<_PricingPresetEditorPage> {
   Future<void> _delete() async {
     final preset = widget.preset;
     if (preset == null) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await confirmDeleteDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('删除加价预设？'),
-        content: const Text('已经套用到排单或成品里的规则是快照，不会跟着被删除。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
+      title: '删除加价预设？',
+      message: '已经套用到排单或成品里的规则是快照，不会跟着被删除。',
     );
     if (confirmed != true || !mounted) return;
     widget.store.remove(preset.id);

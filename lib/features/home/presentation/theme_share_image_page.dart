@@ -1,7 +1,6 @@
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
+import '../../shared/presentation/share_image_page_common.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/theme/app_theme_palette.dart';
@@ -31,44 +30,20 @@ class _ThemeShareImagePageState extends State<ThemeShareImagePage> {
   Widget build(BuildContext context) {
     final shareCode = _transfer.shareCode(widget.palette);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('主题分享图片'),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 120),
-        children: [
-          Center(
-            child: RepaintBoundary(
-              key: _cardKey,
-              child: ThemeShareCard(
-                palette: widget.palette,
-                shareCode: shareCode,
-              ),
-            ),
-          ),
-          const SizedBox(height: 18),
+    return ShareImagePageLayout(
+      title: '主题分享图片',
+      cardKey: _cardKey,
+      card: ThemeShareCard(palette: widget.palette, shareCode: shareCode),
+      details: [
           Text(
             '图片里的二维码包含完整配色数据。对方可以在「UI主题色 → 导入配色」里扫描或从相册选择这张图，不需要另外传文件。',
             style: TextStyle(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
-        ],
-      ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-        child: FilledButton.icon(
-          onPressed: _saving ? null : _saveImage,
-          icon: _saving
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.image_outlined),
-          label: Text(_saving ? '正在生成…' : '保存分享图片'),
-        ),
-      ),
+      ],
+      saving: _saving,
+      onSave: _saveImage,
     );
   }
 
@@ -76,20 +51,9 @@ class _ThemeShareImagePageState extends State<ThemeShareImagePage> {
     if (_saving) return;
     setState(() => _saving = true);
     try {
-      await WidgetsBinding.instance.endOfFrame;
-      final boundary =
-          _cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary == null) {
-        throw StateError('分享卡片还没有准备好，请稍后再试。');
-      }
-
-      final image = await boundary.toImage(pixelRatio: 3);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
-      final bytes = byteData?.buffer.asUint8List();
-      if (bytes == null || bytes.isEmpty) {
-        throw StateError('分享图片生成失败。');
-      }
+      final bytes = await captureShareImagePng(_cardKey,
+        notReadyMessage: '分享卡片还没有准备好，请稍后再试。',
+      );
 
       final saved = await _imageExporter.export(
         fileName: '${safeThemePresetFileName(widget.palette.name)}-主题分享.png',

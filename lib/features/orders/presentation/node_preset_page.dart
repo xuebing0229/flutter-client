@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../shared/presentation/collection_widgets.dart';
+import '../../shared/presentation/preset_list_page.dart';
 
 import '../../shared/presentation/layout_spacing.dart';
 
@@ -19,60 +21,19 @@ class NodePresetPage extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          '节点预设',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-      ),
-      body: AnimatedBuilder(
-        animation: store,
-        builder: (context, _) {
-          final presets = store.presets;
-
-          return ListView.separated(
-            padding: AppLayoutSpacing.pageScrollPaddingWithAction(
-              context,
-              left: 16,
-              top: 16,
-              right: 16,
-            ),
-            itemCount: presets.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 10),
-            itemBuilder: (context, index) {
-              final preset = presets[index];
-
-              return Card(
-                margin: EdgeInsets.zero,
-                child: ListTile(
-                  title: Text(
-                    preset.name,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text(
-                    preset.nodes
-                        .map((node) => '${node.name} ${node.progressPercent}%')
-                        .join(' → '),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _openEditor(context, preset: preset),
-                ),
-              );
-            },
-          );
-        },
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openEditor(context),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('新建预设'),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => PresetListPage<NodePreset>(
+    title: '节点预设',
+    createLabel: '新建预设',
+    store: store,
+    presets: () => store.presets,
+    name: (preset) => preset.name,
+    subtitle: (preset) => Text(
+      preset.nodes.map((node) => '${node.name} ${node.progressPercent}%').join(' → '),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+    ),
+    onOpen: (context, preset) => _openEditor(context, preset: preset),
+  );
 }
 
 class NodePresetEditorPage extends StatefulWidget {
@@ -343,24 +304,10 @@ class _NodePresetEditorPageState extends State<NodePresetEditorPage> {
       return;
     }
 
-    final confirmed = await showDialog<bool>(
+    final confirmed = await confirmDeleteDialog(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('删除这个预设？'),
-          content: Text('“${preset.name}”将从节点预设列表中删除。'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('删除'),
-            ),
-          ],
-        );
-      },
+      title: '删除这个预设？',
+      message: '“${preset.name}”将从节点预设列表中删除。',
     );
 
     if (confirmed == true && mounted) {

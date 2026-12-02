@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../shared/presentation/collection_widgets.dart';
 
 import '../../../core/desktop_pet/desktop_pet_service.dart';
 import '../../../core/theme/guild_visual_theme.dart';
@@ -197,22 +198,10 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
   }
 
   Future<void> _deletePreset(DesktopPetPreset preset) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await confirmDeleteDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('删除桌宠预设？'),
-        content: Text('“${preset.name}”以及这组 A/B 图片会从本机删除。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
+      title: '删除桌宠预设？',
+      message: '“${preset.name}”以及这组 A/B 图片会从本机删除。',
     );
     if (confirmed == true) {
       await _tryPetWrite(() => _settings.deletePreset(preset.id));

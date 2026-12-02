@@ -453,13 +453,24 @@ Future<bool> confirmLocalDelete({
   required String title,
 }) async {
   FocusManager.instance.primaryFocus?.unfocus();
+  return confirmDeleteDialog(
+    context: context,
+    title: '删除这个$noun？',
+    message: '“$title”删除后将从本地数据中移除。',
+  );
+}
 
+Future<bool> confirmDeleteDialog({
+  required BuildContext context,
+  required String title,
+  required String message,
+}) async {
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) {
       return AlertDialog(
-        title: Text('删除这个$noun？'),
-        content: Text('“$title”删除后将从本地数据中移除。'),
+        title: Text(title),
+        content: Text(message),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
