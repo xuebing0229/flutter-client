@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 
 import '../data/order_reference_image_store.dart';
 import '../domain/queue_order.dart';
@@ -64,7 +65,7 @@ mixin ReferenceImageDraft<T extends StatefulWidget> on State<T> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('添加参考图失败：$error'),
+          content: Text(userErrorMessage(error, action: '添加参考图失败')),
           behavior: SnackBarBehavior.floating,
         ),
       );
