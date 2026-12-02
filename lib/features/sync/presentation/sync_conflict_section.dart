@@ -242,6 +242,15 @@ String _formatConflictValue(String field, Object? value) {
     };
   }
 
+  if (field == 'imageTheme' && value is Map) {
+    final asset = value['asset'];
+    final name = asset is Map ? asset['name'] : null;
+    final mode = value['imageBackgroundMode'] == 'cover' ? '全图覆盖' : '玻璃透明';
+    return value['appearanceMode'] == 'image'
+        ? '${name ?? '背景图'} · $mode'
+        : '彩色主题${name == null ? '' : '（保留背景图：$name）'}';
+  }
+
   if (field == 'themeMode' && value is String) {
     return switch (value) {
       'light' => '浅色模式',
