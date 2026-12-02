@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:crop_your_image/crop_your_image.dart';
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 import 'package:image/image.dart' as img;
 
 class AvatarCropPage extends StatefulWidget {
@@ -44,10 +45,10 @@ class _AvatarCropPageState extends State<AvatarCropPage> {
       await _prepareImage(bytes);
     } on FormatException catch (error) {
       if (!mounted) return;
-      setState(() => _loadError = error.message);
+      setState(() => _loadError = userErrorMessage(error));
     } catch (error) {
       if (!mounted) return;
-      setState(() => _loadError = '图片选择失败：$error');
+      setState(() => _loadError = userErrorMessage(error, action: '图片选择失败'));
     }
   }
 
@@ -72,10 +73,10 @@ class _AvatarCropPageState extends State<AvatarCropPage> {
       setState(() => _image = prepared);
     } on FormatException catch (error) {
       if (!mounted) return;
-      setState(() => _loadError = error.message);
+      setState(() => _loadError = userErrorMessage(error));
     } catch (error) {
       if (!mounted) return;
-      setState(() => _loadError = '图片加载失败：$error');
+      setState(() => _loadError = userErrorMessage(error, action: '图片加载失败'));
     }
   }
 
