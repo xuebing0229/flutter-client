@@ -1051,6 +1051,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       AppToolMenu.syncTool => _WebDataPage(
           linkedAccountName: _accountState.accountName,
           peerSession: _peerSession,
+          themeStore: widget.themeStore,
           coordinator: _syncUi,
           onSyncEnabled: _setSyncEnabled,
           accountState: _accountState,
@@ -1559,6 +1560,7 @@ class _WebDataPage extends StatelessWidget {
   const _WebDataPage({
     required this.linkedAccountName,
     required this.peerSession,
+    required this.themeStore,
     required this.coordinator,
     required this.onSyncEnabled,
     required this.accountState,
@@ -1568,6 +1570,7 @@ class _WebDataPage extends StatelessWidget {
 
   final String? linkedAccountName;
   final WorkspacePeerSyncSession peerSession;
+  final AppThemeStore themeStore;
   final SyncCoordinator coordinator;
   final Future<void> Function(bool) onSyncEnabled;
   final AccountSyncState accountState;
@@ -1577,7 +1580,7 @@ class _WebDataPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: Listenable.merge([coordinator, peerSession]),
+      animation: Listenable.merge([coordinator, peerSession, themeStore]),
       builder: (context, _) => _buildPage(context),
     );
   }
@@ -1587,6 +1590,8 @@ class _WebDataPage extends StatelessWidget {
     final linked = linkedAccountName != null;
     final connected = peerSync?.connected == true;
     final error = coordinator.lastError ?? peerSync?.lastError;
+    final backgroundPending =
+        themeStore.workspaceBackgroundPath != null && !themeStore.hasImageBackground;
 
     return GuildDeviceSyncPageLayout(
       controls: SpotlightTarget(
@@ -1627,6 +1632,12 @@ class _WebDataPage extends StatelessWidget {
               value: coordinator.syncPaused ? '已暂停' : connected ? '已连接' : '等待其他设备',
               good: !coordinator.syncPaused && connected,
             ),
+            if (backgroundPending) ...[
+              const SizedBox(height: 8),
+              const SyncStatusRow(
+                label: '数据状态', value: '等待背景图片', good: false,
+              ),
+            ],
             const SizedBox(height: 8),
             SyncStatusRow(
               label: '数据冲突',
