@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 import '../../../core/account/account_store.dart';
 import '../../../core/desktop_pet/desktop_pet_service.dart';
 import '../../../core/features/app_feature_store.dart';
@@ -153,7 +154,7 @@ class _SettingsPageState extends State<SettingsPage>
       _showMessage('已安排 1 分钟测试提醒。离开 App 后等待即可，不用清后台。');
     } catch (error) {
       if (!mounted) return;
-      _showMessage('测试提醒安排失败：$error');
+      _showMessage(userErrorMessage(error, action: '测试提醒安排失败'));
     } finally {
       if (mounted) setState(() => _reminderBusy = false);
     }
@@ -164,7 +165,7 @@ class _SettingsPageState extends State<SettingsPage>
       await _reminderService.openBatteryOptimizationSettings();
     } catch (error) {
       if (!mounted) return;
-      _showMessage('无法打开电池优化设置：$error');
+      _showMessage(userErrorMessage(error, action: '无法打开电池优化设置'));
     }
   }
 
@@ -173,7 +174,7 @@ class _SettingsPageState extends State<SettingsPage>
       await _reminderService.openExactAlarmSettings();
     } catch (error) {
       if (!mounted) return;
-      _showMessage('无法打开精确闹钟设置：$error');
+      _showMessage(userErrorMessage(error, action: '无法打开精确闹钟设置'));
     }
   }
 
@@ -182,7 +183,7 @@ class _SettingsPageState extends State<SettingsPage>
       await _reminderService.openNotificationSettings();
     } catch (error) {
       if (!mounted) return;
-      _showMessage('无法打开提醒通知设置：$error');
+      _showMessage(userErrorMessage(error, action: '无法打开提醒通知设置'));
     }
   }
 
@@ -437,7 +438,7 @@ class _SettingsPageState extends State<SettingsPage>
       }
     } catch (error) {
       if (!mounted) return;
-      _showMessage('导出失败：$error');
+      _showMessage(userErrorMessage(error, action: '导出失败'));
     } finally {
       if (mounted) setState(() => _backupBusy = false);
     }
