@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:html' as html;
 
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 
 import '../../../core/account/account_transfer_protocol.dart';
 import '../../../core/account/account_package_adoption.dart';
@@ -75,10 +76,10 @@ class _WebExistingAccountJoinPageState
       unawaited(_receive(session));
     } on FormatException catch (error) {
       await session?.close();
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = userErrorMessage(error));
     } catch (error) {
       await session?.close();
-      if (mounted) setState(() => _error = '网页设备加入失败：$error');
+      if (mounted) setState(() => _error = userErrorMessage(error, action: '网页设备加入失败'));
     } finally {
       if (mounted) setState(() => _starting = false);
     }
@@ -132,7 +133,7 @@ class _WebExistingAccountJoinPageState
         setState(() {
           _session = null;
           _receiving = false;
-          _error = error.message;
+          _error = userErrorMessage(error);
         });
       }
     } catch (error) {
@@ -141,7 +142,7 @@ class _WebExistingAccountJoinPageState
         setState(() {
           _session = null;
           _receiving = false;
-          _error = '接收账号信息失败：$error';
+          _error = userErrorMessage(error, action: '接收账号信息失败');
         });
       }
     }
