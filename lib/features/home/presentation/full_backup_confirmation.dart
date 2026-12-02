@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 
 import '../../../core/portability/app_backup_data.dart';
 import '../../../core/portability/full_backup_logic.dart';
@@ -31,9 +32,9 @@ Future<bool> confirmValidatedFullBackupRestore(BuildContext context, {
   );
 }
 
-String fullBackupRestoreErrorMessage(Object error) => error is FormatException
-    ? '备份文件无效：${error.message}'
-    : '导入失败：$error';
+String fullBackupRestoreErrorMessage(Object error) => userErrorMessage(
+  error, action: error is FormatException ? '备份文件无效' : '导入失败',
+);
 
 Future<bool> confirmFullBackupRestore(BuildContext context, {
   required AppBackupData backup,
