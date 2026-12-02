@@ -14,15 +14,7 @@ class ActivateAccountPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AccountActivationView(
-      onActivate: ({
-        required activationCode,
-        required accountName,
-        required password,
-      }) => store.activate(
-        activationCode: activationCode,
-        accountName: accountName,
-        password: password,
-      ),
+      onActivate: store.activate,
       onActivated: () => Navigator.of(context).popUntil((route) => route.isFirst),
     );
   }

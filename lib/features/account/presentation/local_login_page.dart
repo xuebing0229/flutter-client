@@ -17,13 +17,7 @@ class LocalLoginPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return AccountLoginView(
       initialAccountName: store.accountName ?? '',
-      onLogin: ({
-        required accountName,
-        required password,
-      }) => store.unlock(
-        accountName: accountName,
-        password: password,
-      ),
+      onLogin: store.unlock,
       onChooseOther: store.returnToAccountChooser,
       onRemove: () => _removeCurrentAccount(context),
     );

@@ -103,21 +103,16 @@ class OrderStore extends ChangeNotifier {
     }
   }
 
-  void archiveAsSettled(String id) {
-    final index = _orders.indexWhere((order) => order.id == id);
-    if (index == -1) return;
-
-    final order = _orders[index];
-    if (order.isArchived) return;
+  QueueOrder _settledOrder(QueueOrder order, {DateTime? now}) {
     final nodes = order.nodePresetSnapshot.nodes;
     final finalNodeId =
         nodes.isEmpty ? order.currentNodeId : nodes.last.id;
 
-    _orders[index] = order.copyWith(
+    return order.copyWith(
       currentNodeId: finalNodeId,
       currentNodeProgress: 0,
-      completedAt: order.completedAt ?? DateTime.now(),
-      settledAt: DateTime.now(),
+      completedAt: order.completedAt ?? (now ?? DateTime.now()),
+      settledAt: (now ?? DateTime.now()),
       settledIncome: order.realIncome,
       archiveOutcome: OrderArchiveOutcome.successful,
       clearSettlementNodeId: true,
@@ -125,6 +120,15 @@ class OrderStore extends ChangeNotifier {
       isArchived: true,
       isPinned: false,
     );
+  }
+
+  void archiveAsSettled(String id) {
+    final index = _orders.indexWhere((order) => order.id == id);
+    if (index == -1) return;
+
+    final order = _orders[index];
+    if (order.isArchived) return;
+    _orders[index] = _settledOrder(order);
     notifyListeners();
   }
 
@@ -137,22 +141,7 @@ class OrderStore extends ChangeNotifier {
       final order = _orders[i];
       if (!idSet.contains(order.id) || order.isArchived) continue;
 
-      final nodes = order.nodePresetSnapshot.nodes;
-      final finalNodeId =
-          nodes.isEmpty ? order.currentNodeId : nodes.last.id;
-
-      _orders[i] = order.copyWith(
-        currentNodeId: finalNodeId,
-        currentNodeProgress: 0,
-        completedAt: order.completedAt ?? now,
-        settledAt: now,
-        settledIncome: order.realIncome,
-        archiveOutcome: OrderArchiveOutcome.successful,
-        clearSettlementNodeId: true,
-        clearCustomRefundAmount: true,
-        isArchived: true,
-        isPinned: false,
-      );
+      _orders[i] = _settledOrder(order, now: now);
     }
     notifyListeners();
   }

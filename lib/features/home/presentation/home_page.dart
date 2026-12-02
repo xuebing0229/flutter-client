@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../../app/app_theme.dart';
 import '../../../core/account/account_models.dart';
 import '../../../core/account/account_store.dart';
 import '../../../core/changelog/adventurer_news.dart';
@@ -780,10 +781,6 @@ class _HomePageState extends State<HomePage>
     return null;
   }
 
-  Color _desktopPetOnColor(Color color) {
-    return color.computeLuminance() > 0.48 ? Colors.black : Colors.white;
-  }
-
   ColorScheme _desktopPetColorScheme() {
     final brightness = switch (widget.themeStore.mode) {
       ThemeMode.light => Brightness.light,
@@ -791,42 +788,8 @@ class _HomePageState extends State<HomePage>
       ThemeMode.system =>
         WidgetsBinding.instance.platformDispatcher.platformBrightness,
     };
-    final palette = widget.themeStore.palette;
-    final colors = palette.previewColors;
-    final primary = colors.first;
-    final secondary = colors.length > 1 ? colors[1] : primary;
-    final tertiary = colors.length > 2 ? colors[2] : secondary;
-    final primaryContainer = colors.length > 3 ? colors[3] : primary;
-    final secondaryContainer = colors.length > 4 ? colors[4] : secondary;
-    final tertiaryContainer = colors.length > 2 ? colors.last : primary;
-    final base = ColorScheme.fromSeed(
-      seedColor: brightness == Brightness.dark
-          ? palette.effectiveDarkSeed
-          : palette.lightSeed,
-      brightness: brightness,
-    );
-
-    return base.copyWith(
-      primary: primary,
-      onPrimary: _desktopPetOnColor(primary),
-      primaryContainer: primaryContainer,
-      onPrimaryContainer: _desktopPetOnColor(primaryContainer),
-      secondary: secondary,
-      onSecondary: _desktopPetOnColor(secondary),
-      secondaryContainer: secondaryContainer,
-      onSecondaryContainer: _desktopPetOnColor(secondaryContainer),
-      tertiary: tertiary,
-      onTertiary: _desktopPetOnColor(tertiary),
-      tertiaryContainer: tertiaryContainer,
-      onTertiaryContainer: _desktopPetOnColor(tertiaryContainer),
-      surface: base.surface,
-      onSurface: base.onSurface,
-      surfaceContainerHighest: base.surfaceContainerHighest,
-      onSurfaceVariant: base.onSurfaceVariant,
-      outline: base.outline,
-      outlineVariant: base.outlineVariant,
-      inversePrimary: primary,
-      surfaceTint: Colors.transparent,
+    return GuildAppTheme.scheme(
+      widget.themeStore, brightness, useSemanticColors: false,
     );
   }
 

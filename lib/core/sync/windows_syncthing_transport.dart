@@ -357,17 +357,7 @@ class WindowsSyncthingTransport {
       );
     }
 
-    final folders = _jsonList(
-      await _request('GET', '/rest/config/folders', apiKey: apiKey),
-    );
-    Map<String, dynamic>? folder;
-    for (final item in folders) {
-      final map = _asMap(item);
-      if (map['id'] == folderId) {
-        folder = Map<String, dynamic>.from(map);
-        break;
-      }
-    }
+    final folder = await _findConfiguredFolder(folderId, apiKey);
     if (folder == null) {
       throw StateError('同步目录尚未准备好');
     }
@@ -406,17 +396,7 @@ class WindowsSyncthingTransport {
     final normalizedId = deviceId.trim();
     if (normalizedId.isEmpty) return;
 
-    final folders = _jsonList(
-      await _request('GET', '/rest/config/folders', apiKey: apiKey),
-    );
-    Map<String, dynamic>? folder;
-    for (final item in folders) {
-      final map = _asMap(item);
-      if (map['id'] == folderId) {
-        folder = Map<String, dynamic>.from(map);
-        break;
-      }
-    }
+    final folder = await _findConfiguredFolder(folderId, apiKey);
     if (folder == null) return;
 
     final devices = <dynamic>[
@@ -645,23 +625,28 @@ class WindowsSyncthingTransport {
     return !await _profileProcessesRunning() && !await _ping(apiKey);
   }
 
+  Future<Map<String, dynamic>?> _findConfiguredFolder(
+    String folderId, String apiKey,
+  ) async {
+    final folders = _jsonList(
+      await _request('GET', '/rest/config/folders', apiKey: apiKey),
+    );
+    for (final item in folders) {
+      final map = _asMap(item);
+      if (map['id'] == folderId) {
+        return Map<String, dynamic>.from(map);
+      }
+    }
+    return null;
+  }
+
   Future<void> _configureFolder({
     required String folderId,
     required String label,
     required String folderPath,
   }) async {
     final apiKey = await _ensureApiKey();
-    final folders = _jsonList(
-      await _request('GET', '/rest/config/folders', apiKey: apiKey),
-    );
-    Map<String, dynamic>? existing;
-    for (final item in folders) {
-      final map = _asMap(item);
-      if (map['id'] == folderId) {
-        existing = Map<String, dynamic>.from(map);
-        break;
-      }
-    }
+    final existing = await _findConfiguredFolder(folderId, apiKey);
 
     if (existing == null) {
       final payload = _jsonMap(

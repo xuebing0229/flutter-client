@@ -254,7 +254,10 @@ class _WebAccountEntryPage extends StatelessWidget {
       onRemoveAccount: (account) => _remove(context, account),
       onActivate: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => _WebActivationPage(store: store),
+          builder: (routeContext) => AccountActivationView(
+            onActivate: store.activate,
+            onActivated: () => Navigator.of(routeContext).popUntil((route) => route.isFirst),
+          ),
         ),
       ),
       onJoin: importing
@@ -283,28 +286,6 @@ class _WebAccountEntryPage extends StatelessWidget {
   }
 }
 
-class _WebActivationPage extends StatelessWidget {
-  const _WebActivationPage({required this.store});
-
-  final WebAccountStore store;
-
-  @override
-  Widget build(BuildContext context) {
-    return AccountActivationView(
-      onActivate: ({
-        required activationCode,
-        required accountName,
-        required password,
-      }) => store.activate(
-        activationCode: activationCode,
-        accountName: accountName,
-        password: password,
-      ),
-      onActivated: () => Navigator.of(context).popUntil((route) => route.isFirst),
-    );
-  }
-}
-
 class _WebLoginPage extends StatelessWidget {
   const _WebLoginPage({required this.store});
 
@@ -314,13 +295,7 @@ class _WebLoginPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return AccountLoginView(
       initialAccountName: store.accountName ?? '',
-      onLogin: ({
-        required accountName,
-        required password,
-      }) => store.unlock(
-        accountName: accountName,
-        password: password,
-      ),
+      onLogin: store.unlock,
       onChooseOther: store.returnToAccountChooser,
       onRemove: () => _remove(context),
     );

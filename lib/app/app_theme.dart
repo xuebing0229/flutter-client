@@ -15,8 +15,9 @@ class GuildAppTheme {
 
   static ColorScheme scheme(
     AppThemeStore store,
-    Brightness brightness,
-  ) {
+    Brightness brightness, {
+    bool useSemanticColors = true,
+  }) {
     final palette = store.palette;
     final colors = palette.previewColors;
     final primary = colors.first;
@@ -30,7 +31,7 @@ class GuildAppTheme {
         colors.length > 2 ? colors.last : primary;
 
     final dark = brightness == Brightness.dark;
-    final semantic = palette.semanticColorsFor(brightness);
+    final semantic = useSemanticColors ? palette.semanticColorsFor(brightness) : null;
     final base = ColorScheme.fromSeed(
       seedColor: dark ? palette.effectiveDarkSeed : palette.lightSeed,
       brightness: brightness,
