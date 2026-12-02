@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/account/account_models.dart';
@@ -196,7 +197,7 @@ class _AccountActivationViewState extends State<AccountActivationView> {
       if (!mounted) return;
       widget.onActivated();
     } on FormatException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = userErrorMessage(error));
     } catch (_) {
       if (mounted) setState(() => _error = '注册激活失败，请检查激活码后重试。');
     } finally {
@@ -407,7 +408,7 @@ class _AccountLoginViewState extends State<AccountLoginView> {
     try {
       await widget.onRemove();
     } catch (error) {
-      if (mounted) setState(() => _error = '移除本机账号失败：$error');
+      if (mounted) setState(() => _error = userErrorMessage(error, action: '移除本机账号失败'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -881,7 +882,7 @@ class _AccountCredentialCardState extends State<AccountCredentialCard> {
     } on FormatException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error.message)));
+          .showSnackBar(SnackBar(content: Text(userErrorMessage(error))));
     }
   }
 
@@ -1011,7 +1012,7 @@ class _AccountCredentialCardState extends State<AccountCredentialCard> {
     } on FormatException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error.message)));
+          .showSnackBar(SnackBar(content: Text(userErrorMessage(error))));
     }
   }
 
@@ -1390,7 +1391,7 @@ Future<void> removeLocalAccountWithConfirmation(
   } catch (error) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('移除本机账号失败：$error')),
+      SnackBar(content: Text(userErrorMessage(error, action: '移除本机账号失败'))),
     );
   }
 }
