@@ -7,8 +7,8 @@ import 'full_backup_logic.dart';
 /// Asset references use the same paths as the native complete ZIP.
 Set<String> backupAssetPaths(AppBackupData? backup) => {
   if (backup != null) ...[
-    for (final reference in backupReferenceImages(backup))
-      reference.image.relativePath,
+    for (final image in backupWorkspaceImages(backup))
+      image.relativePath,
     ...BackupAssetRules.desktopPetAssetPaths(backup.settings['desktopPetBackup']),
   ],
 };
