@@ -1,4 +1,9 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
+
+import '../../features/orders/data/order_reference_image_store.dart';
 
 import 'app_theme_background.dart';
 import 'app_theme_palette.dart';
@@ -16,6 +21,11 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
   String? _imageBackgroundBase64;
   String? _imageBackgroundName;
   int _imageFontColorValue = defaultImageFontColorValue;
+  String? _imageThemeAccountId;
+  ThemeBackgroundAsset? _workspaceBackground;
+  bool _workspaceImageThemeKnown = false;
+  Future<void>? _backgroundRead;
+  final _backgroundAssets = OrderReferenceImageStore();
   final List<AppThemePalette> _customPalettes = <AppThemePalette>[];
 
   ThemeMode get mode => _mode;
@@ -28,6 +38,17 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
   String? get imageBackgroundName => _imageBackgroundName;
   int get imageFontColorValue => _imageFontColorValue;
   Color get imageFontColor => Color(_imageFontColorValue);
+  String? get workspaceBackgroundPath => _workspaceBackground?.path;
+
+  Map<String, dynamic>? get workspaceImageTheme => !_workspaceImageThemeKnown
+      ? null
+      : <String, dynamic>{
+          'appearanceMode': _appearanceMode.id,
+          'imageBackgroundMode': _imageBackgroundMode.id,
+          'imageFitMode': _imageFitMode.id,
+          'imageFontColorValue': _imageFontColorValue,
+          'asset': _workspaceBackground?.toJson(),
+        };
   bool get hasImageBackground =>
       _imageBackgroundBase64 != null && _imageBackgroundBase64!.isNotEmpty;
   bool get isImageThemeActive =>
@@ -110,6 +131,11 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
       final imageName = raw['imageBackgroundName'];
       _imageBackgroundName =
           imageName is String && imageName.isNotEmpty ? imageName : null;
+      _imageThemeAccountId = raw['imageThemeAccountId'] as String?;
+      _workspaceImageThemeKnown = raw['workspaceImageThemeKnown'] == true;
+      _workspaceBackground = ThemeBackgroundAsset.fromJson(
+        raw['workspaceBackground'],
+      );
       final imageFont = raw['imageFontColorValue'];
       _imageFontColorValue =
           imageFont is int ? imageFont : defaultImageFontColorValue;
@@ -123,6 +149,9 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
       _imageBackgroundBase64 = null;
       _imageBackgroundName = null;
       _imageFontColorValue = defaultImageFontColorValue;
+      _imageThemeAccountId = null;
+      _workspaceImageThemeKnown = false;
+      _workspaceBackground = null;
       _customPalettes.clear();
     }
     notifyListeners();
@@ -168,6 +197,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
   Future<void> setAppearanceMode(AppAppearanceMode mode) async {
     if (_appearanceMode == mode) return;
     _appearanceMode = mode;
+    _workspaceImageThemeKnown = true;
     notifyListeners();
     await persistTheme(_snapshot());
   }
@@ -175,6 +205,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
   Future<void> setImageBackgroundMode(AppImageBackgroundMode mode) async {
     if (_imageBackgroundMode == mode) return;
     _imageBackgroundMode = mode;
+    _workspaceImageThemeKnown = true;
     notifyListeners();
     await persistTheme(_snapshot());
   }
@@ -182,6 +213,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
   Future<void> setImageFitMode(AppImageFitMode mode) async {
     if (_imageFitMode == mode) return;
     _imageFitMode = mode;
+    _workspaceImageThemeKnown = true;
     notifyListeners();
     await persistTheme(_snapshot());
   }
@@ -189,6 +221,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
   Future<void> setImageFontColorValue(int value) async {
     if (_imageFontColorValue == value) return;
     _imageFontColorValue = value;
+    _workspaceImageThemeKnown = true;
     notifyListeners();
     await persistTheme(_snapshot());
   }
@@ -201,16 +234,115 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
     if (normalized.isEmpty) {
       throw const FormatException('图片主题背景不能为空。');
     }
+    final resolvedName = name.trim().isEmpty ? '背景图' : name.trim();
+    final accountId = _imageThemeAccountId;
+    if (accountId != null) {
+      final bytes = base64Decode(normalized);
+      final path = 'assets/theme-backgrounds/'
+          '${DateTime.now().microsecondsSinceEpoch}-'
+          '${Random.secure().nextInt(0x7fffffff).toRadixString(36)}.img';
+      await _backgroundAssets.writeAssetBytes(
+        accountId: accountId, relativePath: path, bytes: bytes,
+      );
+      if (_imageThemeAccountId != accountId) return;
+      _workspaceBackground = ThemeBackgroundAsset(
+        path: path, name: resolvedName, sizeBytes: bytes.length,
+      );
+    }
+    _workspaceImageThemeKnown = true;
     _imageBackgroundBase64 = normalized;
-    _imageBackgroundName = name.trim().isEmpty ? '背景图' : name.trim();
+    _imageBackgroundName = resolvedName;
     notifyListeners();
     await persistTheme(_snapshot());
   }
 
   Future<void> clearImageBackground() async {
-    if (_imageBackgroundBase64 == null && _imageBackgroundName == null) return;
+    if (_imageBackgroundBase64 == null && _workspaceBackground == null) return;
+    _workspaceImageThemeKnown = true;
+    _workspaceBackground = null;
     _imageBackgroundBase64 = null;
     _imageBackgroundName = null;
+    notifyListeners();
+    await persistTheme(_snapshot());
+  }
+
+  /// Bind the shared background to the active account before restoring its
+  /// workspace. A legacy locally chosen image is adopted once on upgrade.
+  Future<void> bindWorkspaceImageTheme(
+    String accountId, {required bool migrateLegacy}
+  ) async {
+    if (_imageThemeAccountId == accountId) return;
+    final legacy = _imageThemeAccountId == null &&
+        migrateLegacy && hasImageBackground;
+    _imageThemeAccountId = accountId;
+    _workspaceBackground = null;
+    if (legacy) {
+      await setImageBackground(
+        base64: _imageBackgroundBase64!, name: _imageBackgroundName ?? '背景图',
+      );
+      return;
+    }
+    _workspaceImageThemeKnown = false;
+    _appearanceMode = AppAppearanceMode.color;
+    _imageBackgroundMode = AppImageBackgroundMode.glass;
+    _imageFitMode = AppImageFitMode.fit;
+    _imageFontColorValue = defaultImageFontColorValue;
+    _imageBackgroundBase64 = null;
+    _imageBackgroundName = null;
+    notifyListeners();
+    await persistTheme(_snapshot());
+  }
+
+  Future<void> applyWorkspaceImageTheme(Object? raw) async {
+    if (raw is! Map ||
+        raw['appearanceMode'] is! String ||
+        raw['imageBackgroundMode'] is! String ||
+        raw['imageFitMode'] is! String ||
+        raw['imageFontColorValue'] is! int) {
+      throw const FormatException('同步背景设置格式无效。');
+    }
+    final asset = ThemeBackgroundAsset.fromJson(raw['asset']);
+    final sameAsset = asset?.path == _workspaceBackground?.path;
+    _workspaceImageThemeKnown = true;
+    _appearanceMode = AppAppearanceMode.byId(raw['appearanceMode'] as String);
+    _imageBackgroundMode = AppImageBackgroundMode.byId(
+      raw['imageBackgroundMode'] as String,
+    );
+    _imageFitMode = AppImageFitMode.byId(raw['imageFitMode'] as String);
+    _imageFontColorValue = raw['imageFontColorValue'] as int;
+    _workspaceBackground = asset;
+    if (!sameAsset || asset == null) _imageBackgroundBase64 = null;
+    _imageBackgroundName = asset?.name;
+    notifyListeners();
+    await persistTheme(_snapshot());
+    await refreshWorkspaceImageTheme();
+  }
+
+  /// The metadata can arrive before the actual image. Keep that metadata
+  /// authoritative and load the image when the existing asset sync delivers it.
+  Future<void> refreshWorkspaceImageTheme() {
+    final accountId = _imageThemeAccountId;
+    final asset = _workspaceBackground;
+    if (accountId == null || asset == null || hasImageBackground) {
+      return Future<void>.value();
+    }
+    return _backgroundRead ??= _loadWorkspaceBackground(accountId, asset)
+        .whenComplete(() => _backgroundRead = null);
+  }
+
+  Future<void> _loadWorkspaceBackground(
+    String accountId, ThemeBackgroundAsset asset,
+  ) async {
+    final bytes = await _backgroundAssets.readAssetBytes(
+      accountId: accountId, relativePath: asset.path,
+    );
+    if (bytes == null) return;
+    if (bytes.length != asset.sizeBytes) {
+      throw const FormatException('背景图片文件不完整。');
+    }
+    if (_imageThemeAccountId != accountId ||
+        _workspaceBackground?.path != asset.path) return;
+    _imageBackgroundBase64 = base64Encode(bytes);
     notifyListeners();
     await persistTheme(_snapshot());
   }
@@ -300,6 +432,9 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
         if (_imageBackgroundName != null)
           'imageBackgroundName': _imageBackgroundName,
         'imageFontColorValue': _imageFontColorValue,
+        'imageThemeAccountId': _imageThemeAccountId,
+        'workspaceImageThemeKnown': _workspaceImageThemeKnown,
+        'workspaceBackground': _workspaceBackground?.toJson(),
       };
 
   Future<Map<String, dynamic>?> readPersistedTheme();
