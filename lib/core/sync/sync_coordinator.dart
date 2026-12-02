@@ -1328,7 +1328,12 @@ class SyncCoordinator extends ChangeNotifier {
 
   Future<void> _refreshTransportStatus() async {
     try {
-      _transportStatus = await _bridge.status(accountId: accountId);
+      final status = await _bridge.status(accountId: accountId);
+      if (!listEquals(status.folderErrors, _transportStatus.folderErrors) &&
+          status.folderErrors.isNotEmpty) {
+        debugPrint('同步目录诊断：${status.folderErrors.join('; ')}');
+      }
+      _transportStatus = status;
       final ownTransportId = _transportStatus.deviceId?.trim();
       if (ownTransportId != null && ownTransportId.isNotEmpty) {
         final canonicalDeviceId =
