@@ -32,6 +32,7 @@ class WorkspaceSettingsCodec {
     Map<AppFeature, bool> featureOverrides = const <AppFeature, bool>{},
   }) {
     final features = featureStore.toJson();
+    final imageTheme = themeStore.workspaceImageTheme;
     return <String, dynamic>{
       ...retainedSettings,
       'id': 'app',
@@ -39,7 +40,7 @@ class WorkspaceSettingsCodec {
       'themePaletteId': themeStore.paletteId,
       'customThemePalettes': themeStore.exportCustomPalettes(),
       'uiStyle': themeStore.style.id,
-      if (themeStore.workspaceImageTheme case final imageTheme?)
+      if (imageTheme != null)
         'imageTheme': imageTheme,
       'pricingAdjustmentPresets': pricingPresetStore.toJson(),
       'receiptStyle': receiptStyleStore.toJson(),
