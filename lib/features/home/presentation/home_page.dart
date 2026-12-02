@@ -1408,18 +1408,8 @@ class _ForegroundSyncProgressPopup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final completion = ((progress['completion'] as num?)?.toDouble() ?? 0)
-        .clamp(0, 100)
-        .toDouble();
-    final percent = completion >= 99.95
-        ? '100%'
-        : '${completion.toStringAsFixed(1)}%';
-    final direction = progress['direction']?.toString();
-    final deviceName = progress['deviceName']?.toString().trim() ?? '';
-    final remoteState = progress['remoteState']?.toString().trim();
-    final repairingHandshake =
-        remoteState == 'notSharing' || remoteState == 'paused';
-    final peerLabel = deviceName.isEmpty ? '另一台设备' : '「$deviceName」';
+    final (:completion, :percent, :direction, :remoteState,
+      :repairingHandshake, :peerLabel) = readSyncProgress(progress);
     final title = repairingHandshake ? '正在修复同步通道' : '正在同步 $percent';
     final subtitle = remoteState == 'paused'
         ? '$peerLabel 已连接，但同步目录处于暂停状态，正在恢复'

@@ -539,6 +539,14 @@ class ScreenshotLayoutParser {
     );
   }
 
+  static double? _readExplicitPrice(String text) {
+    final normalized = text.trim().replaceFirst(
+      RegExp(r'^[yY](?=\s*\d)'), '¥',
+    );
+    final matched = _money.firstMatch(normalized);
+    return matched == null ? null : double.tryParse(matched.group(1)!);
+  }
+
   static (double, ScreenshotTextLine)? _findDetailPrice(
     List<ScreenshotTextLine> lines, {required double paymentY}) {
     // The workbench layout can show both "已付" and "总额". The commission
@@ -561,14 +569,8 @@ class ScreenshotLayoutParser {
           line.left >= label.left).toList()
         ..sort((a, b) => a.left.compareTo(b.left));
       for (final line in sameRow) {
-        final normalized = line.text.trim().replaceFirst(
-          RegExp(r'^[yY](?=\s*\d)'), '¥',
-        );
-        final matched = _money.firstMatch(normalized);
-        if (matched != null) {
-          final value = double.tryParse(matched.group(1)!);
-          if (value != null) return (value, line);
-        }
+        final amount = _readExplicitPrice(line.text);
+        if (amount != null) return (amount, line);
         final bare = double.tryParse(line.text.trim());
         if (bare != null && bare >= 0 && bare <= 10000000) {
           return (bare, line);
@@ -578,14 +580,8 @@ class ScreenshotLayoutParser {
 
     final explicitAmounts = <(double, ScreenshotTextLine)>[];
     for (final line in nearby) {
-      final normalized = line.text.trim().replaceFirst(
-        RegExp(r'^[yY](?=\s*\d)'), '¥',
-      );
-      final matched = _money.firstMatch(normalized);
-      if (matched != null) {
-        final value = double.tryParse(matched.group(1)!);
-        if (value != null) explicitAmounts.add((value, line));
-      }
+      final amount = _readExplicitPrice(line.text);
+      if (amount != null) explicitAmounts.add((amount, line));
     }
     if (nearby.any((line) => line.text.contains('已付')) &&
         explicitAmounts.length >= 2) {

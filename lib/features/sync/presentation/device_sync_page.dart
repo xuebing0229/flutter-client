@@ -224,20 +224,13 @@ class _SyncTransferProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final completion = ((progress['completion'] as num?)?.toDouble() ?? 0)
-        .clamp(0, 100)
-        .toDouble();
+    final (:completion, percent: percentText, :direction, :remoteState,
+      :repairingHandshake, :peerLabel) = readSyncProgress(progress);
     final globalBytes = (progress['globalBytes'] as num?)?.toInt() ?? 0;
     final needBytes = (progress['needBytes'] as num?)?.toInt() ?? 0;
     final completedBytes = globalBytes > needBytes
         ? globalBytes - needBytes
         : 0;
-    final deviceName = progress['deviceName']?.toString().trim() ?? '';
-    final direction = progress['direction']?.toString();
-    final remoteState = progress['remoteState']?.toString().trim();
-    final repairingHandshake =
-        remoteState == 'notSharing' || remoteState == 'paused';
-    final peerLabel = deviceName.isEmpty ? '另一台设备' : '「$deviceName」';
     final completed = completion >= 99.95 && needBytes <= 0;
     final title = repairingHandshake
         ? remoteState == 'paused'
@@ -248,9 +241,6 @@ class _SyncTransferProgress extends StatelessWidget {
         : direction == 'sending'
         ? '正在同步到$peerLabel'
         : '本机正在接收数据';
-    final percentText = completion >= 99.95
-        ? '100%'
-        : '${completion.toStringAsFixed(1)}%';
 
     return Container(
       width: double.infinity,

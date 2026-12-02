@@ -207,3 +207,21 @@ bool hasVisibleSyncProgress(Map<String, dynamic>? progress) {
   final unfinished = completion < 99.95 || needBytes > 0 || needItems > 0;
   return hasData && unfinished;
 }
+
+({double completion, String percent, String? direction, String? remoteState,
+  bool repairingHandshake, String peerLabel}) readSyncProgress(
+    Map<String, dynamic> progress,
+) {
+  final completion = ((progress['completion'] as num?)?.toDouble() ?? 0)
+      .clamp(0, 100).toDouble();
+  final deviceName = progress['deviceName']?.toString().trim() ?? '';
+  final remoteState = progress['remoteState']?.toString().trim();
+  return (
+    completion: completion,
+    percent: completion >= 99.95 ? '100%' : '${completion.toStringAsFixed(1)}%',
+    direction: progress['direction']?.toString(),
+    remoteState: remoteState,
+    repairingHandshake: remoteState == 'notSharing' || remoteState == 'paused',
+    peerLabel: deviceName.isEmpty ? '另一台设备' : '「$deviceName」',
+  );
+}

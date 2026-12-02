@@ -1110,6 +1110,54 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
     }
   }
 
+  Widget _buildOrderCard(QueueOrder order, {
+    bool compact = false,
+    OrderSummaryCardCompactLayout? compactLayout,
+  }) {
+    return SpotlightTarget(
+      targetKey: _orderTargetKey(order),
+      child: OrderSummaryCard(
+      nodeProgressKey: widget.guideProgressKeyFor(order),
+      confirmNodeKey: widget.guideConfirmNodeKeyFor(order),
+      order: order,
+      compactLayout: compactLayout,
+      hasSyncConflict: widget
+          .syncCoordinator
+          .conflictedOrderIds
+          .contains(order.id),
+      compact: compact,
+      onTap: () => _openOrder(order),
+      onLongPress: () => _showQuickActions(order),
+      showClient: widget.featureStore.clientInfo,
+      showTags: widget.featureStore.customTags,
+      showNodeProgress: widget.featureStore.nodeProgress,
+      onConfirmNode:
+          order.isCompleted ||
+              order.nodePresetSnapshot.nodes.isEmpty
+          ? null
+          : () => _confirmNode(order),
+      onDecreaseNodeProgress:
+          !widget.featureStore.nodeProgress ||
+              order.isCompleted ||
+              order.currentNodeId == notStartedNodeId
+          ? null
+          : () => widget.store.adjustCurrentNodeProgress(
+              order.id,
+              -10,
+            ),
+      onIncreaseNodeProgress:
+          !widget.featureStore.nodeProgress ||
+              order.isCompleted ||
+              order.currentNodeId == notStartedNodeId
+          ? null
+          : () => widget.store.adjustCurrentNodeProgress(
+              order.id,
+              10,
+            ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -1311,48 +1359,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                           rowIndices: rowIndices,
                           cardWidth: cardWidth,
                         );
-                        return SpotlightTarget(
-                          targetKey: _orderTargetKey(order),
-                          child: OrderSummaryCard(
-                          nodeProgressKey: widget.guideProgressKeyFor(order),
-                          confirmNodeKey: widget.guideConfirmNodeKeyFor(order),
-                          order: order,
-                          compactLayout: compactLayout,
-                          hasSyncConflict: widget
-                              .syncCoordinator
-                              .conflictedOrderIds
-                              .contains(order.id),
-                          compact: true,
-                          onTap: () => _openOrder(order),
-                          onLongPress: () => _showQuickActions(order),
-                          showClient: widget.featureStore.clientInfo,
-                          showTags: widget.featureStore.customTags,
-                          showNodeProgress: widget.featureStore.nodeProgress,
-                          onConfirmNode:
-                              order.isCompleted ||
-                                  order.nodePresetSnapshot.nodes.isEmpty
-                              ? null
-                              : () => _confirmNode(order),
-                          onDecreaseNodeProgress:
-                              !widget.featureStore.nodeProgress ||
-                                  order.isCompleted ||
-                                  order.currentNodeId == notStartedNodeId
-                              ? null
-                              : () => widget.store.adjustCurrentNodeProgress(
-                                  order.id,
-                                  -10,
-                                ),
-                          onIncreaseNodeProgress:
-                              !widget.featureStore.nodeProgress ||
-                                  order.isCompleted ||
-                                  order.currentNodeId == notStartedNodeId
-                              ? null
-                              : () => widget.store.adjustCurrentNodeProgress(
-                                  order.id,
-                                  10,
-                                ),
-                          ),
-                        );
+                        return _buildOrderCard(order, compact: true, compactLayout: compactLayout);
                       },
                     )
                   : CollectionScrollView(
@@ -1368,46 +1375,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                       separatorBuilder: (_, __) => const SizedBox(height: 10),
                       itemBuilder: (context, index) {
                         final order = orders[index];
-                        return SpotlightTarget(
-                          targetKey: _orderTargetKey(order),
-                          child: OrderSummaryCard(
-                          nodeProgressKey: widget.guideProgressKeyFor(order),
-                          confirmNodeKey: widget.guideConfirmNodeKeyFor(order),
-                          order: order,
-                          hasSyncConflict: widget
-                              .syncCoordinator
-                              .conflictedOrderIds
-                              .contains(order.id),
-                          onTap: () => _openOrder(order),
-                          onLongPress: () => _showQuickActions(order),
-                          showClient: widget.featureStore.clientInfo,
-                          showTags: widget.featureStore.customTags,
-                          showNodeProgress: widget.featureStore.nodeProgress,
-                          onConfirmNode:
-                              order.isCompleted ||
-                                  order.nodePresetSnapshot.nodes.isEmpty
-                              ? null
-                              : () => _confirmNode(order),
-                          onDecreaseNodeProgress:
-                              !widget.featureStore.nodeProgress ||
-                                  order.isCompleted ||
-                                  order.currentNodeId == notStartedNodeId
-                              ? null
-                              : () => widget.store.adjustCurrentNodeProgress(
-                                  order.id,
-                                  -10,
-                                ),
-                          onIncreaseNodeProgress:
-                              !widget.featureStore.nodeProgress ||
-                                  order.isCompleted ||
-                                  order.currentNodeId == notStartedNodeId
-                              ? null
-                              : () => widget.store.adjustCurrentNodeProgress(
-                                  order.id,
-                                  10,
-                                ),
-                          ),
-                        );
+                        return _buildOrderCard(order);
                       },
                       ),
                     );

@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../shared/presentation/workspace_stats_card.dart';
 import '../../shared/presentation/collection_widgets.dart';
 
 import '../../../core/desktop_pet/desktop_pet_service.dart';
-import '../../../core/theme/guild_visual_theme.dart';
 import '../../focus/presentation/focus_panel.dart';
 import '../../focus/state/focus_store.dart';
 import '../../orders/domain/queue_order.dart';
@@ -730,7 +730,7 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
               const SizedBox(height: 14),
             ],
               if (!widget.showDesktopPet && widget.showFocus) ...[
-                _InfoCard(
+                WorkspaceInfoCard(
                   child: Text(
                     Platform.isWindows
                         ? '桌宠当前已关闭，这里只保留专注计时与专注记录；重新开启桌宠后，桌宠设置会回到同一个板块。'
@@ -743,7 +743,7 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
                 const SizedBox(height: 14),
               ],
               if (widget.showDesktopPet && !widget.showFocus) ...[
-                _InfoCard(
+                WorkspaceInfoCard(
                   child: Text(
                     '专注计时当前已关闭，这里只显示桌宠设置。已有专注记录不会删除，重新开启后会恢复。',
                     style: TextStyle(
@@ -2139,21 +2139,9 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = GuildStyleTheme.of(context);
-    final radius =
-        style.isClassic ? BorderRadius.circular(18) : style.cardBorderRadius;
-    return GuildStyledSurface(
-      role: GuildSurfaceRole.content,
-      borderRadius: radius,
-      backdropAvailable: style.isGlass,
-      child: Material(
-        color: style.isClassic
-            ? Theme.of(context).colorScheme.surface
-            : Colors.transparent,
-        borderRadius: radius,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-          child: Column(
+    return WorkspaceStatsCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
@@ -2183,37 +2171,9 @@ class _Section extends StatelessWidget {
               const SizedBox(height: 8),
               ...children,
             ],
-          ),
-        ),
       ),
     );
   }
 }
 
-class _InfoCard extends StatelessWidget {
-  const _InfoCard({required this.child});
 
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = GuildStyleTheme.of(context);
-    final radius =
-        style.isClassic ? BorderRadius.circular(16) : style.surfaceBorderRadius;
-    return GuildStyledSurface(
-      role: GuildSurfaceRole.inset,
-      borderRadius: radius,
-      backdropAvailable: style.isGlass,
-      child: Material(
-        color: style.isClassic
-            ? Theme.of(context).colorScheme.surfaceContainerLow
-            : Colors.transparent,
-        borderRadius: radius,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: child,
-        ),
-      ),
-    );
-  }
-}

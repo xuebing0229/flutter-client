@@ -1,11 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../shared/presentation/workspace_stats_card.dart';
 
 import '../../../core/features/app_feature_store.dart';
 import '../../shared/presentation/layout_spacing.dart';
 import '../../shared/presentation/spotlight_guide.dart';
 import '../../../core/notifications/order_deadline_reminder_service.dart';
-import '../../../core/theme/guild_visual_theme.dart';
 import 'reminder_background_guide.dart';
 
 class FeatureTogglePage extends StatelessWidget {
@@ -81,7 +81,7 @@ class FeatureTogglePage extends StatelessWidget {
               right: 16,
             ),
             children: [
-              _InfoCard(
+              WorkspaceInfoCard(
                 child: Text(
                   '关闭只会隐藏功能和入口，不会删除已有数据。以后重新打开，原来的内容还会保留。',
                   style: TextStyle(
@@ -265,21 +265,9 @@ class _FeatureSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = GuildStyleTheme.of(context);
-    final radius =
-        style.isClassic ? BorderRadius.circular(18) : style.cardBorderRadius;
-    return GuildStyledSurface(
-      role: GuildSurfaceRole.content,
-      borderRadius: radius,
-      backdropAvailable: style.isGlass,
-      child: Material(
-        color: style.isClassic
-            ? Theme.of(context).colorScheme.surface
-            : Colors.transparent,
-        borderRadius: radius,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 14, 10, 8),
-          child: Column(
+    return WorkspaceStatsCard(
+      padding: const EdgeInsets.fromLTRB(10, 14, 10, 8),
+      child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
@@ -295,8 +283,6 @@ class _FeatureSection extends StatelessWidget {
               const SizedBox(height: 6),
               ...children,
             ],
-          ),
-        ),
       ),
     );
   }
@@ -339,27 +325,4 @@ class _FeatureSwitch extends StatelessWidget {
   }
 }
 
-class _InfoCard extends StatelessWidget {
-  const _InfoCard({required this.child});
 
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = GuildStyleTheme.of(context);
-    final radius =
-        style.isClassic ? BorderRadius.circular(16) : style.surfaceBorderRadius;
-    return GuildStyledSurface(
-      role: GuildSurfaceRole.inset,
-      borderRadius: radius,
-      backdropAvailable: style.isGlass,
-      child: Material(
-        color: style.isClassic
-            ? Theme.of(context).colorScheme.surfaceContainerLow
-            : Colors.transparent,
-        borderRadius: radius,
-        child: Padding(padding: const EdgeInsets.all(14), child: child),
-      ),
-    );
-  }
-}
