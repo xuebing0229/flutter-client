@@ -61,8 +61,7 @@ class NativeCloudflareRecordBridge {
       await _recordStore.write(accountId: accountId, record: merged);
     }
 
-    // The existing native workspace watcher will observe these canonical
-    // records on its normal poll cycle. Keeping that hand-off asynchronous is
-    // intentional: Cloudflare never invokes or configures the native transport.
+    // The native workspace reconciles these canonical records through its
+    // existing serialized apply path before the relay requests image assets.
   }
 }
