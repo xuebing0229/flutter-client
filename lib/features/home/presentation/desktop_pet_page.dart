@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 import '../../shared/presentation/workspace_stats_card.dart';
 import '../../shared/presentation/collection_widgets.dart';
 
@@ -259,7 +260,7 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('导入失败：$error'),
+          content: Text(userErrorMessage(error, action: '导入失败')),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -275,7 +276,7 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('导入气泡图片失败：$error'),
+          content: Text(userErrorMessage(error, action: '导入气泡图片失败')),
           behavior: SnackBarBehavior.floating,
         ),
       );
