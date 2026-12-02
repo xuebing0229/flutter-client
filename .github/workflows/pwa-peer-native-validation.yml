@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - 'feat/pwa-from-beta-182'
+      - 'fix/beta-268-sync-status-zh'
   workflow_dispatch:
 
 permissions:
