@@ -365,11 +365,12 @@ class SyncthingBridge(
                 ?.optJSONArray("errors")
                 ?.let { errors ->
                     for (index in 0 until errors.length()) {
-                        val message = errors.optJSONObject(index)
-                            ?.optString("error")
-                            .orEmpty()
-                            .trim()
-                        if (message.isNotBlank()) folderErrors += message
+                        val item = errors.optJSONObject(index) ?: continue
+                        val message = item.optString("error").trim()
+                        val path = item.optString("path").trim()
+                        if (message.isNotBlank()) {
+                            folderErrors += if (path.isBlank()) message else "$path: $message"
+                        }
                     }
                 }
 
