@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -101,7 +102,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
       await _loadRevokedResidue();
       if (mounted) _message('旧设备残留已清理，可以继续添加新设备。');
     } catch (error) {
-      if (mounted) _message('清理旧设备残留失败：$error');
+      if (mounted) _message(userErrorMessage(error, action: '清理旧设备残留失败'));
     } finally {
       if (mounted) setState(() => _cleaningRevokedResidue = false);
     }
@@ -133,7 +134,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
         unawaited(_pollServer(server));
       });
     } catch (error) {
-      if (mounted) setState(() => _error = '$error');
+      if (mounted) setState(() => _error = userErrorMessage(error));
     }
   }
 
@@ -177,9 +178,9 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
       if (!mounted || source == null) return;
       await _acceptResponseFromSource(source);
     } on FormatException catch (error) {
-      if (mounted) _message(error.message);
+      if (mounted) _message(userErrorMessage(error));
     } catch (error) {
-      if (mounted) _message('读取回应二维码失败：$error');
+      if (mounted) _message(userErrorMessage(error, action: '读取回应二维码失败'));
     }
   }
 
@@ -221,9 +222,9 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
             : '新设备已确认，正在传输账号信息。请继续保持本页打开直到显示完成。',
       );
     } on FormatException catch (error) {
-      if (mounted) _message(error.message);
+      if (mounted) _message(userErrorMessage(error));
     } catch (error) {
-      if (mounted) _message('确认新设备失败：$error');
+      if (mounted) _message(userErrorMessage(error, action: '确认新设备失败'));
     } finally {
       if (mounted) setState(() => _responseBusy = false);
     }
@@ -253,7 +254,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
       }
     } catch (error) {
       if (mounted && identical(_server, server)) {
-        setState(() => _error = '完成设备加入失败：$error');
+        setState(() => _error = userErrorMessage(error, action: '完成设备加入失败'));
       }
     } finally {
       _pollBusy = false;
@@ -319,9 +320,9 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
       if (!mounted || source == null) return;
       await _pairFromSource(source);
     } on FormatException catch (error) {
-      if (mounted) _message(error.message);
+      if (mounted) _message(userErrorMessage(error));
     } catch (error) {
-      if (mounted) _message('读取设备二维码失败：$error');
+      if (mounted) _message(userErrorMessage(error, action: '读取设备二维码失败'));
     }
   }
 
@@ -334,9 +335,9 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
         _message('已添加对方；正式同步通道会继续自动连接');
       }
     } on FormatException catch (error) {
-      if (mounted) _message(error.message);
+      if (mounted) _message(userErrorMessage(error));
     } catch (error) {
-      if (mounted) _message('设备配对失败：$error');
+      if (mounted) _message(userErrorMessage(error, action: '设备配对失败'));
     } finally {
       if (mounted) setState(() => _pairingBusy = false);
     }
