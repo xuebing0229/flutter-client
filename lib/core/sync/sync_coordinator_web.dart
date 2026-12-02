@@ -381,6 +381,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
         await _flushLocalChanges();
       }
       _mergeDecodedRecords(incoming);
+      _lastError = null;
       _applyingRemote = true;
       try {
         await _applyAllRecords();
@@ -397,8 +398,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
       }
       _rebuildConflicts();
       _persistRecords();
-      _lastSuccessfulSyncAt = DateTime.now();
-      _lastError = null;
+      if (_lastError == null) _lastSuccessfulSyncAt = DateTime.now();
       if (!_disposed) notifyListeners();
     });
   }
@@ -416,6 +416,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
         deviceId: deviceId,
       );
       _records[view.kind]![view.recordId] = resolved;
+      _lastError = null;
       _applyingRemote = true;
       try {
         await _applyAllRecords();
@@ -425,8 +426,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
       _lastEntityValues = _workspaceEngine.captureEntities();
       _rebuildConflicts();
       _persistRecords();
-      _lastSuccessfulSyncAt = DateTime.now();
-      _lastError = null;
+      if (_lastError == null) _lastSuccessfulSyncAt = DateTime.now();
       if (!_disposed) notifyListeners();
     });
   }
