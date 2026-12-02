@@ -4,6 +4,8 @@ import '../web/web_platform_bridge.dart';
 import 'app_theme_store_core.dart';
 
 class AppThemeStore extends AppThemeStoreCore {
+  AppThemeStore({super.backgroundAssets});
+
   static const String _storageKey = 'adventurers-guild.pwa.theme.v2';
   static const String _imageAssetKey = 'appearance/theme-background-v1';
 
