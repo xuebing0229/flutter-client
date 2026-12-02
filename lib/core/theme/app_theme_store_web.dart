@@ -8,6 +8,7 @@ class AppThemeStore extends AppThemeStoreCore {
   static const String _imageAssetKey = 'appearance/theme-background-v1';
 
   String? _cachedImageBase64;
+  Future<void> _persistTail = Future<void>.value();
 
   @override
   Future<Map<String, dynamic>?> readPersistedTheme() async {
@@ -32,7 +33,8 @@ class AppThemeStore extends AppThemeStoreCore {
   }
 
   @override
-  Future<void> persistTheme(Map<String, dynamic> value) async {
+  Future<void> persistTheme(Map<String, dynamic> value) {
+    final operation = _persistTail.then<void>((_) async {
     try {
       final imageBase64 = value['imageBackgroundBase64'];
       final normalizedImage =
@@ -52,5 +54,8 @@ class AppThemeStore extends AppThemeStoreCore {
     } catch (_) {
       // Appearance changes remain usable for the current browser session.
     }
+    });
+    _persistTail = operation;
+    return operation;
   }
 }
