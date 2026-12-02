@@ -123,10 +123,7 @@ class ProductSummaryCard extends StatelessWidget {
                       SummaryTag(text: product.platform.label, compact: true),
                     const Spacer(),
                     if (hasSyncConflict) ...[
-                      const Tooltip(
-                        message: '有同步冲突待确认',
-                        child: _SyncConflictDot(),
-                      ),
+                      const SummarySyncConflictDot(),
                       const SizedBox(width: 7),
                     ],
                     if (product.isPinned)
@@ -165,10 +162,7 @@ class ProductSummaryCard extends StatelessWidget {
                     ),
                     if (hasSyncConflict) ...[
                       const SizedBox(width: 8),
-                      const Tooltip(
-                        message: '有同步冲突待确认',
-                        child: _SyncConflictDot(),
-                      ),
+                      const SummarySyncConflictDot(),
                     ],
                     if (product.isPinned) ...[
                       const SizedBox(width: 8),
@@ -229,28 +223,11 @@ class ProductSummaryCard extends StatelessWidget {
   }
 }
 
-class _SyncConflictDot extends StatelessWidget {
-  const _SyncConflictDot();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 9,
-      height: 9,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.tertiary,
-        shape: BoxShape.circle,
-      ),
-    );
-  }
-}
-
 String formatProductPrice(double value) {
   return value == value.roundToDouble()
       ? value.toStringAsFixed(0)
       : value.toStringAsFixed(2);
 }
-
 
 String _formatSaleTime(DateTime value) {
   String two(int number) => number.toString().padLeft(2, '0');

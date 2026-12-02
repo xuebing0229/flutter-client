@@ -77,10 +77,7 @@ class OrderOverviewSummaryCard extends StatelessWidget {
                   ),
                   const Spacer(),
                   if (hasSyncConflict) ...[
-                    const Tooltip(
-                      message: '有同步冲突待确认',
-                      child: _SyncConflictDot(),
-                    ),
+                    const SummarySyncConflictDot(),
                     const SizedBox(width: 7),
                   ],
                   if (order.isPinned)
@@ -198,10 +195,7 @@ class OrderSummaryCard extends StatelessWidget {
                       ),
                     const Spacer(),
                     if (hasSyncConflict) ...[
-                      const Tooltip(
-                        message: '有同步冲突待确认',
-                        child: _SyncConflictDot(),
-                      ),
+                      const SummarySyncConflictDot(),
                       const SizedBox(width: 7),
                     ],
                     if (order.isPinned)
@@ -250,10 +244,7 @@ class OrderSummaryCard extends StatelessWidget {
                       SummaryTag(text: order.platform.label),
                     const Spacer(),
                     if (hasSyncConflict) ...[
-                      const Tooltip(
-                        message: '有同步冲突待确认',
-                        child: _SyncConflictDot(),
-                      ),
+                      const SummarySyncConflictDot(),
                       const SizedBox(width: 7),
                     ],
                     if (order.isPinned) ...[
@@ -586,22 +577,6 @@ class _CompactDeadlineMeta extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _SyncConflictDot extends StatelessWidget {
-  const _SyncConflictDot();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 9,
-      height: 9,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.tertiary,
-        shape: BoxShape.circle,
-      ),
     );
   }
 }

@@ -361,3 +361,22 @@ class ResponsiveCardActionButton extends StatelessWidget {
     );
   }
 }
+
+class SummarySyncConflictDot extends StatelessWidget {
+  const SummarySyncConflictDot({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: '有同步冲突待确认',
+      child: Container(
+      width: 9,
+      height: 9,
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.tertiary,
+        shape: BoxShape.circle,
+      ),
+      ),
+    );
+  }
+}
