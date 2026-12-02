@@ -177,9 +177,12 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                             status.folderState == 'idle',
                       ),
                     ],
-                    if (!coordinator.syncPaused && error == null && hasPendingData) ...[
+                    if (!coordinator.syncPaused && hasPendingData) ...[
                       const SizedBox(height: 14),
-                      _SyncTransferProgress(progress: status.syncProgress!),
+                      _SyncTransferProgress(
+                        progress: status.syncProgress!,
+                        waiting: error != null || status.connectedDeviceIds.isEmpty,
+                      ),
                     ],
                     const SizedBox(height: 8),
                     SyncStatusRow(
@@ -230,9 +233,13 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
 }
 
 class _SyncTransferProgress extends StatelessWidget {
-  const _SyncTransferProgress({required this.progress});
+  const _SyncTransferProgress({
+    required this.progress,
+    required this.waiting,
+  });
 
   final Map<String, dynamic> progress;
+  final bool waiting;
 
   @override
   Widget build(BuildContext context) {
@@ -244,8 +251,10 @@ class _SyncTransferProgress extends StatelessWidget {
     final completedBytes = globalBytes > needBytes
         ? globalBytes - needBytes
         : 0;
-    final completed = completion >= 99.95 && needBytes <= 0;
-    final title = repairingHandshake
+    final completed = !hasVisibleSyncProgress(progress);
+    final title = waiting
+        ? '尚有数据未同步'
+        : repairingHandshake
         ? remoteState == 'paused'
             ? '$peerLabel 同步目录已暂停，正在恢复'
             : '$peerLabel 已连接，正在确认双向共享目录'
@@ -281,7 +290,7 @@ class _SyncTransferProgress extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           LinearProgressIndicator(
-            value: repairingHandshake ? null : completion / 100,
+            value: repairingHandshake && !waiting ? null : completion / 100,
           ),
           if (globalBytes > 0) ...[
             const SizedBox(height: 8),
