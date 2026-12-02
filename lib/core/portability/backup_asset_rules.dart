@@ -34,8 +34,19 @@ class BackupAssetRules {
         segments.skip(2).every(isSafeSegment);
   }
 
+  static bool isThemeBackgroundAssetPath(String value) {
+    final segments = value.split('/');
+    return segments.length == 3 &&
+        segments[0] == 'assets' &&
+        segments[1] == 'theme-backgrounds' &&
+        isSafeSegment(segments[2]);
+  }
+
+  static bool isWorkspaceImageAssetPath(String value) =>
+      isReferenceAssetPath(value) || isThemeBackgroundAssetPath(value);
+
   static bool isAllowedAssetPath(String value) =>
-      isReferenceAssetPath(value) || isDesktopPetAssetPath(value);
+      isWorkspaceImageAssetPath(value) || isDesktopPetAssetPath(value);
 
   static Set<String> desktopPetAssetPaths(
     Object? rawManifest, {
