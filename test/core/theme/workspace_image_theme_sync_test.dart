@@ -166,7 +166,7 @@ void main() {
       backup: backup, readAsset: (p) async => p == path ? bytes : null,
       assetSize: (asset) async => asset.length,
     );
-    expect(assets.keys, {path});
+    expect(assets.keys.toSet(), {path});
     await validateBackupReferencedAssets(
       backup: backup, archivedAssetPaths: {path},
       assetSize: (p) async => p == path ? bytes.length : null,
