@@ -1576,7 +1576,7 @@ class _WebDataPage extends StatelessWidget {
     final peerSync = peerSession.service;
     final linked = linkedAccountName != null;
     final connected = peerSync?.connected == true;
-    final error = peerSync?.lastError;
+    final error = coordinator.lastError ?? peerSync?.lastError;
 
     return GuildDeviceSyncPageLayout(
       controls: SpotlightTarget(
@@ -1628,7 +1628,7 @@ class _WebDataPage extends StatelessWidget {
             if (error != null && error.trim().isNotEmpty) ...[
               const SizedBox(height: 12),
               Text(
-                error,
+                syncErrorMessage(error),
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.error,
                 ),
