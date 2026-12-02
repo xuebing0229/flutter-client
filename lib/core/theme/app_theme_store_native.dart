@@ -6,6 +6,8 @@ import 'package:path_provider/path_provider.dart';
 import 'app_theme_store_core.dart';
 
 class AppThemeStore extends AppThemeStoreCore {
+  AppThemeStore({super.backgroundAssets});
+
   Future<void> _persistTail = Future<void>.value();
 
   Future<Directory> _dir() => getApplicationSupportDirectory();
