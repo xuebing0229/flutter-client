@@ -36,10 +36,15 @@ PublicPeerSyncService createWorkspacePublicPeerSyncService({
         for (final image in product.referenceImages) image.relativePath,
       if (themeStore.workspaceBackgroundPath case final path?) path,
     },
-    assetExists: (path) => referenceImageStore.assetExists(
-      accountId: accountId,
-      relativePath: path,
-    ),
+    assetExists: (path) async {
+      if (path == themeStore.workspaceBackgroundPath) {
+        await themeStore.refreshWorkspaceImageTheme();
+        return themeStore.hasImageBackground;
+      }
+      return referenceImageStore.assetExists(
+        accountId: accountId, relativePath: path,
+      );
+    },
     readAsset: (path) => referenceImageStore.readAssetBytes(
       accountId: accountId,
       relativePath: path,
@@ -49,7 +54,7 @@ PublicPeerSyncService createWorkspacePublicPeerSyncService({
         accountId: accountId, relativePath: path, bytes: bytes,
       );
       if (path == themeStore.workspaceBackgroundPath) {
-        await themeStore.refreshWorkspaceImageTheme();
+        await themeStore.acceptWorkspaceBackgroundBytes(accountId, path, bytes);
       }
     },
     captureImportHistory: () => importHistory.read(accountId: accountId),
