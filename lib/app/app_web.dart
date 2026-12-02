@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../core/user_error_message.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import 'app_shell.dart';
@@ -192,7 +193,7 @@ class _WebAccountGateState extends State<_WebAccountGate> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('导入失败：$error'),
+          content: Text(userErrorMessage(error, action: '导入失败')),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -595,7 +596,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
           if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('本机数据读取失败：$error'),
+              content: Text(userErrorMessage(error, action: '本机数据读取失败')),
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -784,7 +785,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('本机数据保存失败：$error'),
+          content: Text(userErrorMessage(error, action: '本机数据保存失败')),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -1136,7 +1137,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('导出失败：$error'),
+          content: Text(userErrorMessage(error, action: '导出失败')),
           behavior: SnackBarBehavior.floating,
         ),
       );
