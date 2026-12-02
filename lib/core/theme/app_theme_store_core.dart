@@ -10,6 +10,9 @@ import 'app_theme_palette.dart';
 import 'app_ui_style.dart';
 
 abstract class AppThemeStoreCore extends ChangeNotifier {
+  AppThemeStoreCore({OrderReferenceImageStore? backgroundAssets})
+      : _backgroundAssets = backgroundAssets ?? OrderReferenceImageStore();
+
   static const int defaultImageFontColorValue = 0xFFFFFFFF;
 
   ThemeMode _mode = ThemeMode.system;
@@ -25,7 +28,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
   ThemeBackgroundAsset? _workspaceBackground;
   bool _workspaceImageThemeKnown = false;
   ({String accountId, String path, Future<void> future})? _backgroundRead;
-  final _backgroundAssets = OrderReferenceImageStore();
+  final OrderReferenceImageStore _backgroundAssets;
   final List<AppThemePalette> _customPalettes = <AppThemePalette>[];
 
   ThemeMode get mode => _mode;
