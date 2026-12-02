@@ -212,6 +212,12 @@ class _HomePageState extends State<HomePage>
       final backup = await _persistence.load(accountId: widget.accountId);
       isNewAccount = backup == null;
       startupPlan = WorkspaceStartupPlan(backup);
+      await widget.themeStore.bindWorkspaceImageTheme(
+        widget.accountId,
+        migrateLegacy: backup != null &&
+            startupPlan.hasSettings &&
+            !backup.settings.containsKey('imageTheme'),
+      );
       if (backup != null) {
         _syncCoordinator.restoreSyncBaseline(
           backup.settings['syncBaselineRecords'],
@@ -514,10 +520,14 @@ class _HomePageState extends State<HomePage>
       captureAccountState: () => widget.accountStore.syncSnapshot ?? state,
       mergeAccountState: widget.accountStore.mergeSyncedState,
       exportRecords: _cloudflareRecordBridge.exportRecords,
-      mergeRecords: _cloudflareRecordBridge.mergeRecords,
+      mergeRecords: (incoming) async {
+        await _cloudflareRecordBridge.mergeRecords(incoming);
+        await _syncCoordinator.reconcilePeerRecords();
+      },
       orderStore: _orderStore,
       productStore: _productStore,
       referenceImageStore: _referenceImageStore,
+      themeStore: widget.themeStore,
       shouldTargetDevice: (device) => device.platform == 'web',
     ));
   }
@@ -546,6 +556,15 @@ class _HomePageState extends State<HomePage>
 
   void _onSyncCoordinatorChanged() {
     if (!mounted || !_ready) return;
+
+    if (widget.themeStore.workspaceBackgroundPath != null &&
+        !widget.themeStore.hasImageBackground) {
+      unawaited(widget.themeStore.refreshWorkspaceImageTheme().catchError(
+        (Object error, StackTrace stack) {
+          debugPrint('读取同步背景图片失败：$error');
+        },
+      ));
+    }
 
     if (_syncCoordinator.syncPaused) {
       _peerSession.stop();
