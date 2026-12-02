@@ -33,12 +33,10 @@ PublicPeerSyncService createWorkspacePublicPeerSyncService({
       for (final product in productStore.products)
         for (final image in product.referenceImages) image.relativePath,
     },
-    assetExists: (path) async =>
-        (await referenceImageStore.readAssetBytes(
-          accountId: accountId,
-          relativePath: path,
-        )) !=
-        null,
+    assetExists: (path) => referenceImageStore.assetExists(
+      accountId: accountId,
+      relativePath: path,
+    ),
     readAsset: (path) => referenceImageStore.readAssetBytes(
       accountId: accountId,
       relativePath: path,

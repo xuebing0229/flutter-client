@@ -72,6 +72,15 @@ void main() {
       image: imported.single,
     );
     expect(await stored.readAsBytes(), bytes);
+    expect(await store.assetExists(
+      accountId: 'account',
+      relativePath: imported.single.relativePath,
+    ), isTrue);
+    await stored.delete();
+    expect(await store.assetExists(
+      accountId: 'account',
+      relativePath: imported.single.relativePath,
+    ), isFalse);
   });
 
   test('temporary picker copy is released when reference import fails', () async {

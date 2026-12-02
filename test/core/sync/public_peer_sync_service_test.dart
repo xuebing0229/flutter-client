@@ -241,6 +241,7 @@ void main() {
       for (final item in aRecords) Map<String, dynamic>.from(item),
     ];
     final receivedBatches = <List<Map<String, dynamic>>>[];
+    final receivedByA = <Map<String, dynamic>>[];
 
     final a = PublicPeerSyncService(
       accountId: aState.accountId,
@@ -252,7 +253,13 @@ void main() {
       exportRecords: () async => [
         for (final item in aRecords) Map<String, dynamic>.from(item),
       ],
-      mergeRecords: (_) async {},
+      mergeRecords: (incoming) async {
+        receivedByA.addAll(incoming);
+        for (final record in incoming) {
+          final index = aRecords.indexWhere((item) => item['id'] == record['id']);
+          if (index >= 0) aRecords[index] = Map<String, dynamic>.from(record);
+        }
+      },
       relayFactory: hub.createClient,
       heartbeatInterval: const Duration(milliseconds: 20),
     );
@@ -291,6 +298,9 @@ void main() {
     await a.start();
     await Future<void>.delayed(const Duration(milliseconds: 120));
     receivedBatches.clear();
+    receivedByA.clear();
+    // B has an unsent local change when A's unrelated delta arrives.
+    bRecords[1]['value'] = 77;
 
     aRecords[0] = <String, dynamic>{
       'kind': 'order',
@@ -308,6 +318,16 @@ void main() {
     expect(receivedBatches.last, hasLength(1));
     expect(receivedBatches.last.single['id'], 'order-1');
     expect(receivedBatches.last.single['value'], 99);
+
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    b.requestSync(immediate: true);
+    final reverseDeadline = DateTime.now().add(const Duration(seconds: 1));
+    while (receivedByA.isEmpty && DateTime.now().isBefore(reverseDeadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(receivedByA, hasLength(1));
+    expect(receivedByA.single['id'], 'order-2');
+    expect(receivedByA.single['value'], 77);
   });
 
   test('relay reuses grow-only screenshot import history across platforms',

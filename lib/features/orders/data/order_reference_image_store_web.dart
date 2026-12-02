@@ -63,6 +63,14 @@ class OrderReferenceImageStore {
     }
   }
 
+  Future<bool> assetExists({
+    required String accountId,
+    required String relativePath,
+  }) async {
+    ReferenceImageRules.validateAssetPath(relativePath);
+    return webAssetExists(_assetKey(accountId, relativePath));
+  }
+
   Future<Uint8List?> readAssetBytes({
     required String accountId,
     required String relativePath,

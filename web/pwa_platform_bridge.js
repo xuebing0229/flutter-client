@@ -213,6 +213,17 @@
     });
 
 
+  window.adventurersGuildAssetExists = async (key) => {
+    const db = await openAssetDb();
+    const transaction = db.transaction(STORE_NAME, 'readonly');
+    const done = transactionDone(transaction);
+    const storedKey = await requestResult(
+      transaction.objectStore(STORE_NAME).getKey(String(key)),
+    );
+    await done;
+    return storedKey !== undefined;
+  };
+
   window.adventurersGuildAssetRead = async (key) => {
     const db = await openAssetDb();
     const transaction = db.transaction(STORE_NAME, 'readonly');

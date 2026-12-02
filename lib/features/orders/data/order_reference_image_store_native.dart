@@ -95,6 +95,14 @@ class OrderReferenceImageStore {
     }
   }
 
+  Future<bool> assetExists({
+    required String accountId,
+    required String relativePath,
+  }) async => (await _localAssetFile(
+    accountId: accountId,
+    relativePath: relativePath,
+  )).exists();
+
   Future<Uint8List?> readAssetBytes({
     required String accountId,
     required String relativePath,

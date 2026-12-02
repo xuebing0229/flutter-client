@@ -85,6 +85,9 @@ class PublicPeerSyncService extends ChangeNotifier {
   final Map<String, _PendingSnapshot> _pendingSnapshotByTarget =
       <String, _PendingSnapshot>{};
   Map<String, String> _lastLocalRecordFingerprints = <String, String>{};
+  // Memoize the exact wire JSON, independently of the last sent baseline.
+  // Equal JSON can reuse its SHA-256 even when a record map was recreated.
+  final _recordFingerprints = <String, ({String json, String fingerprint})>{};
   Set<String> _lastLocalImportHistory = <String>{};
   String? _lastLocalAccountFingerprint;
 
@@ -263,16 +266,25 @@ class PublicPeerSyncService extends ChangeNotifier {
     ];
   }
 
-  Future<_RecordIndex> _recordIndex() async {
+  Future<_RecordIndex> _recordIndex({Set<String>? keys}) async {
     final records = await exportRecords();
     final byKey = <String, Map<String, dynamic>>{};
     final fingerprints = <String, String>{};
     for (final raw in records) {
       final key = _recordKey(raw);
-      if (key == null) continue;
+      if (key == null || (keys != null && !keys.contains(key))) continue;
       final normalized = Map<String, dynamic>.from(raw);
+      final json = jsonEncode(normalized);
+      final previous = _recordFingerprints[key];
+      final fingerprint = previous != null && previous.json == json
+          ? previous.fingerprint
+          : _hex((await Sha256().hash(utf8.encode(json))).bytes);
+      _recordFingerprints[key] = (json: json, fingerprint: fingerprint);
       byKey[key] = normalized;
-      fingerprints[key] = await _fingerprint(normalized);
+      fingerprints[key] = fingerprint;
+    }
+    if (keys == null) {
+      _recordFingerprints.removeWhere((key, _) => !byKey.containsKey(key));
     }
     return _RecordIndex(records: byKey, fingerprints: fingerprints);
   }
@@ -796,10 +808,16 @@ class PublicPeerSyncService extends ChangeNotifier {
     final requested = keys.toSet();
     if (requested.isEmpty) return;
 
-    final index = await _recordIndex();
+    final byKey = <String, Map<String, dynamic>>{};
+    for (final raw in await exportRecords()) {
+      final key = _recordKey(raw);
+      if (key != null && requested.contains(key)) {
+        byKey[key] = Map<String, dynamic>.from(raw);
+      }
+    }
     final records = <Map<String, dynamic>>[
       for (final key in requested)
-        if (index.records[key] != null) index.records[key]!,
+        if (byKey[key] != null) byKey[key]!,
     ];
     if (records.isEmpty) return;
 
@@ -852,15 +870,35 @@ class PublicPeerSyncService extends ChangeNotifier {
       if (values.isNotEmpty) await mergeImportHistory!(values);
     }
 
-    // Remote merges may notify the same local stores that normally trigger
-    // requestSync(). Refresh the local relay baseline immediately so those
-    // notifications cannot echo the just-received records back to the sender.
-    final localIndex = await _recordIndex();
-    _lastLocalRecordFingerprints =
-        Map<String, String>.from(localIndex.fingerprints);
-    _lastLocalImportHistory = await _importHistory();
-    _lastLocalAccountFingerprint =
-        await _fingerprint(captureAccountState().toJson());
+    // A received delta only establishes a baseline for the records it
+    // actually delivered. Never mark unrelated local edits as already sent.
+    // If a local merge produced different content, leave it pending.
+    final incomingByKey = <String, Map<String, dynamic>>{};
+    for (final record in records) {
+      final key = _recordKey(record);
+      if (key != null) incomingByKey[key] = record;
+    }
+    if (incomingByKey.isNotEmpty) {
+      final localIndex = await _recordIndex(keys: incomingByKey.keys.toSet());
+      for (final entry in localIndex.records.entries) {
+        if (jsonEncode(entry.value) == jsonEncode(incomingByKey[entry.key])) {
+          _lastLocalRecordFingerprints[entry.key] =
+              localIndex.fingerprints[entry.key]!;
+        }
+      }
+    }
+    if (historyAdded is List && mergeImportHistory != null) {
+      final currentHistory = await _importHistory();
+      _lastLocalImportHistory.addAll(
+        historyAdded.whereType<String>().where(currentHistory.contains),
+      );
+    }
+    if (accountRaw is Map) {
+      final currentAccount = captureAccountState().toJson();
+      if (jsonEncode(currentAccount) == jsonEncode(accountRaw)) {
+        _lastLocalAccountFingerprint = await _fingerprint(currentAccount);
+      }
+    }
 
     await _requestMissingAssets(sender);
 
@@ -1035,6 +1073,7 @@ class PublicPeerSyncService extends ChangeNotifier {
     _syncDebounce?.cancel();
     _heartbeatTimer?.cancel();
     _pendingSnapshotByTarget.clear();
+    _recordFingerprints.clear();
     unawaited(_relaySubscription?.cancel());
     _relaySubscription = null;
     final relay = _relay;

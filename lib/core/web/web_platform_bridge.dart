@@ -21,6 +21,9 @@ external void _downloadBytes(
 @JS('adventurersGuildPickImage')
 external JSPromise<JSString> _pickImage();
 
+@JS('adventurersGuildAssetExists')
+external JSPromise<JSBoolean> _assetExists(JSString key);
+
 @JS('adventurersGuildAssetRead')
 external JSPromise<JSString> _assetRead(JSString key);
 
@@ -93,6 +96,9 @@ Future<WebPickedImage?> webPickImage() async {
     bytes: Uint8List.fromList(base64Decode(decoded['data'] as String)),
   );
 }
+
+Future<bool> webAssetExists(String key) async =>
+    (await _assetExists(key.toJS).toDart).toDart;
 
 Future<Uint8List?> webAssetRead(String key) async {
   final encoded = (await _assetRead(key.toJS).toDart).toDart;
