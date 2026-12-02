@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/user_error_message.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 class GuildQrScanPage extends StatefulWidget {
@@ -61,11 +62,11 @@ class _GuildQrScanPageState extends State<GuildQrScanPage> {
       Navigator.of(context).pop(raw);
     } on FormatException catch (error) {
       if (!mounted) return;
-      setState(() => _error = error.message);
+      setState(() => _error = userErrorMessage(error));
       await _controller.start();
     } catch (error) {
       if (!mounted) return;
-      setState(() => _error = '二维码识别失败：$error');
+      setState(() => _error = userErrorMessage(error, action: '二维码识别失败'));
       await _controller.start();
     } finally {
       if (mounted) setState(() => _busy = false);
