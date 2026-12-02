@@ -262,17 +262,7 @@ Map<String, dynamic> _normalizeLegacyOrder(Map<String, dynamic> source) {
   json['currentNodeProgress'] = progress is int
       ? progress.clamp(0, 100)
       : progress ?? 0;
-  json['price'] ??= 0;
-  json['feeEnabled'] ??= platform.defaultFeeEnabled;
-  json['huajiaLoveLevel'] ??= HuajiaLoveLevel.none.name;
-  json['onlinePercent'] ??= 100;
-  json['supplementAmount'] ??= 0;
-  json['supplementFeeEnabled'] ??= platform.defaultAdjustmentFeeEnabled;
-  json['supplementPricingEnabled'] ??= false;
-  json['pricingAdjustments'] ??= <dynamic>[];
-  json['deductionAmount'] ??= 0;
-  json['deductionFeeEnabled'] ??= platform.defaultAdjustmentFeeEnabled;
-  json['description'] ??= '';
+  _normalizeLegacyCommissionFields(json, platform);
   json['tags'] ??= <dynamic>[];
   json['defaultOrder'] ??= 0;
   json['referenceImages'] ??= <dynamic>[];
@@ -291,17 +281,7 @@ Map<String, dynamic> _normalizeLegacyProduct(Map<String, dynamic> source) {
     _asString(json['platform'], 'product.platform'),
     'product.platform',
   );
-  json['price'] ??= 0;
-  json['feeEnabled'] ??= platform.defaultFeeEnabled;
-  json['huajiaLoveLevel'] ??= HuajiaLoveLevel.none.name;
-  json['onlinePercent'] ??= 100;
-  json['supplementAmount'] ??= 0;
-  json['supplementFeeEnabled'] ??= platform.defaultAdjustmentFeeEnabled;
-  json['supplementPricingEnabled'] ??= false;
-  json['pricingAdjustments'] ??= <dynamic>[];
-  json['deductionAmount'] ??= 0;
-  json['deductionFeeEnabled'] ??= platform.defaultAdjustmentFeeEnabled;
-  json['description'] ??= '';
+  _normalizeLegacyCommissionFields(json, platform);
   json['referenceImages'] ??= <dynamic>[];
   json['defaultOrder'] ??= 0;
   json['soldCount'] ??= 0;
@@ -789,4 +769,22 @@ void _requireUniqueIds(Iterable<String> ids, String label) {
       throw FormatException('$label ID 重复：$id');
     }
   }
+}
+
+/// Original financial defaults used by both legacy record types.
+void _normalizeLegacyCommissionFields(
+  Map<String, dynamic> json,
+  CommissionPlatform platform,
+) {
+  json['price'] ??= 0;
+  json['feeEnabled'] ??= platform.defaultFeeEnabled;
+  json['huajiaLoveLevel'] ??= HuajiaLoveLevel.none.name;
+  json['onlinePercent'] ??= 100;
+  json['supplementAmount'] ??= 0;
+  json['supplementFeeEnabled'] ??= platform.defaultAdjustmentFeeEnabled;
+  json['supplementPricingEnabled'] ??= false;
+  json['pricingAdjustments'] ??= <dynamic>[];
+  json['deductionAmount'] ??= 0;
+  json['deductionFeeEnabled'] ??= platform.defaultAdjustmentFeeEnabled;
+  json['description'] ??= '';
 }

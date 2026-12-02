@@ -13,6 +13,7 @@ import '../../shared/presentation/concurrent_edit_dialog.dart';
 import '../../shared/presentation/detail_form_widgets.dart';
 import '../../orders/domain/queue_order.dart';
 import '../../orders/presentation/reference_image_draft.dart';
+import '../../orders/presentation/order_reference_image_widgets.dart';
 import '../domain/finished_product.dart';
 import '../state/product_store.dart';
 import 'product_sale_history_page.dart';

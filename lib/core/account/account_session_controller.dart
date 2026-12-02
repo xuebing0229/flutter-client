@@ -336,3 +336,51 @@ class AccountSessionController {
     notify();
   }
 }
+
+/// Identical public session operations for native and browser stores.
+/// Storage and device identity remain the platform's responsibility.
+mixin AccountSessionActions {
+  AccountSessionController get sessionControllerForActions;
+
+  Future<void> selectLocalAccount(String accountId) =>
+      sessionControllerForActions.selectLocalAccount(accountId);
+
+  Future<bool> unlock({
+    required String accountName,
+    required String password,
+  }) =>
+      sessionControllerForActions.unlock(
+        accountName: accountName,
+        password: password,
+      );
+
+  Future<void> renameDevice(String deviceId, String name) =>
+      sessionControllerForActions.renameDevice(deviceId, name);
+
+  Future<void> renameCurrentDevice(String name) =>
+      sessionControllerForActions.renameCurrentDevice(name);
+
+  Future<void> renameAccount(String name) =>
+      sessionControllerForActions.renameAccount(name);
+
+  Future<void> setAccountAvatarBytes(List<int> bytes) =>
+      sessionControllerForActions.setAccountAvatarBytes(bytes);
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) =>
+      sessionControllerForActions.changePassword(
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+
+  Future<void> revokeDevice(String deviceId) =>
+      sessionControllerForActions.revokeDevice(deviceId);
+
+  Future<void> lock() => sessionControllerForActions.lock();
+
+  Future<void> returnToAccountChooser() =>
+      sessionControllerForActions.returnToAccountChooser();
+
+}
