@@ -86,7 +86,8 @@ class ReferenceImageRules {
   }
 
   static List<String> validateAssetPath(String value) {
-    if (!BackupAssetRules.isAllowedAssetPath(value)) {
+    if (!BackupAssetRules.isAllowedAssetPath(value) &&
+        value != 'auxiliary/desktop-pet/manifest.json') {
       throw const FormatException('本地素材路径无效。');
     }
     return value.split('/');

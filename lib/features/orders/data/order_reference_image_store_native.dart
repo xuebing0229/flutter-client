@@ -1,8 +1,10 @@
 import 'dart:io';
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
 import '../../../core/portability/data_portability_file_bridge.dart';
+import '../../../core/storage/atomic_file.dart';
 import '../../../core/sync/embedded_syncthing_bridge.dart';
 import '../../../core/sync/sync_record_store.dart';
 import '../domain/queue_order.dart';
@@ -125,7 +127,11 @@ class OrderReferenceImageStore {
       relativePath: relativePath,
     );
     await file.parent.create(recursive: true);
-    await file.writeAsBytes(bytes, flush: true);
+    if (relativePath == 'auxiliary/desktop-pet/manifest.json') {
+      await atomicWriteString(file, utf8.decode(bytes));
+    } else {
+      await file.writeAsBytes(bytes, flush: true);
+    }
     await _requestScan(accountId);
   }
 

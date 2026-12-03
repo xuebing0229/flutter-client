@@ -5,6 +5,8 @@ import '../../features/products/state/product_store.dart';
 import '../account/account_models.dart';
 import '../sync/public_peer_sync_service.dart';
 import '../theme/app_theme_store.dart';
+import '../portability/backup_asset_rules.dart';
+import '../desktop_pet/desktop_pet_manifest.dart';
 
 PublicPeerSyncService createWorkspacePublicPeerSyncService({
   required String accountId,
@@ -21,6 +23,7 @@ PublicPeerSyncService createWorkspacePublicPeerSyncService({
   bool Function(AccountDevice device)? shouldTargetDevice,
 }) {
   const importHistory = ScreenshotImportHistory();
+  final pet = DesktopPetManifest(accountId, referenceImageStore);
   return PublicPeerSyncService(
     accountId: accountId,
     deviceId: deviceId,
@@ -28,13 +31,31 @@ PublicPeerSyncService createWorkspacePublicPeerSyncService({
     mergeAccountState: mergeAccountState,
     exportRecords: exportRecords,
     mergeRecords: mergeRecords,
+    exportAuxiliaryRecords: () async => [
+      for (final record in await importHistory.readPriceRecords(accountId: accountId))
+        {'kind': 'aux.ocr-price', 'id': record['key'], ...record},
+      if (await pet.read() case final manifest?)
+        {'kind': 'aux.desktop-pet', 'id': 'manifest', 'value': manifest},
+    ],
+    mergeAuxiliaryRecords: (records) async {
+      await importHistory.mergePriceRecords(
+        accountId: accountId,
+        records: records.where((record) => record['kind'] == 'aux.ocr-price'),
+      );
+      for (final record in records) {
+        if (record['kind'] == 'aux.desktop-pet') {
+          await pet.merge(record['value']);
+        }
+      }
+    },
     shouldTargetDevice: shouldTargetDevice,
-    captureAssetPaths: () => <String>{
+    captureAssetPaths: () async => <String>{
       for (final order in orderStore.orders)
         for (final image in order.referenceImages) image.relativePath,
       for (final product in productStore.products)
         for (final image in product.referenceImages) image.relativePath,
       if (themeStore.workspaceBackgroundPath case final path?) path,
+      ...BackupAssetRules.desktopPetAssetPaths(await pet.read(), strict: true),
     },
     assetExists: (path) async {
       if (path == themeStore.workspaceBackgroundPath) {

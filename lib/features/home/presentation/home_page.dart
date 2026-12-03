@@ -648,6 +648,7 @@ class _HomePageState extends State<HomePage>
     if (!Platform.isWindows || !_desktopPetAccountSyncReady) return;
     try {
       await _desktopPetAccountSync.publish(widget.accountId);
+      _publicPeerSync?.requestSync();
     } catch (_) {
       // Desktop-pet account sync is supplementary; the shared workspace keeps
       // retrying through normal Syncthing scans and future local changes.

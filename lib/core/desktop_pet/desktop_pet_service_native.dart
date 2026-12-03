@@ -676,8 +676,15 @@ class DesktopPetSettings extends ChangeNotifier {
         RegExp(r'[^A-Za-z0-9._-]'),
         '_',
       );
+      // Imported source names already contain a unique revision. Preserve
+      // it so replacing an image cannot reuse a stale browser asset path.
+      final sourceName = source.uri.pathSegments.last.replaceAll(
+        RegExp(r'[^A-Za-z0-9._-]'), '_',
+      );
+      final versionedName = sourceName.startsWith('$slot-')
+          ? sourceName : '$slot-$sourceName';
       final relative =
-          'desktop-pet/presets/$safePresetId/$slot$extension';
+          'desktop-pet/presets/$safePresetId/${versionedName.endsWith(extension) ? versionedName : '$versionedName$extension'}';
       files[relative] = source;
       return relative;
     }
@@ -785,9 +792,11 @@ class DesktopPetSettings extends ChangeNotifier {
       );
       await folder.create(recursive: true);
       final fileName = segments.last;
+      final versioned = fileName.startsWith('imageA-') ||
+          fileName.startsWith('imageB-') || fileName.startsWith('bubbleImage-');
       final destination = File(
         '${folder.path}${Platform.pathSeparator}'
-        '${DateTime.now().microsecondsSinceEpoch}-$fileName',
+        '${versioned ? fileName : '${DateTime.now().microsecondsSinceEpoch}-$fileName'}',
       );
       await source.copy(destination.path);
       return destination.path;
@@ -1442,7 +1451,8 @@ class DesktopPetAccountSync {
         ].join(Platform.pathSeparator),
       );
       await destination.parent.create(recursive: true);
-      if (entry.value.absolute.path != destination.absolute.path) {
+      if (entry.value.absolute.path != destination.absolute.path &&
+          !await destination.exists()) {
         await entry.value.copy(destination.path);
       }
     }

@@ -13,7 +13,7 @@ typedef PeerAccountStateMerger = Future<void> Function(AccountSyncState state);
 typedef PeerRecordExporter = Future<List<Map<String, dynamic>>> Function();
 typedef PeerRecordMerger =
     Future<void> Function(List<Map<String, dynamic>> records);
-typedef PeerAssetPathReader = Iterable<String> Function();
+typedef PeerAssetPathReader = FutureOr<Iterable<String>> Function();
 typedef PeerAssetExists = Future<bool> Function(String relativePath);
 typedef PeerAssetReader = Future<Uint8List?> Function(String relativePath);
 typedef PeerAssetWriter =
@@ -39,6 +39,8 @@ class PublicPeerSyncService extends ChangeNotifier {
     required this.mergeAccountState,
     required this.exportRecords,
     required this.mergeRecords,
+    this.exportAuxiliaryRecords,
+    this.mergeAuxiliaryRecords,
     this.captureAssetPaths,
     this.assetExists,
     this.readAsset,
@@ -66,6 +68,8 @@ class PublicPeerSyncService extends ChangeNotifier {
   final PeerAccountStateMerger mergeAccountState;
   final PeerRecordExporter exportRecords;
   final PeerRecordMerger mergeRecords;
+  final PeerRecordExporter? exportAuxiliaryRecords;
+  final PeerRecordMerger? mergeAuxiliaryRecords;
   final PeerAssetPathReader? captureAssetPaths;
   final PeerAssetExists? assetExists;
   final PeerAssetReader? readAsset;
@@ -267,7 +271,7 @@ class PublicPeerSyncService extends ChangeNotifier {
   }
 
   Future<_RecordIndex> _recordIndex({Set<String>? keys}) async {
-    final records = await exportRecords();
+    final records = await _exportAllRecords();
     final byKey = <String, Map<String, dynamic>>{};
     final fingerprints = <String, String>{};
     for (final raw in records) {
@@ -287,6 +291,42 @@ class PublicPeerSyncService extends ChangeNotifier {
       _recordFingerprints.removeWhere((key, _) => !byKey.containsKey(key));
     }
     return _RecordIndex(records: byKey, fingerprints: fingerprints);
+  }
+
+  // Auxiliary records use the existing manifest/delta machinery, but never
+  // enter the workspace CRDT decoder (including on older peers).
+  bool _isAuxiliaryKey(String key) => key.startsWith('aux.');
+
+  Future<List<Map<String, dynamic>>> _exportAllRecords() async => [
+    ...await exportRecords(),
+    ...?await exportAuxiliaryRecords?.call(),
+  ];
+
+  Map<String, dynamic> _recordPayload(Iterable<Map<String, dynamic>> records) => {
+    'records': [
+      for (final record in records)
+        if (!_isAuxiliaryKey(_recordKey(record)!)) record,
+    ],
+    if (exportAuxiliaryRecords != null)
+      'auxiliaryRecords': [
+        for (final record in records)
+          if (_isAuxiliaryKey(_recordKey(record)!)) record,
+      ],
+  };
+
+  Future<List<Map<String, dynamic>>> _mergeAuxiliaryPayload(
+    Map<String, dynamic> payload,
+  ) async {
+    final raw = payload['auxiliaryRecords'];
+    final merger = mergeAuxiliaryRecords;
+    if (raw is! List || merger == null) return [];
+    final records = [
+      for (final item in raw)
+        if (item is Map && _isAuxiliaryKey(item['kind']?.toString() ?? ''))
+          item.map((key, value) => MapEntry(key.toString(), value)),
+    ];
+    if (records.isNotEmpty) await merger(records);
+    return records;
   }
 
   String? _recordKey(Map<String, dynamic> raw) {
@@ -329,7 +369,15 @@ class PublicPeerSyncService extends ChangeNotifier {
         'sender': deviceId,
         'requestReply': requestReply,
         'account': state.toJson(),
-        'records': index.fingerprints,
+        'records': {
+          for (final entry in index.fingerprints.entries)
+            if (!_isAuxiliaryKey(entry.key)) entry.key: entry.value,
+        },
+        if (exportAuxiliaryRecords != null)
+          'auxiliaryManifest': {
+            for (final entry in index.fingerprints.entries)
+              if (_isAuxiliaryKey(entry.key)) entry.key: entry.value,
+          },
         if (captureImportHistory != null)
           'importHistoryFingerprint':
               await _importHistoryFingerprint(importHistory),
@@ -375,10 +423,9 @@ class PublicPeerSyncService extends ChangeNotifier {
         'accountId': accountId,
         'sender': deviceId,
         if (accountChanged) 'account': state.toJson(),
-        'records': <Map<String, dynamic>>[
-          for (final key in changedKeys)
-            if (index.records[key] != null) index.records[key]!,
-        ],
+        ..._recordPayload([
+          for (final key in changedKeys) index.records[key]!,
+        ]),
         if (addedImportHistory.isNotEmpty)
           'importHistoryAdded': addedImportHistory.toList(growable: false),
       };
@@ -456,9 +503,9 @@ class PublicPeerSyncService extends ChangeNotifier {
     _syncing = true;
     notifyListeners();
     try {
-      final records = await exportRecords();
+      final records = await _exportAllRecords();
       final assets = <String>{
-        ...?captureAssetPaths?.call(),
+        ...?await captureAssetPaths?.call(),
       }.toList(growable: false)
         ..sort();
 
@@ -472,7 +519,7 @@ class PublicPeerSyncService extends ChangeNotifier {
         'accountId': accountId,
         'sender': deviceId,
         'account': state.toJson(),
-        'records': records,
+        ..._recordPayload(records),
         'assets': assets,
       };
       for (final target in targets) {
@@ -731,6 +778,15 @@ class PublicPeerSyncService extends ChangeNotifier {
         if (entry.key is String && entry.value is String)
           entry.key as String: entry.value as String,
     };
+    final auxiliaryManifest = payload['auxiliaryManifest'];
+    if (mergeAuxiliaryRecords != null && auxiliaryManifest is Map) {
+      for (final entry in auxiliaryManifest.entries) {
+        if (entry.key is String && entry.value is String &&
+            _isAuxiliaryKey(entry.key as String)) {
+          remoteManifest[entry.key as String] = entry.value as String;
+        }
+      }
+    }
     final localIndex = await _recordIndex();
     final needed = <String>[
       for (final entry in remoteManifest.entries)
@@ -809,7 +865,7 @@ class PublicPeerSyncService extends ChangeNotifier {
     if (requested.isEmpty) return;
 
     final byKey = <String, Map<String, dynamic>>{};
-    for (final raw in await exportRecords()) {
+    for (final raw in await _exportAllRecords()) {
       final key = _recordKey(raw);
       if (key != null && requested.contains(key)) {
         byKey[key] = Map<String, dynamic>.from(raw);
@@ -830,7 +886,7 @@ class PublicPeerSyncService extends ChangeNotifier {
       'accountId': accountId,
       'sender': deviceId,
       'account': captureAccountState().toJson(),
-      'records': records,
+      ..._recordPayload(records),
     });
   }
 
@@ -860,6 +916,7 @@ class PublicPeerSyncService extends ChangeNotifier {
     if (records.isNotEmpty) {
       await mergeRecords(records);
     }
+    records.addAll(await _mergeAuxiliaryPayload(payload));
 
     final historyAdded = payload['importHistoryAdded'];
     if (historyAdded is List && mergeImportHistory != null) {
@@ -920,7 +977,7 @@ class PublicPeerSyncService extends ChangeNotifier {
     if (exists == null || paths == null) return;
 
     final missing = <String>[];
-    for (final path in paths().toSet()) {
+    for (final path in (await paths()).toSet()) {
       if (path.isEmpty) continue;
       try {
         if (!await exists(path)) missing.add(path);
@@ -975,6 +1032,7 @@ class PublicPeerSyncService extends ChangeNotifier {
     await mergeAccountState(incomingAccount);
     if (captureAccountState().isRevoked(deviceId)) return;
     await mergeRecords(records);
+    await _mergeAuxiliaryPayload(payload);
 
     // A legacy full snapshot may still arrive from Beta 228. Treat the merged
     // records as the new relay baseline so normal store notifications do not

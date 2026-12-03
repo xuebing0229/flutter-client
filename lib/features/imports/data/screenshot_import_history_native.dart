@@ -233,7 +233,11 @@ class ScreenshotImportHistory {
         before[record['key']] != jsonEncode(record)).toList();
     if (changes.isEmpty) return;
     await _writePriceRecords(directory, changes);
-    await finishStagedReplacement(accountId);
+    try {
+      await syncBridge.requestScan(accountId: accountId);
+    } catch (_) {
+      // Files are durable and discovered on the normal scan.
+    }
   }
 
   Future<void> stagePriceReplacement({
