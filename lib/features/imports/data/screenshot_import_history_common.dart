@@ -58,10 +58,16 @@ class ScreenshotPriceMemory {
     if (decoded == null) return;
     final updatedAt = raw['updatedAt'] as int;
     final previous = _values[decoded.key];
-    if (previous == null || updatedAt >= previous.updatedAt) {
+    if (previous == null || updatedAt > previous.updatedAt ||
+        (updatedAt == previous.updatedAt && decoded.price > previous.price)) {
       _values[decoded.key] = (price: decoded.price, updatedAt: updatedAt);
     }
   }
+
+  List<Map<String, dynamic>> get records => [
+    for (final key in _values.keys.toList()..sort())
+      {'key': key, 'price': _values[key]!.price, 'updatedAt': _values[key]!.updatedAt},
+  ];
 
   Map<String, double> get prices => {
     for (final entry in _values.entries) entry.key: entry.value.price,

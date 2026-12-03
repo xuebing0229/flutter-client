@@ -45,6 +45,7 @@ class PortableSyncWorkspaceValidator {
     const backupOnlySettingKeys = <String>{
       'syncBaselineRecords',
       'screenshotImportHistory',
+      'screenshotPriceMemory',
       'desktopPetBackup',
     };
     final settings = containsSettingsRecord

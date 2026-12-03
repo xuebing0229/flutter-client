@@ -405,7 +405,10 @@ class _WebWorkspaceState extends State<_WebWorkspace>
 
 
   bool _desktopNavigationOpen = true;
-  bool _nativeDeadlineReminderPreference = false;
+  final _nativeFeaturePreferences = <AppFeature, bool>{
+    AppFeature.deadlineReminders: false,
+    AppFeature.desktopPet: false,
+  };
   Map<String, dynamic> _retainedSettings = <String, dynamic>{};
 
   @override
@@ -721,9 +724,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       collectionViews: _collectionViews,
       desktopNavigationOpen: _desktopNavigationOpen,
       retainedSettings: _retainedSettings,
-      featureOverrides: <AppFeature, bool>{
-        AppFeature.deadlineReminders: _nativeDeadlineReminderPreference,
-      },
+      featureOverrides: _nativeFeaturePreferences,
     );
   }
 
@@ -737,13 +738,9 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       receiptStyleStore: _receiptStyleStore,
       collectionViews: _collectionViews,
       desktopNavigationOpen: _desktopNavigationOpen,
-      passthroughFeatures: const <AppFeature>{
-        AppFeature.deadlineReminders,
-      },
+      passthroughFeatures: _nativeFeaturePreferences.keys.toSet(),
       onPassthroughFeature: (feature, value) {
-        if (feature == AppFeature.deadlineReminders) {
-          _nativeDeadlineReminderPreference = value;
-        }
+        _nativeFeaturePreferences[feature] = value;
       },
     );
     _collectionViews = applied.collectionViews;

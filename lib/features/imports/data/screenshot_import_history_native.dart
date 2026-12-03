@@ -36,13 +36,13 @@ class ScreenshotImportHistory {
   Future<Directory> _syncDirectory(String accountId) async =>
       _syncDirectoryAt(await _store.rootDirectory(accountId));
 
-  Future<Directory> _priceMemoryDirectory(String accountId) async {
-    final root = await _store.rootDirectory(accountId);
-    return Directory(
-      '${root.path}${Platform.pathSeparator}auxiliary'
-      '${Platform.pathSeparator}screenshot-import-price-memory-v1',
-    );
-  }
+  Directory _priceMemoryDirectoryAt(Directory root) => Directory(
+    '${root.path}${Platform.pathSeparator}auxiliary'
+    '${Platform.pathSeparator}screenshot-import-price-memory-v1',
+  );
+
+  Future<Directory> _priceMemoryDirectory(String accountId) async =>
+      _priceMemoryDirectoryAt(await _store.rootDirectory(accountId));
 
   String _markerName(String fingerprint) =>
       base64Url.encode(utf8.encode(fingerprint)).replaceAll('=', '');
@@ -183,13 +183,10 @@ class ScreenshotImportHistory {
     );
   }
 
-  Future<Map<String, double>> readPriceMemory({
-    required String accountId,
-  }) async {
-    final directory = await _priceMemoryDirectory(accountId);
-    if (!await directory.exists()) return <String, double>{};
-
+  Future<ScreenshotPriceMemory> _readPriceRecords(Directory directory) async {
     final memory = ScreenshotPriceMemory();
+    if (!await directory.exists()) return memory;
+
     await for (final entity in directory.list(followLinks: false)) {
       if (entity is! File || !entity.path.endsWith('.json')) continue;
       try {
@@ -198,7 +195,58 @@ class ScreenshotImportHistory {
         // One damaged or conflicted entry must not hide the rest.
       }
     }
-    return memory.prices;
+    return memory;
+  }
+
+  Future<Map<String, double>> readPriceMemory({
+    required String accountId,
+  }) async => (await _readPriceRecords(await _priceMemoryDirectory(accountId))).prices;
+
+  Future<List<Map<String, dynamic>>> readPriceRecords({
+    required String accountId,
+  }) async => (await _readPriceRecords(await _priceMemoryDirectory(accountId))).records;
+
+  Future<void> _writePriceRecords(
+    Directory directory, Iterable<Map<String, dynamic>> records,
+  ) async {
+    await directory.create(recursive: true);
+    for (final record in records) {
+      final name = base64Url.encode(utf8.encode(record['key'] as String))
+          .replaceAll('=', '');
+      await atomicWriteString(
+        File('${directory.path}${Platform.pathSeparator}$name.json'),
+        jsonEncode(record),
+      );
+    }
+  }
+
+  Future<void> mergePriceRecords({
+    required String accountId, required Iterable<Map<String, dynamic>> records,
+  }) async {
+    final directory = await _priceMemoryDirectory(accountId);
+    final memory = await _readPriceRecords(directory);
+    final before = {for (final record in memory.records) record['key']: jsonEncode(record)};
+    for (final record in records) {
+      memory.addRecord(record);
+    }
+    final changes = memory.records.where((record) =>
+        before[record['key']] != jsonEncode(record)).toList();
+    if (changes.isEmpty) return;
+    await _writePriceRecords(directory, changes);
+    await finishStagedReplacement(accountId);
+  }
+
+  Future<void> stagePriceReplacement({
+    required Directory stagingRoot,
+    required Iterable<Map<String, dynamic>> records,
+  }) async {
+    final directory = _priceMemoryDirectoryAt(stagingRoot);
+    if (await directory.exists()) await directory.delete(recursive: true);
+    final memory = ScreenshotPriceMemory();
+    for (final record in records) {
+      memory.addRecord(record);
+    }
+    await _writePriceRecords(directory, memory.records);
   }
 
   Future<void> rememberPrices({
@@ -208,28 +256,10 @@ class ScreenshotImportHistory {
     final valid = validScreenshotPrices(prices);
     if (valid.isEmpty) return;
 
-    final directory = await _priceMemoryDirectory(accountId);
-    await directory.create(recursive: true);
     final updatedAt = DateTime.now().microsecondsSinceEpoch;
-    for (final entry in valid.entries) {
-      final name = base64Url
-          .encode(utf8.encode(entry.key))
-          .replaceAll('=', '');
-      await atomicWriteString(
-        File(
-          '${directory.path}${Platform.pathSeparator}$name.json',
-        ),
-        jsonEncode(<String, dynamic>{
-          'key': entry.key,
-          'price': entry.value,
-          'updatedAt': updatedAt,
-        }),
-      );
-    }
-    try {
-      await syncBridge.requestScan(accountId: accountId);
-    } catch (_) {
-      // The shared file is already durable and will sync on the next scan.
-    }
+    await mergePriceRecords(accountId: accountId, records: [
+      for (final entry in valid.entries)
+        {'key': entry.key, 'price': entry.value, 'updatedAt': updatedAt},
+    ]);
   }
 }
