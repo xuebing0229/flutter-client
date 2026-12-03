@@ -5,6 +5,13 @@ import 'package:flutter/foundation.dart';
 import '../../../core/portability/workspace_image_asset.dart';
 import '../../orders/data/order_reference_image_store.dart';
 
+bool receiptStyleHasInlineImages(Object? raw) {
+  if (raw is! Map) return false;
+  final presets = raw['presets'];
+  return raw['backgroundImageBase64'] != null ||
+      (presets is List && presets.any((p) => p is Map && p['backgroundImageBase64'] != null));
+}
+
 class ReceiptStylePreset {
   const ReceiptStylePreset({
     required this.id,
@@ -105,6 +112,12 @@ class ReceiptStyleStore extends ChangeNotifier {
     for (final preset in _presets)
       if (preset.backgroundAsset != null) preset.backgroundAsset!.path,
   };
+  /// Loaded originals needed when an old backup is migrated into staging.
+  Map<String, String> get loadedWorkspaceImages => {
+    for (final path in workspaceAssetPaths)
+      if (_cachedBytes(path) case final String bytes) path: bytes,
+  };
+
   bool get hasPendingWorkspaceImages =>
       backgroundPending || _presets.any((preset) => preset.backgroundPending);
 

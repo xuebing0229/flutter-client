@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../features/focus/domain/focus_session.dart';
+import '../../features/shared/domain/receipt_style_store.dart';
 import 'sync_entity_codec.dart';
 import 'sync_merge_engine.dart';
 import 'sync_models.dart';
@@ -177,10 +178,7 @@ class SyncRecordMaintenance {
     final before = previous['receiptStyle'];
     final after = localSettings['receiptStyle'];
     if (before is! Map || after is! Map || syncJsonEquals(before, after)) return;
-    final presets = before['presets'];
-    final hasInlineImage = before['backgroundImageBase64'] != null ||
-        (presets is List && presets.any((p) => p is Map && p['backgroundImageBase64'] != null));
-    if (!hasInlineImage) return;
+    if (!receiptStyleHasInlineImages(before)) return;
     final migrated = mergeEngine.applyLocalSnapshot(
       record: record, previousValues: previous,
       nextValues: {...previous, 'receiptStyle': after}, deviceId: deviceId,

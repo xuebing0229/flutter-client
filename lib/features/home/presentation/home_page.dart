@@ -1263,6 +1263,7 @@ class _HomePageState extends State<HomePage>
           nodePresetStore: _nodePresetStore,
           focusStore: _focusStore,
           themeStore: widget.themeStore,
+          receiptStyleStore: _receiptStyleStore,
           featureStore: widget.featureStore,
           desktopPetSettings: _desktopPetService.settings,
           accountStore: widget.accountStore,

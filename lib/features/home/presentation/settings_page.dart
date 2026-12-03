@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -17,6 +18,7 @@ import '../../../core/portability/full_backup_bundle_service.dart';
 import '../../../core/portability/full_backup_logic.dart';
 import '../../focus/state/focus_store.dart';
 import '../../imports/data/screenshot_import_history.dart';
+import '../../shared/domain/receipt_style_store.dart';
 import '../../shared/presentation/spotlight_guide.dart';
 import '../../orders/data/node_presets.dart';
 import '../../orders/state/order_store.dart';
@@ -33,6 +35,7 @@ class SettingsPage extends StatefulWidget {
     required this.nodePresetStore,
     this.focusStore,
     required this.themeStore,
+    required this.receiptStyleStore,
     required this.featureStore,
     required this.desktopPetSettings,
     required this.accountStore,
@@ -48,6 +51,7 @@ class SettingsPage extends StatefulWidget {
   final NodePresetStore nodePresetStore;
   final FocusStore? focusStore;
   final AppThemeStore themeStore;
+  final ReceiptStyleStore receiptStyleStore;
   final AppFeatureStore featureStore;
   final DesktopPetSettings desktopPetSettings;
   final AccountStore accountStore;
@@ -481,6 +485,16 @@ class _SettingsPageState extends State<SettingsPage>
         backup: backup,
         assetSourceDirectory: importedBundle.assetDirectory,
         prepareStaging: (root) async {
+          // Inline images from an older archive were migrated during
+          // applyWorkspace, before the live sync directory was replaced.
+          if (receiptStyleHasInlineImages(backup.settings['receiptStyle'])) {
+            for (final entry in widget.receiptStyleStore.loadedWorkspaceImages.entries) {
+              final file = File([root.path, ...entry.key.split('/')].join(Platform.pathSeparator));
+              if (await file.exists()) continue;
+              await file.parent.create(recursive: true);
+              await file.writeAsBytes(base64Decode(entry.value), flush: true);
+            }
+          }
           if (screenshotHistory != null) {
             await _screenshotImportHistory.stageReplacement(
               accountId: accountId, fingerprints: screenshotHistory,

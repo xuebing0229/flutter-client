@@ -300,6 +300,9 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
 
     final current = _workspaceEngine.captureEntities();
     await _recordMaintenance.seedWorkspace(local: current, records: _records);
+    await _recordMaintenance.persistReceiptNormalization(
+      _records[SyncEntityKind.settings]!, captureSettings(),
+    );
 
     _lastEntityValues = current;
     _rebuildConflicts();
