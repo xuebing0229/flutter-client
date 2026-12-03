@@ -8,6 +8,7 @@ import 'package:flutter_app/core/portability/backup_archive_validation.dart';
 import 'package:flutter_app/core/portability/backup_restore_assets.dart';
 import 'package:flutter_app/core/settings/workspace_settings_codec.dart';
 import 'package:flutter_app/core/theme/app_theme_background.dart';
+import 'package:flutter_app/core/portability/workspace_image_asset.dart';
 import 'package:flutter_app/core/theme/app_theme_store.dart';
 import 'package:flutter_app/features/orders/data/order_reference_image_store.dart';
 import 'package:flutter_app/features/shared/domain/collection_view_preferences.dart';
@@ -17,6 +18,11 @@ import 'package:flutter_test/flutter_test.dart';
 class _MemoryAssets extends OrderReferenceImageStore {
   final files = <String, Uint8List>{};
   int writes = 0;
+
+  @override
+  Future<bool> assetExists({
+    required String accountId, required String relativePath,
+  }) async => files.containsKey('$accountId/$relativePath');
 
   @override
   Future<Uint8List?> readAssetBytes({
@@ -184,9 +190,9 @@ void main() {
   });
 
   test('a malformed background path is rejected', () {
-    expect(() => ThemeBackgroundAsset.fromJson({
+    expect(() => WorkspaceImageAsset.fromJson({
       'path': 'assets/theme-backgrounds/../background.img',
       'name': 'background.png', 'sizeBytes': 5,
-    }), throwsFormatException);
+    }, folder: 'theme-backgrounds'), throwsFormatException);
   });
 }

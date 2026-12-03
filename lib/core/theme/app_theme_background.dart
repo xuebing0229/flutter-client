@@ -1,5 +1,3 @@
-import '../portability/backup_asset_rules.dart';
-
 enum AppAppearanceMode {
   color(id: 'color', label: '彩色主题'),
   image(id: 'image', label: '图片主题');
@@ -80,37 +78,3 @@ enum AppImageFitMode {
   }
 }
 
-class ThemeBackgroundAsset {
-  const ThemeBackgroundAsset({
-    required this.path,
-    required this.name,
-    required this.sizeBytes,
-  });
-
-  final String path;
-  final String name;
-  final int sizeBytes;
-
-  Map<String, dynamic> toJson() => {
-    'path': path,
-    'name': name,
-    'sizeBytes': sizeBytes,
-  };
-
-  static ThemeBackgroundAsset? fromJson(Object? raw) {
-    if (raw == null) return null;
-    if (raw is! Map ||
-        raw['path'] is! String ||
-        !BackupAssetRules.isThemeBackgroundAssetPath(raw['path'] as String) ||
-        raw['name'] is! String ||
-        raw['sizeBytes'] is! int ||
-        (raw['sizeBytes'] as int) <= 0) {
-      throw const FormatException('背景图片素材记录无效。');
-    }
-    return ThemeBackgroundAsset(
-      path: raw['path'] as String,
-      name: raw['name'] as String,
-      sizeBytes: raw['sizeBytes'] as int,
-    );
-  }
-}

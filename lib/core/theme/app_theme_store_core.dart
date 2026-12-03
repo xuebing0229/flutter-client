@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -7,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../features/orders/data/order_reference_image_store.dart';
 
 import 'app_theme_background.dart';
+import '../portability/workspace_image_asset.dart';
 import 'app_theme_palette.dart';
 import 'app_ui_style.dart';
 
@@ -26,7 +26,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
   String? _imageBackgroundName;
   int _imageFontColorValue = defaultImageFontColorValue;
   String? _imageThemeAccountId;
-  ThemeBackgroundAsset? _workspaceBackground;
+  WorkspaceImageAsset? _workspaceBackground;
   bool _workspaceImageThemeKnown = false;
   ({String accountId, String path, Future<void> future})? _backgroundRead;
   final OrderReferenceImageStore _backgroundAssets;
@@ -137,8 +137,8 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
           imageName is String && imageName.isNotEmpty ? imageName : null;
       _imageThemeAccountId = raw['imageThemeAccountId'] as String?;
       _workspaceImageThemeKnown = raw['workspaceImageThemeKnown'] == true;
-      _workspaceBackground = ThemeBackgroundAsset.fromJson(
-        raw['workspaceBackground'],
+      _workspaceBackground = WorkspaceImageAsset.fromJson(
+        raw['workspaceBackground'], folder: 'theme-backgrounds',
       );
       // Account assets are read from the account's shared store on login.
       if (_imageThemeAccountId != null) _imageBackgroundBase64 = null;
@@ -248,18 +248,12 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
           _imageBackgroundName == resolvedName) {
         return;
       }
-      final bytes = base64Decode(normalized);
-      if (bytes.isEmpty) throw const FormatException('图片主题背景不能为空。');
-      final path = 'assets/theme-backgrounds/'
-          '${DateTime.now().microsecondsSinceEpoch}-'
-          '${Random.secure().nextInt(0x7fffffff).toRadixString(36)}.img';
-      await _backgroundAssets.writeAssetBytes(
-        accountId: accountId, relativePath: path, bytes: bytes,
+      final asset = await WorkspaceImageAsset.save(
+        store: _backgroundAssets, accountId: accountId,
+        folder: 'theme-backgrounds', base64: normalized, name: resolvedName,
       );
       if (_imageThemeAccountId != accountId) return;
-      _workspaceBackground = ThemeBackgroundAsset(
-        path: path, name: resolvedName, sizeBytes: bytes.length,
-      );
+      _workspaceBackground = asset;
     }
     _workspaceImageThemeKnown = true;
     _imageBackgroundBase64 = normalized;
@@ -316,7 +310,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
         raw['imageFontColorValue'] is! int) {
       throw const FormatException('同步背景设置格式无效。');
     }
-    final asset = ThemeBackgroundAsset.fromJson(raw['asset']);
+    final asset = WorkspaceImageAsset.fromJson(raw['asset'], folder: 'theme-backgrounds');
     final sameAsset = asset?.path == _workspaceBackground?.path;
     final appearance = AppAppearanceMode.byId(raw['appearanceMode'] as String);
     final mode = AppImageBackgroundMode.byId(raw['imageBackgroundMode'] as String);
@@ -364,7 +358,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
   }
 
   Future<void> _loadWorkspaceBackground(
-    String accountId, ThemeBackgroundAsset asset,
+    String accountId, WorkspaceImageAsset asset,
   ) async {
     final bytes = await _backgroundAssets.readAssetBytes(
       accountId: accountId, relativePath: asset.path,

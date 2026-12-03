@@ -34,16 +34,22 @@ class BackupAssetRules {
         segments.skip(2).every(isSafeSegment);
   }
 
-  static bool isThemeBackgroundAssetPath(String value) {
+  static bool isBackgroundAssetPath(String value, String folder) {
     final segments = value.split('/');
     return segments.length == 3 &&
-        segments[0] == 'assets' &&
-        segments[1] == 'theme-backgrounds' &&
+        segments[0] == 'assets' && segments[1] == folder &&
         isSafeSegment(segments[2]);
   }
 
+  static bool isThemeBackgroundAssetPath(String value) =>
+      isBackgroundAssetPath(value, 'theme-backgrounds');
+
+  static bool isReceiptBackgroundAssetPath(String value) =>
+      isBackgroundAssetPath(value, 'receipt-backgrounds');
+
   static bool isWorkspaceImageAssetPath(String value) =>
-      isReferenceAssetPath(value) || isThemeBackgroundAssetPath(value);
+      isReferenceAssetPath(value) || isThemeBackgroundAssetPath(value) ||
+      isReceiptBackgroundAssetPath(value);
 
   static bool isAllowedAssetPath(String value) =>
       isWorkspaceImageAssetPath(value) || isDesktopPetAssetPath(value);

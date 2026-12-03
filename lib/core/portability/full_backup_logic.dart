@@ -1,6 +1,6 @@
 import 'app_backup_data.dart';
 import '../../features/imports/data/screenshot_import_history_common.dart';
-import '../theme/app_theme_background.dart';
+import 'workspace_image_asset.dart';
 import '../../features/focus/state/focus_store.dart';
 import '../../features/orders/data/node_presets.dart';
 import '../../features/orders/domain/queue_order.dart';
@@ -87,12 +87,25 @@ Iterable<({String owner, String fileName, String relativePath, int sizeBytes})>
       relativePath: image.relativePath, sizeBytes: image.sizeBytes);
   }
   final theme = backup.settings['imageTheme'];
-  if (theme == null) return;
-  if (theme is! Map) throw const FormatException('备份背景设置格式无效。');
-  final asset = ThemeBackgroundAsset.fromJson(theme['asset']);
-  if (asset != null) {
-    yield (owner: '背景图', fileName: asset.name,
-      relativePath: asset.path, sizeBytes: asset.sizeBytes);
+  if (theme != null) {
+    if (theme is! Map) throw const FormatException('备份背景设置格式无效。');
+    final asset = WorkspaceImageAsset.fromJson(theme['asset'], folder: 'theme-backgrounds');
+    if (asset != null) {
+      yield (owner: '背景图', fileName: asset.name,
+        relativePath: asset.path, sizeBytes: asset.sizeBytes);
+    }
+  }
+  final receipt = backup.settings['receiptStyle'];
+  if (receipt == null) return;
+  if (receipt is! Map) throw const FormatException('备份小票设置格式无效。');
+  final presets = receipt['presets'];
+  for (final item in [receipt, if (presets is List) ...presets]) {
+    if (item is! Map) throw const FormatException('备份小票预设格式无效。');
+    final asset = WorkspaceImageAsset.fromJson(item['backgroundAsset'], folder: 'receipt-backgrounds');
+    if (asset != null) {
+      yield (owner: '小票背景', fileName: asset.name,
+        relativePath: asset.path, sizeBytes: asset.sizeBytes);
+    }
   }
 }
 

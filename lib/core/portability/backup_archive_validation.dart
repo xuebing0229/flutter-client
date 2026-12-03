@@ -53,6 +53,8 @@ BackupArchiveIndex indexBackupArchive(Archive archive) {
         !name.startsWith('assets/order-reference-images') &&
         name != 'assets/theme-backgrounds' &&
         name != 'assets/theme-backgrounds/' &&
+        name != 'assets/receipt-backgrounds' &&
+        name != 'assets/receipt-backgrounds/' &&
         !name.startsWith('desktop-pet/presets')) {
       throw FormatException('备份中包含未知目录：$name');
     }
@@ -93,9 +95,11 @@ Future<void> validateBackupReferencedAssets({
   for (final image in backupWorkspaceImages(backup)) {
     final owner = image.owner;
     final relativePath = image.relativePath;
-    final validPath = owner == '背景图'
-        ? BackupAssetRules.isThemeBackgroundAssetPath(relativePath)
-        : BackupAssetRules.isReferenceAssetPath(relativePath);
+    final validPath = switch (owner) {
+      '背景图' => BackupAssetRules.isThemeBackgroundAssetPath(relativePath),
+      '小票背景' => BackupAssetRules.isReceiptBackgroundAssetPath(relativePath),
+      _ => BackupAssetRules.isReferenceAssetPath(relativePath),
+    };
     if (!validPath) {
       throw FormatException(
         '$owner“${image.fileName}”包含无效参考图路径：$relativePath',
@@ -106,12 +110,12 @@ Future<void> validateBackupReferencedAssets({
     final size = await assetSize(relativePath);
     if (size == null) {
       throw FormatException(
-        '完整备份缺少${owner == '背景图' ? '背景图' : '参考图'}原文件：${image.fileName}',
+        '完整备份缺少${owner == '小票背景' ? '小票背景' : owner == '背景图' ? '背景图' : '参考图'}原文件：${image.fileName}',
       );
     }
     if (size != image.sizeBytes) {
       throw FormatException(
-        '完整备份中的${owner == '背景图' ? '背景图' : '参考图'}文件损坏：${image.fileName}',
+        '完整备份中的${owner == '小票背景' ? '小票背景' : owner == '背景图' ? '背景图' : '参考图'}文件损坏：${image.fileName}',
       );
     }
   }
@@ -141,9 +145,11 @@ Future<Map<String, T>> collectBackupExportReferenceAssets<T extends Object>({
   for (final image in backupWorkspaceImages(backup)) {
     final owner = image.owner;
     final relativePath = image.relativePath;
-    final validPath = owner == '背景图'
-        ? BackupAssetRules.isThemeBackgroundAssetPath(relativePath)
-        : BackupAssetRules.isReferenceAssetPath(relativePath);
+    final validPath = switch (owner) {
+      '背景图' => BackupAssetRules.isThemeBackgroundAssetPath(relativePath),
+      '小票背景' => BackupAssetRules.isReceiptBackgroundAssetPath(relativePath),
+      _ => BackupAssetRules.isReferenceAssetPath(relativePath),
+    };
     if (!validPath) {
       throw FormatException(
         '$owner“${image.fileName}”包含无效参考图路径：$relativePath',
@@ -156,7 +162,7 @@ Future<Map<String, T>> collectBackupExportReferenceAssets<T extends Object>({
     }
     if (await assetSize(asset) != image.sizeBytes) {
       throw StateError(
-        '${owner == '背景图' ? '背景图' : '参考图'}“${image.fileName}”文件大小与记录不一致，'
+        '${owner == '小票背景' ? '小票背景' : owner == '背景图' ? '背景图' : '参考图'}“${image.fileName}”文件大小与记录不一致，'
         '请等待设备同步稳定后再导出。',
       );
     }
