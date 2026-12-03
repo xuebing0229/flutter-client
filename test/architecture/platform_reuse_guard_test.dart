@@ -741,6 +741,11 @@ void main() {
       final shared = source('lib/core/portability/full_backup_logic.dart');
       expect(shared, contains('backupReferenceImages(backup)'));
       expect(shared, contains('WorkspaceImageAsset.fromJson('));
+      expect(shared, contains('syncConflictWorkspaceImages('));
+      expect(source('lib/core/sync/public_peer_sync_service.dart'),
+          contains('syncConflictWorkspaceImages('));
+      expect(source('lib/core/sync/sync_reference_image_gc.dart'),
+          contains('syncConflictReferenceImages('));
     });
 
     test('relay protocol and backup rules stay shared', () {

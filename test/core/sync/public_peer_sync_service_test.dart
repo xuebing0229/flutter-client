@@ -489,6 +489,62 @@ void main() {
     expect(coreMerges, 0);
     expect(writes, previousWrites);
   });
+  test('a requested image arriving after metadata is forwarded without another record edit', () async {
+    final hub = _RelayHub();
+    final nativeDevice = AccountDevice(id: 'late-native', name: '电脑', platform: 'windows',
+      firstSeenAt: DateTime.utc(2026), lastSeenAt: DateTime.utc(2026));
+    final webDevice = AccountDevice(id: 'late-web', name: '网页', platform: 'web',
+      firstSeenAt: DateTime.utc(2026), lastSeenAt: DateTime.utc(2026));
+    final state = _state(devices: {nativeDevice.id: nativeDevice, webDevice.id: webDevice});
+    const path = 'assets/theme-backgrounds/late.img';
+    final requested = Completer<void>();
+    final received = Completer<Uint8List>();
+    Uint8List? sourceBytes;
+    Uint8List? targetBytes;
+    final native = PublicPeerSyncService(
+      accountId: state.accountId, deviceId: nativeDevice.id,
+      captureAccountState: () => state, mergeAccountState: (_) async {},
+      exportRecords: () async => [], mergeRecords: (_) async {},
+      captureAssetPaths: () => [path],
+      assetExists: (_) async => sourceBytes != null,
+      readAsset: (_) async {
+        if (!requested.isCompleted) requested.complete();
+        return sourceBytes;
+      },
+      relayFactory: hub.createClient,
+      heartbeatInterval: const Duration(milliseconds: 20),
+    );
+    final web = PublicPeerSyncService(
+      accountId: state.accountId, deviceId: webDevice.id,
+      captureAccountState: () => state, mergeAccountState: (_) async {},
+      exportRecords: () async => [], mergeRecords: (_) async {},
+      captureAssetPaths: () => [path],
+      assetExists: (_) async => targetBytes != null,
+      writeAsset: (_, bytes) async {
+        targetBytes = bytes;
+        if (!received.isCompleted) received.complete(bytes);
+      },
+      relayFactory: hub.createClient,
+      heartbeatInterval: const Duration(milliseconds: 20),
+    );
+    addTearDown(native.dispose);
+    addTearDown(web.dispose);
+    await web.start();
+    await native.start();
+    await requested.future.timeout(const Duration(seconds: 2));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    final traffic = hub.publishCount;
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(hub.publishCount, traffic, reason: 'missing originals do not create relay polling');
+    sourceBytes = Uint8List.fromList([4, 5, 6]);
+    native.notifyAssetAvailabilityChanged();
+    expect(await received.future.timeout(const Duration(seconds: 2)), [4, 5, 6]);
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    final settled = hub.publishCount;
+    native.notifyAssetAvailabilityChanged();
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    expect(hub.publishCount, settled, reason: 'fulfilled request must not resend');
+  });
 }
 
 AccountSyncState _state({

@@ -226,6 +226,22 @@ void main() {
     expect(await original.readAsString(), 'new');
   });
 
+  test('failed account adoption rolls back the installed sync directory', () async {
+    final original = File('${temporary.path}/auxiliary/history.json');
+    await original.parent.create(recursive: true);
+    await original.writeAsString('old');
+    await expectLater(store.replacePortableRecords(
+      accountId: accountId,
+      records: const <Map<String, dynamic>>[],
+      prepareStaging: (root) => File('${root.path}/auxiliary/history.json').writeAsString('new'),
+      commitWorkspace: () async {
+        expect(await original.readAsString(), 'new');
+        throw StateError('account adoption failed');
+      },
+    ), throwsStateError);
+    expect(await original.readAsString(), 'old');
+  });
+
   test('legacy portable restore keeps existing assets when no bundle exists', () async {
     final existing = File(
       '${temporary.path}/assets/order-reference-images/old/old.png',

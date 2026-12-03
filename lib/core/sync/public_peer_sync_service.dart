@@ -1107,7 +1107,9 @@ class PublicPeerSyncService extends ChangeNotifier {
   /// timer. An unanswered request stays local until its original arrives.
   void notifyAssetAvailabilityChanged() {
     if (_disposed || _pendingAssetRequests.isEmpty ||
-        _assetAvailabilityDebounce?.isActive == true) return;
+        _assetAvailabilityDebounce?.isActive == true) {
+      return;
+    }
     _assetAvailabilityDebounce = Timer(const Duration(milliseconds: 200), () {
       unawaited(_sendAvailableAssets());
     });

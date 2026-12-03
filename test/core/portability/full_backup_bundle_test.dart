@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'dart:convert';
+import 'package:flutter_app/core/desktop_pet/desktop_pet_service_native.dart';
+import 'package:flutter_app/features/imports/data/screenshot_import_history_native.dart';
 
 import 'package:file_selector/file_selector.dart';
 
@@ -219,6 +222,8 @@ void main() {
       nodePresets: const <NodePreset>[preset],
       syncRecords: const <Map<String, dynamic>>[],
       settings: const <String, dynamic>{
+        'screenshotImportHistory': ['orders|image|0'],
+        'screenshotPriceMemory': [{'key': 'shop', 'price': 120, 'updatedAt': 10}],
         'desktopPetBackup': <String, dynamic>{
           'schema': 1,
           'selectedPresetId': 'pet-1',
@@ -259,10 +264,32 @@ void main() {
         'desktop-pet/presets/pet-1/imageA.png',
       );
       expect(await restored.readAsBytes(), bytes);
-      expect(
-        imported.backup.settings['desktopPetBackup'],
-        isA<Map>(),
+      expect(imported.backup.settings['desktopPetBackup'], isA<Map>());
+
+      final store = _TemporaryRecordStore(syncRoot);
+      final petSettings = DesktopPetSettings();
+      addTearDown(petSettings.dispose);
+      final petSync = DesktopPetAccountSync(settings: petSettings, recordStore: store);
+      expect(await petSync.exportForFullBackup('account', allowLocalFallback: false), isNull);
+
+      // The identical staging callback is used before account login and by
+      // the normal Settings import. Every auxiliary record must arrive.
+      await store.replacePortableRecords(
+        accountId: 'account',
+        records: imported.backup.syncRecords!,
+        assetSourceDirectory: imported.assetDirectory,
+        prepareStaging: (root) => imported.stageAuxiliary(accountId: 'account', stagingRoot: root),
+        commitWorkspace: () async {
+          expect(await File('${syncRoot.path}/desktop-pet/presets/pet-1/imageA.png').readAsBytes(), bytes);
+          final history = Directory('${syncRoot.path}/auxiliary/screenshot-import-history-v2');
+          expect(jsonDecode(await (await history.list().first as File).readAsString())['fingerprint'], 'orders|image|0');
+          final priceStore = ScreenshotImportHistory(syncRecordStore: store);
+          expect(await priceStore.readPriceMemory(accountId: 'account'), {'shop': 120.0});
+        },
       );
+      final petExport = await petSync.exportForFullBackup('account', allowLocalFallback: false);
+      expect(petExport?.manifest['selectedPresetId'], 'pet-1');
+      expect(await petExport!.files.values.single.readAsBytes(), bytes);
     } finally {
       await imported.dispose();
     }

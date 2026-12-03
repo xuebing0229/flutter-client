@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_app/core/features/app_feature_store.dart';
+import 'package:flutter_app/core/sync/sync_models.dart';
+import 'package:flutter_app/core/sync/sync_merge_engine.dart';
 import 'package:flutter_app/core/desktop_pet/desktop_pet_manifest.dart';
 import 'package:flutter_app/features/imports/data/screenshot_import_history_common.dart';
 import 'package:flutter_app/core/portability/full_backup_logic.dart';
@@ -299,6 +301,46 @@ void main() {
       receiptStyleStore: receipt, collectionViews: const CollectionViewPreferences(),
       desktopNavigationOpen: true, featureOverrides: overrides,
     )['feature.desktopPet'], isTrue);
+  });
+
+  test('full backup preserves both unresolved theme and receipt image candidates', () async {
+    const paths = [
+      'assets/theme-backgrounds/a.img', 'assets/theme-backgrounds/b.img',
+      'assets/receipt-backgrounds/a.img', 'assets/receipt-backgrounds/b.img',
+    ];
+    Map<String, dynamic> descriptor(String path) => {'path': path, 'name': 'image.png', 'sizeBytes': 3};
+    Map<String, dynamic> settings(int index) => {
+      'id': 'app',
+      'imageTheme': {'asset': descriptor(paths[index])},
+      'receiptStyle': {'backgroundAsset': descriptor(paths[index + 2]), 'presets': []},
+    };
+    final engine = SyncMergeEngine();
+    final initial = <String, dynamic>{'id': 'app', 'imageTheme': null, 'receiptStyle': null};
+    final base = SyncRecord.bootstrap(kind: SyncEntityKind.settings, id: 'app',
+      values: initial, deviceId: 'seed').copyWith(accountId: account);
+    final left = engine.applyLocalSnapshot(record: base, previousValues: initial,
+      nextValues: settings(0), deviceId: 'phone');
+    final right = engine.applyLocalSnapshot(record: base, previousValues: initial,
+      nextValues: settings(1), deviceId: 'desktop');
+    final merged = engine.merge(left, right);
+    expect(merged.conflicts.length, 2);
+    final backup = AppBackupData(exportedAt: DateTime.now(), orders: const [],
+      products: const [], nodePresets: const [], settings: settings(0),
+      syncRecords: [merged.toJson()]);
+    expect(backupAssetPaths(backup), paths.toSet());
+    final assets = {for (final path in paths) path: Uint8List.fromList([1, 2, 3])};
+    final collected = await collectBackupExportReferenceAssets<Uint8List>(
+      backup: backup, readAsset: (p) async => assets[p],
+      assetSize: (bytes) async => bytes.length,
+    );
+    expect(collected.keys.toSet(), paths.toSet());
+    await validateBackupReferencedAssets(backup: backup, archivedAssetPaths: paths.toSet(),
+      assetSize: (p) async => assets[p]?.length);
+    assets.remove(paths[1]);
+    await expectLater(collectBackupExportReferenceAssets<Uint8List>(
+      backup: backup, readAsset: (p) async => assets[p],
+      assetSize: (bytes) async => bytes.length,
+    ), throwsStateError);
   });
 
   test('a malformed background path is rejected', () {
