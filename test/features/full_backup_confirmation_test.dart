@@ -130,6 +130,7 @@ void main() {
           'presets': [for (final path in paths) {'imageA': path}],
         },
         'screenshotImportHistory': [history],
+        'screenshotPriceMemory': [{'key': 'shop', 'price': history == 'old' ? 100 : 180, 'updatedAt': 1}],
       },
     );
     final storage = <String, Uint8List>{
@@ -137,6 +138,8 @@ void main() {
       stale: Uint8List.fromList([2]),
     };
     var history = <String>{'old'};
+    var prices = <Map<String, dynamic>>[{'key': 'shop', 'price': 100.0, 'updatedAt': 1}];
+    const petManifest = 'auxiliary/desktop-pet/manifest.json';
     final assets = await BackupRestoreAssets.prepare(
       backup: withAssets([retained, fresh], 'new'),
       previousBackup: withAssets([retained, stale], 'old'),
@@ -154,6 +157,8 @@ void main() {
       },
       readHistory: () async => Set<String>.of(history),
       replaceHistory: (values) async { history = values.toSet(); },
+      readPrices: () async => List.of(prices),
+      replacePrices: (records) async { prices = records.toList(); },
     );
     await expectLater(runWorkspaceRestoreTransaction(
       applyWorkspace: assets.apply,
@@ -164,6 +169,8 @@ void main() {
     expect(storage[stale], [2]);
     expect(storage[fresh], isNull);
     expect(history, {'old'});
+    expect(prices.single['price'], 100.0);
+    expect(storage[petManifest], isNull);
 
     await assets.apply();
     expect(storage[stale], [2]);
@@ -172,6 +179,8 @@ void main() {
     expect(storage[fresh], [4]);
     expect(storage[stale], isNull);
     expect(history, {'new'});
+    expect(prices.single['price'], 180.0);
+    expect(storage[petManifest], isNotNull);
   });
 
   test('restore errors retain format-specific native wording', () {

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:typed_data';
+import 'package:flutter_app/features/imports/data/screenshot_import_history_common.dart';
 
 import 'package:flutter_app/core/account/account_models.dart';
 import 'package:flutter_app/core/sync/public_peer_sync_service.dart';
@@ -406,6 +408,86 @@ void main() {
 
     expect(aHistory, containsAll(<String>['orders|image-a|0', 'orders|image-b|1']));
     expect(bHistory, containsAll(<String>['orders|image-a|0', 'orders|image-b|1']));
+  });
+  test('auxiliary price and pet metadata use the delta channel, not workspace records', () async {
+    final hub = _RelayHub();
+    final aDevice = AccountDevice(id: 'aux-native', name: '电脑', platform: 'windows',
+      firstSeenAt: DateTime.utc(2026), lastSeenAt: DateTime.utc(2026));
+    final bDevice = AccountDevice(id: 'aux-web', name: '网页', platform: 'web',
+      firstSeenAt: DateTime.utc(2026), lastSeenAt: DateTime.utc(2026));
+    final state = _state(devices: {aDevice.id: aDevice, bDevice.id: bDevice});
+    final aPrices = ScreenshotPriceMemory()
+      ..addRecord({'key': 'shop', 'price': 100, 'updatedAt': 1});
+    final bPrices = ScreenshotPriceMemory();
+    const path = 'desktop-pet/presets/pet/imageA-rev1.png';
+    final aAssets = <String, Uint8List>{path: Uint8List.fromList([1, 2, 3])};
+    final bAssets = <String, Uint8List>{};
+    var bPet = false;
+    var writes = 0;
+    var coreMerges = 0;
+
+    final native = PublicPeerSyncService(
+      accountId: state.accountId, deviceId: aDevice.id,
+      captureAccountState: () => state, mergeAccountState: (_) async {},
+      exportRecords: () async => [], mergeRecords: (_) async {coreMerges++;},
+      exportAuxiliaryRecords: () async => [
+        for (final record in aPrices.records)
+          {'kind': 'aux.ocr-price', 'id': record['key'], ...record},
+        {'kind': 'aux.desktop-pet', 'id': 'manifest', 'path': path},
+      ],
+      mergeAuxiliaryRecords: (records) async {
+        for (final record in records.where((r) => r['kind'] == 'aux.ocr-price')) {
+          aPrices.addRecord(record);
+        }
+      },
+      captureAssetPaths: () => [path],
+      assetExists: (p) async => aAssets.containsKey(p),
+      readAsset: (p) async => aAssets[p],
+      relayFactory: hub.createClient,
+    );
+    final browser = PublicPeerSyncService(
+      accountId: state.accountId, deviceId: bDevice.id,
+      captureAccountState: () => state, mergeAccountState: (_) async {},
+      exportRecords: () async => [], mergeRecords: (_) async {coreMerges++;},
+      exportAuxiliaryRecords: () async => [
+        for (final record in bPrices.records)
+          {'kind': 'aux.ocr-price', 'id': record['key'], ...record},
+        if (bPet) {'kind': 'aux.desktop-pet', 'id': 'manifest', 'path': path},
+      ],
+      mergeAuxiliaryRecords: (records) async {
+        for (final record in records) {
+          if (record['kind'] == 'aux.ocr-price') bPrices.addRecord(record);
+          if (record['kind'] == 'aux.desktop-pet') bPet = true;
+        }
+      },
+      captureAssetPaths: () async => [if (bPet) path],
+      assetExists: (p) async => bAssets.containsKey(p),
+      writeAsset: (p, bytes) async {bAssets[p] = bytes; writes++;},
+      readAsset: (p) async => bAssets[p],
+      relayFactory: hub.createClient,
+    );
+    addTearDown(native.dispose);
+    addTearDown(browser.dispose);
+    await browser.start();
+    await native.start();
+    final deadline = DateTime.now().add(const Duration(seconds: 2));
+    while ((!bAssets.containsKey(path) || bPrices.prices['shop'] != 100) &&
+        DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(bAssets[path], [1, 2, 3]);
+    expect(bPrices.prices['shop'], 100.0);
+    expect(coreMerges, 0);
+    final previousWrites = writes;
+    bPrices.addRecord({'key': 'shop', 'price': 180, 'updatedAt': 2});
+    browser.requestSync(immediate: true);
+    final changed = DateTime.now().add(const Duration(seconds: 2));
+    while (aPrices.prices['shop'] != 180 && DateTime.now().isBefore(changed)) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(aPrices.prices['shop'], 180.0);
+    expect(coreMerges, 0);
+    expect(writes, previousWrites);
   });
 }
 

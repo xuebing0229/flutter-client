@@ -1176,6 +1176,7 @@ class _HomePageState extends State<HomePage>
         canOpenEditor: () =>
             MediaQuery.sizeOf(context).width < 900 || !desktopAddEditorOpen,
         pushEditor: pushWorkspaceOrderEditor,
+        onScreenshotImportFinished: () => _publicPeerSync?.requestSync(),
       );
 
   void _setCollectionViews(CollectionViewPreferences next) {

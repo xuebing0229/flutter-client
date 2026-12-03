@@ -848,6 +848,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         canOpenEditor: () =>
             MediaQuery.sizeOf(context).width < 900 || !desktopEditorBlocksAdd,
         pushEditor: pushWorkspaceOrderEditor,
+        onScreenshotImportFinished: () => _peerSync?.requestSync(),
       );
 
   void _selectTab(int index) {

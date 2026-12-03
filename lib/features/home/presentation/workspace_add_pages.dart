@@ -67,6 +67,7 @@ Future<void> chooseWorkspaceAddMethod({
   required AppFeatureStore featureStore,
   required Future<void> Function(Route<void>) pushEditor,
   bool Function()? canOpenEditor,
+  VoidCallback? onScreenshotImportFinished,
 }) async {
   final picked = await showGuildAddMethodPicker(context);
   if (!context.mounted || picked == null) return;
@@ -91,4 +92,7 @@ Future<void> chooseWorkspaceAddMethod({
             featureStore: featureStore,
           ),
   ));
+  if (picked == GuildAddMethod.screenshot && context.mounted) {
+    onScreenshotImportFinished?.call();
+  }
 }

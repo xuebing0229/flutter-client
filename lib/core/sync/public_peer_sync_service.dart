@@ -105,6 +105,7 @@ class PublicPeerSyncService extends ChangeNotifier {
   bool _starting = false;
   bool _syncing = false;
   bool _reconciliationPending = false;
+  bool _deltaPending = false;
   bool _connected = false;
   String? _lastError;
   DateTime? _lastSuccessfulSyncAt;
@@ -237,7 +238,11 @@ class PublicPeerSyncService extends ChangeNotifier {
     notifyListeners();
     if (_reconciliationPending) {
       _reconciliationPending = false;
+      _deltaPending = false;
       requestReconciliation();
+    } else if (_deltaPending) {
+      _deltaPending = false;
+      requestSync();
     }
   }
 
@@ -392,6 +397,10 @@ class PublicPeerSyncService extends ChangeNotifier {
   Future<void> _publishDelta({
     String? onlyTarget,
   }) async {
+    if (_syncing) {
+      _deltaPending = true;
+      return;
+    }
     await _sendChanges(onlyTarget: onlyTarget, send: (targets) async {
       final state = captureAccountState();
       final index = await _recordIndex();

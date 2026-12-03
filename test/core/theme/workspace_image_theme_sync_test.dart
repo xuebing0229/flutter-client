@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_app/core/features/app_feature_store.dart';
+import 'package:flutter_app/core/desktop_pet/desktop_pet_manifest.dart';
+import 'package:flutter_app/features/imports/data/screenshot_import_history_common.dart';
+import 'package:flutter_app/core/portability/full_backup_logic.dart';
 import 'package:flutter_app/core/finance/pricing_preset_store.dart';
 import 'package:flutter_app/core/portability/app_backup_data.dart';
 import 'package:flutter_app/core/portability/backup_archive_validation.dart';
@@ -187,6 +190,115 @@ void main() {
     expect(await encodeFullBackupZip(
       backup: backup, readAsset: (p) async => p == path ? bytes : null,
     ), isNotEmpty);
+  });
+
+  test('receipt legacy images migrate and presets share one durable asset', () async {
+    final sourceAssets = _MemoryAssets();
+    final targetAssets = _MemoryAssets();
+    final source = ReceiptStyleStore(accountId: account, assets: sourceAssets);
+    final target = ReceiptStyleStore(accountId: account, assets: targetAssets);
+    addTearDown(source.dispose);
+    addTearDown(target.dispose);
+    await source.applyJson({
+      'fontColorValue': 0xFF123456,
+      'backgroundImageBase64': image,
+      'backgroundImageName': 'receipt.png',
+      'presets': [{
+        'id': 'old-preset', 'name': '旧预设', 'fontColorValue': 0xFFABCDEF,
+        'backgroundImageBase64': image, 'backgroundImageName': 'receipt.png',
+      }],
+    });
+    final path = source.workspaceAssetPaths.single;
+    expect(sourceAssets.writes, 1);
+    expect(jsonEncode(source.toJson()), isNot(contains(image)));
+    expect(source.presets.single.toJson()['backgroundImageBase64'], image);
+    final original = source.toJson();
+    await target.applyJson(original);
+    expect(target.backgroundPending, isTrue);
+    expect(target.presets.single.backgroundPending, isTrue);
+    expect(target.toJson(), original);
+
+    final bytes = (await sourceAssets.readAssetBytes(accountId: account, relativePath: path))!;
+    await targetAssets.writeAssetBytes(accountId: account, relativePath: path, bytes: bytes);
+    await target.refreshWorkspaceImages();
+    expect(target.backgroundImageBase64, image);
+    expect(target.presets.single.backgroundImageBase64, image);
+    expect(target.hasPendingWorkspaceImages, isFalse);
+    target.applyPreset('old-preset');
+    target.setFontColorValue(0xFF000000);
+    target.saveCurrentPreset('新预设', resolvedHeaderText: '工作室');
+    expect(target.workspaceAssetPaths, {path});
+    expect(targetAssets.writes, 1);
+    final backup = AppBackupData(exportedAt: DateTime.now(),
+      orders: const [], products: const [], nodePresets: const [],
+      settings: {'receiptStyle': target.toJson()},
+    );
+    expect(backupAssetPaths(backup), {path});
+    final exported = await collectBackupExportReferenceAssets<Uint8List>(
+      backup: backup, readAsset: (p) => targetAssets.readAssetBytes(accountId: account, relativePath: p),
+      assetSize: (bytes) async => bytes.length,
+    );
+    expect(exported.keys.toSet(), {path});
+    expect(await encodeFullBackupZip(backup: backup, readAsset: (p) async => exported[p]), isNotEmpty);
+    target.clearBackgroundImage();
+    expect(target.backgroundImageBase64, isNull);
+    expect(target.workspaceAssetPaths, {path}, reason: 'saved presets still reference the file');
+  });
+
+  test('timestamped price records preserve newest confirmed price and backup', () {
+    final memory = ScreenshotPriceMemory();
+    memory.addRecord({'key': 'order|橱窗', 'price': 120, 'updatedAt': 10});
+    memory.addRecord({'key': 'order|橱窗', 'price': 100, 'updatedAt': 9});
+    memory.addRecord({'key': 'order|另一个', 'price': 50, 'updatedAt': 12});
+    expect(memory.prices, {'order|橱窗': 120.0, 'order|另一个': 50.0});
+    final backup = withFullBackupMetadata(AppBackupData(
+      exportedAt: DateTime.now(), orders: const [], products: const [], nodePresets: const [],
+    ), screenshotPriceMemory: memory.records);
+    expect(parseScreenshotPriceMemory(AppBackupData.decode(backup.encode())), memory.records);
+    memory.addRecord({'key': 'order|橱窗', 'price': 180, 'updatedAt': 13});
+    expect(memory.prices['order|橱窗'], 180.0);
+  });
+
+  test('desktop pet manifest keeps the newer revision and all asset paths', () async {
+    final assets = _MemoryAssets();
+    final store = DesktopPetManifest(account, assets);
+    Map<String, dynamic> manifest(int day, String path) => {
+      'schema': 1, 'syncRevision': DateTime.utc(2026, 12, day).toIso8601String(),
+      'presets': [{'id': 'pet', 'name': '桌宠', 'imageA': path}],
+    };
+    const current = 'desktop-pet/presets/pet/imageA-rev2.png';
+    await store.merge(manifest(2, current));
+    await store.merge(manifest(1, 'desktop-pet/presets/pet/imageA-rev1.png'));
+    expect(await store.read(), manifest(2, current));
+    expect(assets.writes, 1);
+    final backup = withFullBackupMetadata(AppBackupData(
+      exportedAt: DateTime.now(), orders: const [], products: const [], nodePresets: const [],
+    ), desktopPetBackup: await store.read());
+    expect(backupAssetPaths(backup), {current});
+  });
+
+  test('unsupported desktop pet switch is retained rather than disabled', () async {
+    final features = _MemoryFeatures();
+    final theme = _MemoryTheme(_MemoryAssets());
+    final pricing = PricingPresetStore();
+    final receipt = ReceiptStyleStore();
+    for (final store in [features, theme, pricing, receipt]) {
+      addTearDown(store.dispose);
+    }
+    final overrides = <AppFeature, bool>{AppFeature.desktopPet: false};
+    await WorkspaceSettingsCodec.apply(
+      settings: {'feature.desktopPet': true},
+      themeStore: theme, featureStore: features, pricingPresetStore: pricing,
+      receiptStyleStore: receipt, collectionViews: const CollectionViewPreferences(),
+      desktopNavigationOpen: true, passthroughFeatures: overrides.keys.toSet(),
+      onPassthroughFeature: (feature, value) => overrides[feature] = value,
+    );
+    expect(features.enabled(AppFeature.desktopPet), isFalse);
+    expect(WorkspaceSettingsCodec.capture(
+      themeStore: theme, featureStore: features, pricingPresetStore: pricing,
+      receiptStyleStore: receipt, collectionViews: const CollectionViewPreferences(),
+      desktopNavigationOpen: true, featureOverrides: overrides,
+    )['feature.desktopPet'], isTrue);
   });
 
   test('a malformed background path is rejected', () {
