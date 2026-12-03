@@ -164,6 +164,31 @@ class SyncRecordMaintenance {
     records[settingsRecordId] = migrated;
   }
 
+  /// Replace only a legacy inline receipt image representation, not a user's
+  /// conflicting style edit. The asset descriptor is deterministic on every
+  /// device, so concurrent upgrades converge instead of inventing conflicts.
+  Future<void> persistReceiptNormalization(
+    Map<String, SyncRecord> records, Map<String, dynamic> localSettings,
+  ) async {
+    final record = records[settingsRecordId];
+    if (record == null || record.conflicts.containsKey('receiptStyle')) return;
+    final previous = mergeEngine.materialize(record);
+    if (previous == null) return;
+    final before = previous['receiptStyle'];
+    final after = localSettings['receiptStyle'];
+    if (before is! Map || after is! Map || syncJsonEquals(before, after)) return;
+    final presets = before['presets'];
+    final hasInlineImage = before['backgroundImageBase64'] != null ||
+        (presets is List && presets.any((p) => p is Map && p['backgroundImageBase64'] != null));
+    if (!hasInlineImage) return;
+    final migrated = mergeEngine.applyLocalSnapshot(
+      record: record, previousValues: previous,
+      nextValues: {...previous, 'receiptStyle': after}, deviceId: deviceId,
+    );
+    await writeRecord(migrated);
+    records[settingsRecordId] = migrated;
+  }
+
   Future<void> persistFocusNormalization(
     Map<String, SyncRecord> records,
     Iterable<FocusSession> sessions,

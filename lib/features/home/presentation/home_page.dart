@@ -101,7 +101,9 @@ class _HomePageState extends State<HomePage>
   final ProductStore _productStore = ProductStore();
   final NodePresetStore _nodePresetStore = NodePresetStore();
   final PricingPresetStore _pricingPresetStore = PricingPresetStore();
-  final ReceiptStyleStore _receiptStyleStore = ReceiptStyleStore();
+  late final ReceiptStyleStore _receiptStyleStore = ReceiptStyleStore(
+    accountId: widget.accountId, assets: _referenceImageStore,
+  );
   final FocusStore _focusStore = FocusStore();
   final OrderReferenceImageStore _referenceImageStore =
       OrderReferenceImageStore();
@@ -529,6 +531,7 @@ class _HomePageState extends State<HomePage>
       productStore: _productStore,
       referenceImageStore: _referenceImageStore,
       themeStore: widget.themeStore,
+      receiptStyleStore: _receiptStyleStore,
       shouldTargetDevice: (device) => device.platform == 'web',
     ));
   }
@@ -558,6 +561,9 @@ class _HomePageState extends State<HomePage>
   void _onSyncCoordinatorChanged() {
     if (!mounted || !_ready) return;
 
+    if (_receiptStyleStore.hasPendingWorkspaceImages) {
+      unawaited(_receiptStyleStore.refreshWorkspaceImages());
+    }
     if (widget.themeStore.workspaceBackgroundPath != null &&
         !widget.themeStore.hasImageBackground) {
       unawaited(widget.themeStore.refreshWorkspaceImageTheme().catchError(

@@ -7,6 +7,7 @@ import '../sync/public_peer_sync_service.dart';
 import '../theme/app_theme_store.dart';
 import '../portability/backup_asset_rules.dart';
 import '../desktop_pet/desktop_pet_manifest.dart';
+import '../../features/shared/domain/receipt_style_store.dart';
 
 PublicPeerSyncService createWorkspacePublicPeerSyncService({
   required String accountId,
@@ -20,6 +21,7 @@ PublicPeerSyncService createWorkspacePublicPeerSyncService({
   required ProductStore productStore,
   required OrderReferenceImageStore referenceImageStore,
   required AppThemeStore themeStore,
+  required ReceiptStyleStore receiptStyleStore,
   bool Function(AccountDevice device)? shouldTargetDevice,
 }) {
   const importHistory = ScreenshotImportHistory();
@@ -55,6 +57,7 @@ PublicPeerSyncService createWorkspacePublicPeerSyncService({
       for (final product in productStore.products)
         for (final image in product.referenceImages) image.relativePath,
       if (themeStore.workspaceBackgroundPath case final path?) path,
+      ...receiptStyleStore.workspaceAssetPaths,
       ...BackupAssetRules.desktopPetAssetPaths(await pet.read(), strict: true),
     },
     assetExists: (path) async {
@@ -78,6 +81,9 @@ PublicPeerSyncService createWorkspacePublicPeerSyncService({
       );
       if (path == themeStore.workspaceBackgroundPath) {
         await themeStore.acceptWorkspaceBackgroundBytes(accountId, path, bytes);
+      }
+      if (BackupAssetRules.isReceiptBackgroundAssetPath(path)) {
+        receiptStyleStore.acceptWorkspaceImageBytes(path, bytes);
       }
     },
     captureImportHistory: () => importHistory.read(accountId: accountId),

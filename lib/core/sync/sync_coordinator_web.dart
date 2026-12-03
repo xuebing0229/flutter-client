@@ -478,6 +478,11 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
       );
       if (error != null) _lastError = error;
     }
+    if (_lastError == null) {
+      await maintenance.persistReceiptNormalization(
+        _records[SyncEntityKind.settings]!, captureSettings(),
+      );
+    }
     await maintenance.persistFocusNormalization(
       _records[SyncEntityKind.focusSession]!, focusStore.sessions,
     );

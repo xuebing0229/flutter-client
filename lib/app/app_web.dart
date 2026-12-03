@@ -373,7 +373,9 @@ class _WebWorkspaceState extends State<_WebWorkspace>
   final ProductStore _productStore = ProductStore();
   final NodePresetStore _nodePresetStore = NodePresetStore();
   final PricingPresetStore _pricingPresetStore = PricingPresetStore();
-  final ReceiptStyleStore _receiptStyleStore = ReceiptStyleStore();
+  late final ReceiptStyleStore _receiptStyleStore = ReceiptStyleStore(
+    accountId: _accountId, assets: _referenceImageStore,
+  );
   final FocusStore _focusStore = FocusStore();
   late final SyncCoordinator _syncUi;
   final _peerSession = WorkspacePeerSyncSession();
@@ -477,6 +479,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
       productStore: _productStore,
       referenceImageStore: _referenceImageStore,
       themeStore: widget.themeStore,
+      receiptStyleStore: _receiptStyleStore,
     ));
   }
 

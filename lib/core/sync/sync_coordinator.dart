@@ -1492,6 +1492,11 @@ class SyncCoordinator extends ChangeNotifier {
       _applyingRemote = false;
     }
 
+    if (applyError == null) {
+      await maintenance.persistReceiptNormalization(
+        recordsByKind[SyncEntityKind.settings]!, captureSettings(),
+      );
+    }
     await maintenance.persistFocusNormalization(
       recordsByKind[SyncEntityKind.focusSession]!, focusStore.sessions,
     );

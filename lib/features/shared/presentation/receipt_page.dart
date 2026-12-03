@@ -297,7 +297,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
         );
         return;
       }
-      widget.styleStore.setBackgroundImage(
+      await widget.styleStore.setBackgroundImage(
         base64: base64Encode(picked.bytes),
         name: picked.name,
       );
@@ -622,6 +622,12 @@ class _ReceiptPageState extends State<ReceiptPage> {
 
   Future<void> _shareStylePreset(ReceiptStylePreset preset) async {
     if (!mounted) return;
+    if (preset.backgroundPending) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('小票背景图片尚未同步完成，请稍后再分享。')),
+      );
+      return;
+    }
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => ReceiptStyleShareImagePage(preset: preset),
@@ -673,7 +679,8 @@ class _ReceiptPageState extends State<ReceiptPage> {
         ),
       );
       if (confirmed != true || !mounted) return;
-      widget.styleStore.importPreset(preset);
+      await widget.styleStore.importPreset(preset);
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('“${preset.name}”已经导入并启用。')),
       );
@@ -795,6 +802,12 @@ class _ReceiptPageState extends State<ReceiptPage> {
 
   Future<void> _exportReceipt() async {
     if (_exporting) return;
+    if (widget.styleStore.backgroundPending && !_transparentBackground) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('小票背景图片尚未同步完成，请稍后再保存。')),
+      );
+      return;
+    }
     setState(() => _exporting = true);
     try {
       final backgroundImage =

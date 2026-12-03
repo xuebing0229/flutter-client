@@ -122,7 +122,7 @@ class WorkspaceSettingsCodec {
       pricingPresetStore.applyJson(settings['pricingAdjustmentPresets']);
     }
     if (settings.containsKey('receiptStyle')) {
-      receiptStyleStore.applyJson(settings['receiptStyle']);
+      await receiptStyleStore.applyJson(settings['receiptStyle']);
     }
 
     final nextFeatures = featureStore.toJson();
