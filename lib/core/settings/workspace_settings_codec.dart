@@ -34,7 +34,12 @@ class WorkspaceSettingsCodec {
     final features = featureStore.toJson();
     final imageTheme = themeStore.workspaceImageTheme;
     return <String, dynamic>{
-      ...retainedSettings,
+      for (final entry in retainedSettings.entries)
+        if (!const {
+          'syncBaselineRecords', 'screenshotImportHistory',
+          'screenshotPriceMemory', 'desktopPetBackup',
+        }.contains(entry.key))
+          entry.key: entry.value,
       'id': 'app',
       'themeMode': themeStore.mode.name,
       'themePaletteId': themeStore.paletteId,

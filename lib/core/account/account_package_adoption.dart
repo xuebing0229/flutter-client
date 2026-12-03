@@ -22,6 +22,7 @@ AccountSyncState validateAccountPackage(AppBackupData backup) {
     accountId: account.accountId,
   );
   parseScreenshotImportHistory(backup);
+  parseScreenshotPriceMemory(backup);
   return account;
 }
 

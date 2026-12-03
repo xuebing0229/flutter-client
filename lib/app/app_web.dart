@@ -21,6 +21,7 @@ import '../core/portability/backup_archive_validation.dart';
 import '../core/portability/web_backup_reader.dart';
 import '../core/portability/web_backup_restore.dart';
 import '../core/portability/full_backup_logic.dart';
+import '../core/desktop_pet/desktop_pet_manifest.dart';
 import '../core/sync/public_peer_sync_service.dart';
 import '../core/sync/portable_sync_workspace_validator.dart';
 import '../core/cloud_sync/public_peer_sync_factory.dart';
@@ -1109,6 +1110,10 @@ class _WebWorkspaceState extends State<_WebWorkspace>
         backup,
         screenshotImportHistory:
             await _screenshotImportHistory.read(accountId: _accountId),
+        screenshotPriceMemory:
+            await _screenshotImportHistory.readPriceRecords(accountId: _accountId),
+        desktopPetBackup:
+            await DesktopPetManifest(_accountId, _referenceImageStore).read(),
       );
       final bytes = await encodeFullBackupZip(
         backup: backup,

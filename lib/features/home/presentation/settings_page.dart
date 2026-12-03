@@ -420,6 +420,7 @@ class _SettingsPageState extends State<SettingsPage>
           settings: snapshot.settings,
         ),
         screenshotImportHistory: screenshotHistory,
+        screenshotPriceMemory: await _screenshotImportHistory.readPriceRecords(accountId: accountId),
         desktopPetBackup: desktopPetBackup.manifest,
       );
 
@@ -469,6 +470,7 @@ class _SettingsPageState extends State<SettingsPage>
 
       final accountId = localAccountId ?? incomingAccount!.accountId;
       final screenshotHistory = parseScreenshotImportHistory(backup);
+      final screenshotPrices = parseScreenshotPriceMemory(backup);
       final desktopPetBackup = backup.settings['desktopPetBackup'];
       final extractedRoot = importedBundle.extractedDirectory;
       if (desktopPetBackup != null && extractedRoot == null) {
@@ -483,6 +485,11 @@ class _SettingsPageState extends State<SettingsPage>
             await _screenshotImportHistory.stageReplacement(
               accountId: accountId, fingerprints: screenshotHistory,
               stagingRoot: root,
+            );
+          }
+          if (screenshotPrices != null) {
+            await _screenshotImportHistory.stagePriceReplacement(
+              stagingRoot: root, records: screenshotPrices,
             );
           }
           if (desktopPetBackup != null) {
@@ -566,7 +573,7 @@ class _SettingsPageState extends State<SettingsPage>
         onImport: _importBackup,
         guideTargets: widget.guideTargets,
         exportSubtitle:
-            '包含工作数据、UI 设置、账号设备记录、完整同步历史、参考图、截图重复检测历史和桌宠自定义美术',
+            '包含工作数据、UI 设置、账号设备记录、完整同步历史、参考图、截图去重与稿价记忆、桌宠自定义美术',
         importSubtitle: '选择完整备份并覆盖当前本地数据；同时恢复参考图原文件',
       ),
       platformCards: [

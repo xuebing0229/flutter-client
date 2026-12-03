@@ -1,4 +1,5 @@
 import 'app_backup_data.dart';
+import '../../features/imports/data/screenshot_import_history_common.dart';
 import '../theme/app_theme_background.dart';
 import '../../features/focus/state/focus_store.dart';
 import '../../features/orders/data/node_presets.dart';
@@ -9,6 +10,7 @@ import '../../features/products/state/product_store.dart';
 AppBackupData withFullBackupMetadata(
   AppBackupData source, {
   Iterable<String>? screenshotImportHistory,
+  List<Map<String, dynamic>>? screenshotPriceMemory,
   Object? desktopPetBackup,
 }) {
   final settings = <String, dynamic>{...source.settings};
@@ -16,6 +18,9 @@ AppBackupData withFullBackupMetadata(
     settings['screenshotImportHistory'] =
         screenshotImportHistory.where((item) => item.isNotEmpty).toSet().toList()
           ..sort();
+  }
+  if (screenshotPriceMemory != null) {
+    settings['screenshotPriceMemory'] = screenshotPriceMemory;
   }
   if (desktopPetBackup != null) {
     settings['desktopPetBackup'] = desktopPetBackup;
@@ -39,6 +44,21 @@ Set<String>? parseScreenshotImportHistory(AppBackupData backup) {
     throw const FormatException('截图导入历史格式无效。');
   }
   return raw.cast<String>().where((item) => item.isNotEmpty).toSet();
+}
+
+List<Map<String, dynamic>>? parseScreenshotPriceMemory(AppBackupData backup) {
+  final raw = backup.settings['screenshotPriceMemory'];
+  if (raw == null) return null;
+  if (raw is! List) throw const FormatException('截图稿价记忆格式无效。');
+  final memory = ScreenshotPriceMemory();
+  for (final record in raw) {
+    if (record is! Map || record['updatedAt'] is! int ||
+        decodeScreenshotPrice(record['key'], record['price']) == null) {
+      throw const FormatException('截图稿价记忆条目无效。');
+    }
+    memory.addRecord(record);
+  }
+  return memory.records;
 }
 
 /// One native reference traversal for export, import, rollback and summaries.

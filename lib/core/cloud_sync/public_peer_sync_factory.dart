@@ -66,11 +66,13 @@ PublicPeerSyncService createWorkspacePublicPeerSyncService({
         accountId: accountId, relativePath: path,
       );
     },
-    readAsset: (path) => referenceImageStore.readAssetBytes(
-      accountId: accountId,
-      relativePath: path,
-    ),
+    readAsset: (path) => BackupAssetRules.isAllowedAssetPath(path)
+        ? referenceImageStore.readAssetBytes(accountId: accountId, relativePath: path)
+        : Future.value(null),
     writeAsset: (path, bytes) async {
+      if (!BackupAssetRules.isAllowedAssetPath(path)) {
+        throw const FormatException('同步素材路径无效。');
+      }
       await referenceImageStore.writeAssetBytes(
         accountId: accountId, relativePath: path, bytes: bytes,
       );

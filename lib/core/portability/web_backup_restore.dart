@@ -4,6 +4,8 @@ import '../sync/workspace_restore_transaction.dart';
 import '../web/web_platform_bridge.dart';
 import 'app_backup_data.dart';
 import 'backup_restore_assets.dart';
+import 'full_backup_logic.dart';
+import '../desktop_pet/desktop_pet_manifest.dart';
 import 'web_backup_reader.dart';
 
 String webWorkspaceStorageKey(String accountId) =>
@@ -21,9 +23,12 @@ Future<BackupRestoreAssets> prepareWebBackupRestoreAssets({
   required AppBackupData? previousBackup,
   required OrderReferenceImageStore assetStore,
   ScreenshotImportHistory historyStore = const ScreenshotImportHistory(),
-}) => BackupRestoreAssets.prepare(
+}) async => BackupRestoreAssets.prepare(
   backup: imported.backup,
-  previousBackup: previousBackup,
+  previousBackup: previousBackup == null ? null : withFullBackupMetadata(
+    previousBackup,
+    desktopPetBackup: await DesktopPetManifest(accountId, assetStore).read(),
+  ),
   includesAssets: imported.includesAssets,
   assets: imported.assets,
   readAsset: (path) => assetStore.readAssetBytes(
@@ -38,6 +43,10 @@ Future<BackupRestoreAssets> prepareWebBackupRestoreAssets({
   readHistory: () => historyStore.read(accountId: accountId),
   replaceHistory: (values) => historyStore.replaceAll(
     accountId: accountId, fingerprints: values,
+  ),
+  readPrices: () => historyStore.readPriceRecords(accountId: accountId),
+  replacePrices: (records) => historyStore.replacePriceRecords(
+    accountId: accountId, records: records,
   ),
 );
 

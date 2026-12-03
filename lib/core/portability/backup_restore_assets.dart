@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'app_backup_data.dart';
 import 'backup_asset_rules.dart';
+import '../desktop_pet/desktop_pet_manifest.dart';
 import 'full_backup_logic.dart';
 
 /// Asset references use the same paths as the native complete ZIP.
@@ -25,6 +26,9 @@ class BackupRestoreAssets {
     required this.writeAsset,
     required this.deleteAssets,
     required this.replaceHistory,
+    required this.prices,
+    required this.previousPrices,
+    required this.replacePrices,
   });
 
   final Map<String, Uint8List> incoming;
@@ -35,6 +39,9 @@ class BackupRestoreAssets {
   final Future<void> Function(String, Uint8List) writeAsset;
   final Future<void> Function(Iterable<String>) deleteAssets;
   final Future<void> Function(Iterable<String>) replaceHistory;
+  final List<Map<String, dynamic>>? prices;
+  final List<Map<String, dynamic>>? previousPrices;
+  final Future<void> Function(Iterable<Map<String, dynamic>>)? replacePrices;
 
   static Future<BackupRestoreAssets> prepare({
     required AppBackupData backup,
@@ -46,6 +53,8 @@ class BackupRestoreAssets {
     required Future<void> Function(Iterable<String>) deleteAssets,
     required Future<Set<String>> Function() readHistory,
     required Future<void> Function(Iterable<String>) replaceHistory,
+    Future<List<Map<String, dynamic>>> Function()? readPrices,
+    Future<void> Function(Iterable<Map<String, dynamic>>)? replacePrices,
   }) async {
     final incoming = <String, Uint8List>{};
     final previous = <String, Uint8List?>{};
@@ -58,6 +67,13 @@ class BackupRestoreAssets {
         }
         incoming[path] = bytes;
       }
+      final pet = backup.settings['desktopPetBackup'];
+      if (pet != null) {
+        incoming[DesktopPetManifest.path] = DesktopPetManifest.encode({
+          ...DesktopPetManifest.decode(pet),
+          'syncRevision': DateTime.now().toUtc().toIso8601String(),
+        });
+      }
       for (final path in incoming.keys) {
         previous[path] = await readAsset(path);
       }
@@ -66,17 +82,26 @@ class BackupRestoreAssets {
     }
 
     final history = parseScreenshotImportHistory(backup);
+    final prices = parseScreenshotPriceMemory(backup);
+    if (prices != null && (readPrices == null || replacePrices == null)) {
+      throw StateError('稿价记忆恢复尚未准备好。');
+    }
     return BackupRestoreAssets._(
       incoming: incoming,
       previous: previous,
       stalePaths: includesAssets
-          ? backupAssetPaths(previousBackup).difference(paths)
+          ? backupAssetPaths(previousBackup).difference(paths).where((path) =>
+              backup.settings['desktopPetBackup'] != null ||
+              !BackupAssetRules.isDesktopPetAssetPath(path)).toSet()
           : <String>{},
       history: history,
       previousHistory: history == null ? null : await readHistory(),
       writeAsset: writeAsset,
       deleteAssets: deleteAssets,
       replaceHistory: replaceHistory,
+      prices: prices,
+      previousPrices: prices == null ? null : await readPrices!(),
+      replacePrices: replacePrices,
     );
   }
 
@@ -85,6 +110,7 @@ class BackupRestoreAssets {
       await writeAsset(entry.key, entry.value);
     }
     if (history != null) await replaceHistory(history!);
+    if (prices != null) await replacePrices!(prices!);
   }
 
   Future<void> rollback() async {
@@ -97,6 +123,7 @@ class BackupRestoreAssets {
       }
     }
     if (previousHistory != null) await replaceHistory(previousHistory!);
+    if (previousPrices != null) await replacePrices!(previousPrices!);
   }
 
   Future<void> cleanup() => deleteAssets(stalePaths);
