@@ -240,6 +240,15 @@ class ScreenshotImportHistory {
     }
   }
 
+  Future<void> replacePriceRecords({
+    required String accountId, required Iterable<Map<String, dynamic>> records,
+  }) async {
+    await stagePriceReplacement(
+      stagingRoot: await _store.rootDirectory(accountId), records: records,
+    );
+    await syncBridge.requestScan(accountId: accountId);
+  }
+
   Future<void> stagePriceReplacement({
     required Directory stagingRoot,
     required Iterable<Map<String, dynamic>> records,

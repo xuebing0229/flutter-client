@@ -562,7 +562,11 @@ class _HomePageState extends State<HomePage>
     if (!mounted || !_ready) return;
 
     if (_receiptStyleStore.hasPendingWorkspaceImages) {
-      unawaited(_receiptStyleStore.refreshWorkspaceImages());
+      unawaited(_receiptStyleStore.refreshWorkspaceImages().catchError(
+        (Object error, StackTrace stack) {
+          debugPrint('读取同步小票背景失败：$error');
+        },
+      ));
     }
     if (widget.themeStore.workspaceBackgroundPath != null &&
         !widget.themeStore.hasImageBackground) {

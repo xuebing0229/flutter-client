@@ -51,7 +51,7 @@ jobs:
           test -s build/web/canvaskit/canvaskit.js
           test -s build/web/canvaskit/canvaskit.wasm
           grep -q '"display": "standalone"' build/web/manifest.json
-          grep -q "serviceWorker.register" build/web/index.html
+          python3 -c "import re; from pathlib import Path; assert re.search(r'navigator\.serviceWorker\s*\.register\s*\(', Path('build/web/index.html').read_text())"
           grep -q './main.dart.js' build/web/pwa_service_worker.js
           grep -q './canvaskit/canvaskit.wasm' build/web/pwa_service_worker.js
           if grep -q '__PWA_PRECACHE_FILES__' build/web/pwa_service_worker.js; then

@@ -111,6 +111,15 @@ class ReceiptStyleStore extends ChangeNotifier {
   Future<WorkspaceImageAsset?> _saveBackground(String? base64, String? name) async {
     final accountId = _accountId;
     if (accountId == null || base64 == null || base64.isEmpty) return null;
+    final existing = [
+      if (_backgroundAsset != null && _backgroundImageBase64 == base64) _backgroundAsset!,
+      for (final preset in _presets)
+        if (preset.backgroundAsset != null && preset.backgroundImageBase64 == base64)
+          preset.backgroundAsset!,
+    ].firstOrNull;
+    if (existing != null) {
+      return WorkspaceImageAsset(path: existing.path, name: name ?? '背景图', sizeBytes: existing.sizeBytes);
+    }
     return WorkspaceImageAsset.save(
       store: _assets, accountId: accountId, folder: 'receipt-backgrounds',
       base64: base64, name: name ?? '背景图',
@@ -143,18 +152,29 @@ class ReceiptStyleStore extends ChangeNotifier {
 
   Future<void> refreshWorkspaceImages() async {
     if (_accountId == null || !hasPendingWorkspaceImages) return;
-    for (final path in workspaceAssetPaths) {
-      if (_cachedBytes(path) != null) continue;
-      final bytes = await _assets.readAssetBytes(accountId: _accountId, relativePath: path);
+    final paths = <String>{
+      if (backgroundPending) _backgroundAsset!.path,
+      for (final preset in _presets)
+        if (preset.backgroundPending) preset.backgroundAsset!.path,
+    };
+    for (final path in paths) {
+      final cached = _cachedBytes(path);
+      final bytes = cached == null
+          ? await _assets.readAssetBytes(accountId: _accountId, relativePath: path)
+          : base64Decode(cached);
       if (bytes != null) acceptWorkspaceImageBytes(path, bytes);
     }
   }
 
+  bool workspaceImageAvailable(String path) =>
+      _cachedBytes(path) != null;
+
   void acceptWorkspaceImageBytes(String path, Uint8List bytes) {
+    String? encoded;
     var changed = false;
     if (backgroundPending && _backgroundAsset!.path == path &&
         _backgroundAsset!.sizeBytes == bytes.length) {
-      _backgroundImageBase64 = base64Encode(bytes);
+      _backgroundImageBase64 = encoded ??= base64Encode(bytes);
       changed = true;
     }
     for (var i = 0; i < _presets.length; i++) {
@@ -162,7 +182,7 @@ class ReceiptStyleStore extends ChangeNotifier {
       if (preset.backgroundPending && preset.backgroundAsset!.path == path &&
           preset.backgroundAsset!.sizeBytes == bytes.length) {
         _presets[i] = ReceiptStylePreset.fromJson({
-          ...preset.toJson(workspace: true), 'backgroundImageBase64': base64Encode(bytes),
+          ...preset.toJson(workspace: true), 'backgroundImageBase64': encoded ??= base64Encode(bytes),
         });
         changed = true;
       }
@@ -370,7 +390,7 @@ class ReceiptStyleStore extends ChangeNotifier {
     _headerText = headerText as String?;
     _backgroundAsset = current.asset;
     _backgroundImageBase64 = current.base64;
-    _backgroundImageName = name as String?;
+    _backgroundImageName = name;
     _presets
       ..clear()
       ..addAll(presets);
