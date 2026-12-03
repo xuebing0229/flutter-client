@@ -560,6 +560,7 @@ class _HomePageState extends State<HomePage>
 
   void _onSyncCoordinatorChanged() {
     if (!mounted || !_ready) return;
+    _publicPeerSync?.notifyAssetAvailabilityChanged();
 
     if (_receiptStyleStore.hasPendingWorkspaceImages) {
       unawaited(_receiptStyleStore.refreshWorkspaceImages().catchError(

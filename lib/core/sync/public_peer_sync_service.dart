@@ -6,6 +6,8 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
 
 import '../account/account_models.dart';
+import '../portability/backup_asset_rules.dart';
+import '../portability/full_backup_logic.dart';
 import 'public_relay_client.dart';
 
 typedef PeerAccountStateReader = AccountSyncState Function();
@@ -99,6 +101,9 @@ class PublicPeerSyncService extends ChangeNotifier {
   StreamSubscription<PublicRelayMessage>? _relaySubscription;
   Timer? _heartbeatTimer;
   Timer? _syncDebounce;
+  Timer? _assetAvailabilityDebounce;
+  final _pendingAssetRequests = <String, Set<String>>{};
+  bool _sendingPendingAssets = false;
   SecretKey? _secretKey;
   String? _roomHash;
   bool _disposed = false;
@@ -213,6 +218,7 @@ class PublicPeerSyncService extends ChangeNotifier {
     await _connectRelay();
     if (_relay?.connected == true) {
       await _publishManifest();
+      notifyAssetAvailabilityChanged();
     }
   }
 
@@ -827,7 +833,7 @@ class PublicPeerSyncService extends ChangeNotifier {
       _lastLocalImportHistory = Set<String>.from(localHistory);
     }
 
-    await _requestMissingAssets(sender);
+    await _requestMissingAssets(sender, records: localIndex.records.values);
 
     if (payload['requestReply'] != false) {
       unawaited(
@@ -944,8 +950,10 @@ class PublicPeerSyncService extends ChangeNotifier {
       final key = _recordKey(record);
       if (key != null) incomingByKey[key] = record;
     }
+    Iterable<Map<String, dynamic>> changedRecords = const [];
     if (incomingByKey.isNotEmpty) {
       final localIndex = await _recordIndex(keys: incomingByKey.keys.toSet());
+      changedRecords = localIndex.records.values;
       for (final entry in localIndex.records.entries) {
         if (jsonEncode(entry.value) == jsonEncode(incomingByKey[entry.key])) {
           _lastLocalRecordFingerprints[entry.key] =
@@ -966,7 +974,7 @@ class PublicPeerSyncService extends ChangeNotifier {
       }
     }
 
-    await _requestMissingAssets(sender);
+    await _requestMissingAssets(sender, records: changedRecords);
 
     await _sendEncrypted(sender, <String, dynamic>{
       'type': 'delta-ack',
@@ -980,13 +988,18 @@ class PublicPeerSyncService extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  Future<void> _requestMissingAssets(String sender) async {
+  Future<void> _requestMissingAssets(String sender, {
+    Iterable<Map<String, dynamic>> records = const [],
+  }) async {
     final exists = assetExists;
     final paths = captureAssetPaths;
     if (exists == null || paths == null) return;
 
     final missing = <String>[];
-    for (final path in (await paths()).toSet()) {
+    for (final path in {
+      ...await paths(),
+      for (final image in syncConflictWorkspaceImages(records)) image.relativePath,
+    }) {
       if (path.isEmpty) continue;
       try {
         if (!await exists(path)) missing.add(path);
@@ -1052,6 +1065,7 @@ class PublicPeerSyncService extends ChangeNotifier {
     _lastLocalAccountFingerprint =
         await _fingerprint(captureAccountState().toJson());
 
+    await _requestMissingAssets(sender, records: localIndex.records.values);
     final missing = <String>[];
     final exists = assetExists;
     final assetList = payload['assets'];
@@ -1081,23 +1095,59 @@ class PublicPeerSyncService extends ChangeNotifier {
     String sender,
     Map<String, dynamic> payload,
   ) async {
-    final reader = readAsset;
-    if (reader == null) return;
+    if (readAsset == null) return;
     final rawPaths = payload['paths'];
     if (rawPaths is! List) return;
+    final pending = _pendingAssetRequests.putIfAbsent(sender, () => <String>{});
+    pending.addAll(rawPaths.whereType<String>().where(BackupAssetRules.isAllowedAssetPath).take(200));
+    await _sendAvailableAssets();
+  }
 
-    for (final path in rawPaths.whereType<String>().take(200)) {
-      try {
-        final bytes = await reader(path);
-        if (bytes == null) continue;
-        await _sendEncrypted(sender, <String, dynamic>{
-          'type': 'asset',
-          'accountId': accountId,
-          'sender': deviceId,
-          'path': path,
-          'bytes': base64Encode(bytes),
-        });
-      } catch (_) {}
+  /// Called by actual storage/transport changes, not by a network polling
+  /// timer. An unanswered request stays local until its original arrives.
+  void notifyAssetAvailabilityChanged() {
+    if (_disposed || _pendingAssetRequests.isEmpty ||
+        _assetAvailabilityDebounce?.isActive == true) return;
+    _assetAvailabilityDebounce = Timer(const Duration(milliseconds: 200), () {
+      unawaited(_sendAvailableAssets());
+    });
+  }
+
+  Future<void> _sendAvailableAssets() async {
+    final reader = readAsset;
+    if (_disposed || reader == null || _relay?.connected != true) return;
+    if (_sendingPendingAssets) {
+      notifyAssetAvailabilityChanged();
+      return;
+    }
+    _sendingPendingAssets = true;
+    try {
+      final state = captureAccountState();
+      for (final sender in _pendingAssetRequests.keys.toList()) {
+        if (_disposed) return;
+        final pending = _pendingAssetRequests[sender]!;
+        if (state.isRevoked(sender)) {
+          _pendingAssetRequests.remove(sender);
+          continue;
+        }
+        for (final path in pending.toList()) {
+          if (_disposed) return;
+          try {
+            final bytes = await reader(path);
+            if (bytes == null) continue;
+            await _sendEncrypted(sender, <String, dynamic>{
+              'type': 'asset', 'accountId': accountId,
+              'sender': deviceId, 'path': path, 'bytes': base64Encode(bytes),
+            });
+            pending.remove(path);
+          } catch (_) {
+            // Keep the request for the next actual local asset change.
+          }
+        }
+        if (pending.isEmpty) _pendingAssetRequests.remove(sender);
+      }
+    } finally {
+      _sendingPendingAssets = false;
     }
   }
 
@@ -1116,6 +1166,7 @@ class PublicPeerSyncService extends ChangeNotifier {
     try {
       final bytes = Uint8List.fromList(base64Decode(encoded));
       await writer(path, bytes);
+      notifyAssetAvailabilityChanged();
       _lastSuccessfulSyncAt = DateTime.now();
       _lastError = null;
       if (!_disposed) notifyListeners();
@@ -1139,6 +1190,8 @@ class PublicPeerSyncService extends ChangeNotifier {
     _disposed = true;
     _syncDebounce?.cancel();
     _heartbeatTimer?.cancel();
+    _assetAvailabilityDebounce?.cancel();
+    _pendingAssetRequests.clear();
     _pendingSnapshotByTarget.clear();
     _recordFingerprints.clear();
     unawaited(_relaySubscription?.cancel());
