@@ -2,16 +2,8 @@ import '../../features/orders/domain/queue_order.dart';
 import 'sync_merge_engine.dart';
 import 'sync_models.dart';
 
-List<OrderReferenceImage> syncGcHistoricalReferenceImages(SyncRecord record) {
-  if (record.kind != SyncEntityKind.order &&
-      record.kind != SyncEntityKind.product) {
-    return const <OrderReferenceImage>[];
-  }
-
-  final byPath = <String, OrderReferenceImage>{};
-
-  void collect(Object? raw) {
-    if (raw is! Map) return;
+OrderReferenceImage? _decodeReferenceImage(Object? raw) {
+    if (raw is! Map) return null;
     final id = raw['id'];
     final fileName = raw['fileName'];
     final relativePath = raw['relativePath'];
@@ -27,9 +19,9 @@ List<OrderReferenceImage> syncGcHistoricalReferenceImages(SyncRecord record) {
         addedAt == null ||
         sizeBytes is! int ||
         sizeBytes < 0) {
-      return;
+      return null;
     }
-    byPath[relativePath] = OrderReferenceImage(
+    return OrderReferenceImage(
       id: id,
       fileName: fileName,
       relativePath: relativePath,
@@ -38,10 +30,56 @@ List<OrderReferenceImage> syncGcHistoricalReferenceImages(SyncRecord record) {
     );
   }
 
+/// Only candidates that may still be selected; not obsolete removed history.
+Iterable<OrderReferenceImage> syncConflictReferenceImages(
+  SyncRecord record, SyncMergeEngine engine,
+) sync* {
+  if (record.conflicts.isEmpty) return;
+  final values = engine.materializeKeepingLocalConflicts(record, const {});
+  final candidates = [
+    values?['referenceImages'],
+    for (final conflict in record.conflicts.values)
+      if (conflict.field == 'referenceImages')
+        for (final candidate in conflict.candidates) candidate.value,
+  ];
+  for (final value in candidates) {
+    if (value is! List) continue;
+    for (final raw in value) {
+      final image = _decodeReferenceImage(raw);
+      if (image != null) yield image;
+    }
+  }
+}
+
+List<OrderReferenceImage> syncGcHistoricalReferenceImages(SyncRecord record) {
+  if (record.kind != SyncEntityKind.order &&
+      record.kind != SyncEntityKind.product) {
+    return const <OrderReferenceImage>[];
+  }
+
+  final byPath = <String, OrderReferenceImage>{};
+
+  void collect(Object? raw) {
+    final image = _decodeReferenceImage(raw);
+    if (image != null) byPath[image.relativePath] = image;
+  }
+
   final base = record.fields['referenceImages']?.value;
   if (base is List) {
     for (final item in base) {
       collect(item);
+    }
+  }
+
+  for (final conflict in record.conflicts.values) {
+    if (conflict.field != 'referenceImages') continue;
+    for (final candidate in conflict.candidates) {
+      final value = candidate.value;
+      if (value is List) {
+        for (final item in value) {
+          collect(item);
+        }
+      }
     }
   }
 

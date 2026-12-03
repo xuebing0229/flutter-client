@@ -65,7 +65,7 @@ PublicPeerSyncService createWorkspacePublicPeerSyncService({
         await themeStore.refreshWorkspaceImageTheme();
         return themeStore.hasImageBackground;
       }
-      if (BackupAssetRules.isReceiptBackgroundAssetPath(path)) {
+      if (receiptStyleStore.workspaceAssetPaths.contains(path)) {
         await receiptStyleStore.refreshWorkspaceImages();
         return receiptStyleStore.workspaceImageAvailable(path);
       }

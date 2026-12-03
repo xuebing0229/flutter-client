@@ -1,4 +1,9 @@
+import 'dart:convert';
+
 import 'app_backup_data.dart';
+import '../sync/sync_models.dart';
+import '../sync/sync_merge_engine.dart';
+import '../sync/sync_reference_image_gc.dart';
 import '../../features/imports/data/screenshot_import_history_common.dart';
 import 'workspace_image_asset.dart';
 import '../../features/focus/state/focus_store.dart';
@@ -79,14 +84,21 @@ Iterable<({String owner, OrderReferenceImage image})> backupReferenceImages(
 
 /// Account images share the same archive and restore transaction. The
 /// reference-image count still counts only actual order/product references.
-Iterable<({String owner, String fileName, String relativePath, int sizeBytes})>
-    backupWorkspaceImages(AppBackupData backup) sync* {
+typedef WorkspaceImageReference =
+    ({String owner, String fileName, String relativePath, int sizeBytes});
+
+Iterable<WorkspaceImageReference> backupWorkspaceImages(AppBackupData backup) sync* {
   for (final reference in backupReferenceImages(backup)) {
     final image = reference.image;
     yield (owner: reference.owner, fileName: image.fileName,
       relativePath: image.relativePath, sizeBytes: image.sizeBytes);
   }
-  final theme = backup.settings['imageTheme'];
+  yield* workspaceSettingImages(backup.settings);
+  yield* syncConflictWorkspaceImages(backup.syncRecords ?? const []);
+}
+
+Iterable<WorkspaceImageReference> workspaceSettingImages(Map settings) sync* {
+  final theme = settings['imageTheme'];
   if (theme != null) {
     if (theme is! Map) throw const FormatException('备份背景设置格式无效。');
     final asset = WorkspaceImageAsset.fromJson(theme['asset'], folder: 'theme-backgrounds');
@@ -95,7 +107,7 @@ Iterable<({String owner, String fileName, String relativePath, int sizeBytes})>
         relativePath: asset.path, sizeBytes: asset.sizeBytes);
     }
   }
-  final receipt = backup.settings['receiptStyle'];
+  final receipt = settings['receiptStyle'];
   if (receipt == null) return;
   if (receipt is! Map) throw const FormatException('备份小票设置格式无效。');
   final presets = receipt['presets'];
@@ -105,6 +117,34 @@ Iterable<({String owner, String fileName, String relativePath, int sizeBytes})>
     if (asset != null) {
       yield (owner: '小票背景', fileName: asset.name,
         relativePath: asset.path, sizeBytes: asset.sizeBytes);
+    }
+  }
+}
+
+/// Conflict candidates are still live data until the user resolves them.
+/// The same traversal is used by portable backups and the relay.
+Iterable<WorkspaceImageReference> syncConflictWorkspaceImages(
+  Iterable<Map<String, dynamic>> records,
+) sync* {
+  final engine = SyncMergeEngine();
+  for (final raw in records) {
+    final conflicts = raw['conflicts'];
+    if (conflicts is! List || conflicts.isEmpty) continue;
+    final record = SyncRecord.decode(jsonEncode(raw));
+    if (record.kind == SyncEntityKind.order || record.kind == SyncEntityKind.product) {
+      final owner = record.kind == SyncEntityKind.order ? '排单' : '成品';
+      for (final image in syncConflictReferenceImages(record, engine)) {
+        yield (owner: owner, fileName: image.fileName,
+          relativePath: image.relativePath, sizeBytes: image.sizeBytes);
+      }
+    } else if (record.kind == SyncEntityKind.settings) {
+      for (final conflict in record.conflicts.values) {
+        if (conflict.field != 'imageTheme' && conflict.field != 'receiptStyle') continue;
+        yield* workspaceSettingImages({conflict.field: record.fields[conflict.field]?.value});
+        for (final candidate in conflict.candidates) {
+          yield* workspaceSettingImages({conflict.field: candidate.value});
+        }
+      }
     }
   }
 }
