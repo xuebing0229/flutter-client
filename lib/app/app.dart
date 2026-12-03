@@ -12,6 +12,8 @@ import '../core/changelog/adventurer_news.dart';
 import '../core/features/app_feature_store.dart';
 import '../core/notifications/order_deadline_reminder_service.dart';
 import '../core/portability/app_backup_data.dart';
+import '../core/portability/full_backup_bundle_service.dart';
+import '../core/sync/sync_record_store.dart';
 import '../core/storage/app_data_persistence.dart';
 import '../core/sync/account_sync_record_store.dart';
 import '../core/sync/embedded_syncthing_bridge.dart';
@@ -230,7 +232,8 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _adoptBackup(AppBackupData backup) async {
+  Future<void> _adoptBackup(ImportedBackupBundle imported) async {
+    final backup = imported.backup;
     final account = validateAccountPackage(backup);
     final bootstrapOnly = backup.settings['bootstrapOnly'] == true;
     await ensureAccountPackageCanAdopt(
@@ -243,11 +246,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       // First-device handoff intentionally carries only account identity.
       // Write placeholder data so user knows data is being synced in background.
       final joinDeviceId = backup.settings['joinDeviceId'];
-      await _accountStore.adoptSyncedAccount(
-        account,
-        preferredDeviceId: joinDeviceId is String ? joinDeviceId : null,
-      );
-      await _persistence.save(
+      await _persistence.saveForAccountAdoption(
         AppBackupData.capture(
           orderStore: OrderStore(),
           productStore: ProductStore(),
@@ -256,16 +255,25 @@ class _AppState extends State<App> with WidgetsBindingObserver {
           settings: {'bootstrapOnly': true},
         ),
         accountId: account.accountId,
+        adoptAccount: () => _accountStore.adoptSyncedAccount(
+          account, preferredDeviceId: joinDeviceId is String ? joinDeviceId : null,
+        ),
       );
       return;
     }
 
-    await _persistence.save(
-      backup,
-      accountId: account.accountId,
+    await SyncRecordStore().replacePortableRecords(
+      accountId: account.accountId, records: backup.syncRecords!,
+      assetSourceDirectory: imported.assetDirectory,
+      prepareStaging: (root) => imported.stageAuxiliary(
+        accountId: account.accountId, stagingRoot: root,
+      ),
+      commitWorkspace: () => _persistence.saveForAccountAdoption(
+        backup, accountId: account.accountId,
+        adoptAccount: () => _accountStore.adoptSyncedAccount(account),
+      ),
     );
-
-    await _accountStore.adoptSyncedAccount(account);
+    await imported.finishAuxiliaryRestore(account.accountId);
   }
 
   @override

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/user_error_message.dart';
 
 import '../../../core/account/account_store.dart';
-import '../../../core/portability/app_backup_data.dart';
+import '../../../core/portability/full_backup_bundle_service.dart';
 import 'account_common_views.dart';
 import 'existing_account_join_page.dart';
 
@@ -16,7 +16,7 @@ class RevokedDevicePage extends StatelessWidget {
   });
 
   final AccountStore store;
-  final Future<void> Function(AppBackupData backup) onAdoptBackup;
+  final Future<void> Function(ImportedBackupBundle backup) onAdoptBackup;
   final Future<void> Function(String accountId) onRemoveLocalAccount;
   final Future<void> Function() onAcknowledgeRevocation;
 

@@ -189,6 +189,7 @@ class SyncRecordStore {
         const <SyncEntityKind, Set<String>>{},
     Directory? assetSourceDirectory,
     Future<void> Function(Directory staging)? prepareStaging,
+    Future<void> Function()? commitWorkspace,
   }) async {
     final safeAccountId = requireValidAccountId(accountId);
     final decoded = decodePortableSyncRecords(
@@ -236,6 +237,7 @@ class SyncRecordStore {
         movedPrevious = true;
       }
 
+      var installed = false;
       try {
         if (movedPrevious) {
           // Portable entity history intentionally does not contain account
@@ -302,7 +304,12 @@ class SyncRecordStore {
 
         if (prepareStaging != null) await prepareStaging(staging);
         await staging.rename(target.path);
+        installed = true;
+        await commitWorkspace?.call();
       } catch (_) {
+        if (installed && await target.exists()) {
+          await target.delete(recursive: true);
+        }
         if (movedPrevious &&
             await previous.exists() &&
             !await target.exists()) {

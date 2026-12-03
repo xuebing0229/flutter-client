@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -411,7 +410,8 @@ class _SettingsPageState extends State<SettingsPage>
       final screenshotHistory =
           await _screenshotImportHistory.read(accountId: accountId);
       final desktopPetBackup =
-          await _desktopPetAccountSync.exportForFullBackup(accountId);
+          await _desktopPetAccountSync.exportForFullBackup(accountId,
+            allowLocalFallback: Platform.isWindows);
       final backup = withFullBackupMetadata(
         AppBackupData(
           exportedAt: snapshot.exportedAt,
@@ -425,7 +425,7 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         screenshotImportHistory: screenshotHistory,
         screenshotPriceMemory: await _screenshotImportHistory.readPriceRecords(accountId: accountId),
-        desktopPetBackup: desktopPetBackup.manifest,
+        desktopPetBackup: desktopPetBackup?.manifest,
       );
 
       final saved = await FullBackupBundleService(
@@ -434,7 +434,7 @@ class _SettingsPageState extends State<SettingsPage>
         accountId: accountId,
         backup: backup,
         fileName: fullBackupFileName(DateTime.now()),
-        bundledLocalFiles: desktopPetBackup.files,
+        bundledLocalFiles: desktopPetBackup?.files ?? const <String, File>{},
       );
 
       if (!mounted) return;
@@ -473,46 +473,17 @@ class _SettingsPageState extends State<SettingsPage>
       if (!confirmed || !mounted) return;
 
       final accountId = localAccountId ?? incomingAccount!.accountId;
-      final screenshotHistory = parseScreenshotImportHistory(backup);
-      final screenshotPrices = parseScreenshotPriceMemory(backup);
       final desktopPetBackup = backup.settings['desktopPetBackup'];
-      final extractedRoot = importedBundle.extractedDirectory;
-      if (desktopPetBackup != null && extractedRoot == null) {
-        throw const FormatException('桌宠备份缺少随包美术文件。');
-      }
+      final bundle = importedBundle;
 
       await widget.syncCoordinator.restorePortableBackupForCurrentWorkspace(
         backup: backup,
         assetSourceDirectory: importedBundle.assetDirectory,
-        prepareStaging: (root) async {
-          // Inline images from an older archive were migrated during
-          // applyWorkspace, before the live sync directory was replaced.
-          if (receiptStyleHasInlineImages(backup.settings['receiptStyle'])) {
-            for (final entry in widget.receiptStyleStore.loadedWorkspaceImages.entries) {
-              final file = File([root.path, ...entry.key.split('/')].join(Platform.pathSeparator));
-              if (await file.exists()) continue;
-              await file.parent.create(recursive: true);
-              await file.writeAsBytes(base64Decode(entry.value), flush: true);
-            }
-          }
-          if (screenshotHistory != null) {
-            await _screenshotImportHistory.stageReplacement(
-              accountId: accountId, fingerprints: screenshotHistory,
-              stagingRoot: root,
-            );
-          }
-          if (screenshotPrices != null) {
-            await _screenshotImportHistory.stagePriceReplacement(
-              stagingRoot: root, records: screenshotPrices,
-            );
-          }
-          if (desktopPetBackup != null) {
-            await _desktopPetAccountSync.stageFullBackup(
-              rawManifest: desktopPetBackup, extractedRoot: extractedRoot!,
-              stagingRoot: root,
-            );
-          }
-        },
+        prepareStaging: (root) => bundle.stageAuxiliary(
+          accountId: accountId, stagingRoot: root,
+          migratedReceiptImages: receiptStyleHasInlineImages(backup.settings['receiptStyle'])
+              ? widget.receiptStyleStore.loadedWorkspaceImages : const {},
+        ),
         applyWorkspace: () => applyWorkspaceRestoreSnapshot(
           snapshot: backup,
           orderStore: widget.orderStore,
@@ -527,9 +498,7 @@ class _SettingsPageState extends State<SettingsPage>
         await widget.accountStore.mergeSyncedState(backup.accountSyncState!);
       }
 
-      if (screenshotHistory != null) {
-        await _screenshotImportHistory.finishStagedReplacement(accountId);
-      }
+      await bundle.finishAuxiliaryRestore(accountId);
       if (desktopPetBackup != null && Platform.isWindows) {
         await _desktopPetAccountSync.reconcile(accountId, forceRestore: true);
       }

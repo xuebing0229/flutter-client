@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import '../account/account_models.dart';
 import '../portability/app_backup_data.dart';
 import 'atomic_file.dart';
+import '../sync/workspace_restore_transaction.dart';
 
 class AppDataPersistence {
   const AppDataPersistence();
@@ -112,6 +113,26 @@ class AppDataPersistence {
       onError: (Object _, StackTrace __) {},
     );
     return operation;
+  }
+
+  /// Restore the original snapshot if account adoption cannot commit.
+  Future<void> saveForAccountAdoption(AppBackupData data, {
+    required String accountId, required Future<void> Function() adoptAccount,
+  }) async {
+    await (_writeTails[accountId] ?? Future<void>.value());
+    final file = await _accountFile(accountId);
+    final previous = await file.exists() ? await file.readAsString() : null;
+    await runWorkspaceRestoreTransaction(
+      applyWorkspace: () => save(data, accountId: accountId),
+      commitSyncHistory: adoptAccount,
+      rollbackWorkspace: () async {
+        if (previous == null) {
+          if (await file.exists()) await file.delete();
+        } else {
+          await atomicWriteString(file, previous);
+        }
+      },
+    );
   }
 
   Future<void> deleteAccountData(String accountId) {

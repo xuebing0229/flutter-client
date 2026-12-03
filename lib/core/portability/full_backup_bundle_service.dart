@@ -1,8 +1,12 @@
 import 'dart:io';
+import 'dart:convert';
 
 import 'package:archive/archive_io.dart';
 
 import '../sync/sync_record_store.dart';
+import '../desktop_pet/desktop_pet_service_native.dart';
+import '../../features/imports/data/screenshot_import_history_native.dart';
+import 'full_backup_logic.dart';
 import 'app_backup_data.dart';
 import 'backup_asset_rules.dart';
 import 'backup_archive_validation.dart';
@@ -25,6 +29,46 @@ class ImportedBackupBundle {
     return Directory(
       '${root.path}${Platform.pathSeparator}assets',
     );
+  }
+
+  /// Shared staging for account entry and the logged-in restore.
+  Future<void> stageAuxiliary({
+    required String accountId, required Directory stagingRoot,
+    Map<String, String> migratedReceiptImages = const {},
+  }) async {
+    const historyStore = ScreenshotImportHistory();
+    final history = parseScreenshotImportHistory(backup);
+    final prices = parseScreenshotPriceMemory(backup);
+    final pet = backup.settings['desktopPetBackup'];
+    for (final entry in migratedReceiptImages.entries) {
+      if (!BackupAssetRules.isReceiptBackgroundAssetPath(entry.key)) {
+        throw const FormatException('小票背景素材路径无效。');
+      }
+      final file = File([stagingRoot.path, ...entry.key.split('/')].join(Platform.pathSeparator));
+      if (await file.exists()) continue;
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(base64Decode(entry.value), flush: true);
+    }
+    if (history != null) {
+      await historyStore.stageReplacement(accountId: accountId,
+        fingerprints: history, stagingRoot: stagingRoot);
+    }
+    if (prices != null) {
+      await historyStore.stagePriceReplacement(stagingRoot: stagingRoot, records: prices);
+    }
+    if (pet != null) {
+      final root = extractedDirectory;
+      if (root == null) throw const FormatException('桌宠备份缺少随包美术文件。');
+      await DesktopPetAccountSync.stageFullBackup(
+        rawManifest: pet, extractedRoot: root, stagingRoot: stagingRoot,
+      );
+    }
+  }
+
+  Future<void> finishAuxiliaryRestore(String accountId) async {
+    if (parseScreenshotImportHistory(backup) != null) {
+      await const ScreenshotImportHistory().finishStagedReplacement(accountId);
+    }
   }
 
   Future<void> dispose() async {

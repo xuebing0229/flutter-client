@@ -10,6 +10,7 @@ import '../../../core/account/account_transfer_service.dart';
 import '../../../core/account/account_package_adoption.dart';
 import '../../../core/account/qr_image_decoder.dart';
 import '../../../core/portability/app_backup_data.dart';
+import '../../../core/portability/full_backup_bundle_service.dart';
 import '../../../core/portability/data_portability_file_bridge.dart';
 import '../../shared/presentation/layout_spacing.dart';
 import 'scan_account_transfer_page.dart';
@@ -18,7 +19,7 @@ import 'account_pairing_widgets.dart';
 class ExistingAccountJoinPage extends StatefulWidget {
   const ExistingAccountJoinPage({required this.onAdoptBackup, super.key});
 
-  final Future<void> Function(AppBackupData backup) onAdoptBackup;
+  final Future<void> Function(ImportedBackupBundle backup) onAdoptBackup;
 
   @override
   State<ExistingAccountJoinPage> createState() =>
@@ -134,7 +135,7 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
         ),
       );
       if (!mounted || source == null) return;
-      await _adopt(source);
+      await _adopt(ImportedBackupBundle(backup: AppBackupData.decode(source), includesBundledAssets: false));
     } on FormatException catch (error) {
       if (mounted) setState(() => _error = userErrorMessage(error));
     } catch (error) {
@@ -149,26 +150,28 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
       _error = null;
     });
 
+    ImportedBackupBundle? imported;
     try {
-      final source = await _fileBridge.importBackup();
-      if (!mounted || source == null) return;
-      await _adopt(source);
+      imported = await FullBackupBundleService(fileBridge: _fileBridge).pickAndReadBackup();
+      if (!mounted || imported == null) return;
+      await _adopt(imported);
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = userErrorMessage(error, action: '读取数据包失败'));
     } finally {
+      await imported?.dispose();
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _adopt(String source) async {
+  Future<void> _adopt(ImportedBackupBundle imported) async {
     setState(() {
       _busy = true;
       _error = null;
     });
 
     try {
-      final backup = AppBackupData.decode(source);
+      final backup = imported.backup;
       final account = validateAccountPackage(backup);
 
       final bootstrapOnly = backup.settings['bootstrapOnly'] == true;
@@ -195,7 +198,7 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
 
       if (confirmed != true || !mounted) return;
 
-      await widget.onAdoptBackup(backup);
+      await widget.onAdoptBackup(imported);
       if (!mounted) return;
       Navigator.of(context).popUntil((route) => route.isFirst);
     } on FormatException catch (error) {

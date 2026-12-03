@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/account/account_store.dart';
-import '../../../core/portability/app_backup_data.dart';
+import '../../../core/portability/full_backup_bundle_service.dart';
 import 'account_entry_page.dart';
 import 'local_login_page.dart';
 import 'revoked_device_page.dart';
@@ -17,7 +17,7 @@ class AccountGate extends StatelessWidget {
   });
 
   final AccountStore store;
-  final Future<void> Function(AppBackupData backup) onAdoptBackup;
+  final Future<void> Function(ImportedBackupBundle backup) onAdoptBackup;
   final Future<void> Function(String accountId) onRemoveLocalAccount;
   final Future<void> Function() onAcknowledgeRevocation;
   final Widget Function(String accountId) unlockedBuilder;

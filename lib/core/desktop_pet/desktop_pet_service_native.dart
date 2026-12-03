@@ -1424,7 +1424,7 @@ class DesktopPetAccountSync {
     return completer.future;
   }
 
-  File _manifestFileAt(Directory root) => File(
+  static File _manifestFileAt(Directory root) => File(
     '${root.path}${Platform.pathSeparator}auxiliary'
     '${Platform.pathSeparator}desktop-pet'
     '${Platform.pathSeparator}manifest.json',
@@ -1475,14 +1475,17 @@ class DesktopPetAccountSync {
     }
   }
 
-  Iterable<String> _manifestAssetPaths(Map raw) =>
+  static Iterable<String> _manifestAssetPaths(Map raw) =>
       BackupAssetRules.desktopPetAssetPaths(raw, strict: true);
 
-  Future<DesktopPetBackupExport> exportForFullBackup(String accountId) {
+  Future<DesktopPetBackupExport?> exportForFullBackup(String accountId, {
+    bool allowLocalFallback = true,
+  }) {
     return _enqueue(() async {
       final manifestFile = await _manifestFile(accountId);
       if (!await manifestFile.exists()) {
-        return settings.exportForBackup();
+        // No received manifest is not an authoritative empty configuration.
+        return allowLocalFallback ? await settings.exportForBackup() : null;
       }
 
       final raw = jsonDecode(await manifestFile.readAsString());
@@ -1509,7 +1512,7 @@ class DesktopPetAccountSync {
 
   /// Reuse the native desktop-pet backup writer for both normal restoration
   /// and the atomic staging directory used by a full workspace restore.
-  Future<Map<String, dynamic>> _writeFullBackupToRoot({
+  static Future<Map<String, dynamic>> _writeFullBackupToRoot({
     required Object? rawManifest,
     required Directory extractedRoot,
     required Directory root,
@@ -1544,7 +1547,7 @@ class DesktopPetAccountSync {
     return manifest;
   }
 
-  Future<void> stageFullBackup({
+  static Future<void> stageFullBackup({
     required Object? rawManifest,
     required Directory extractedRoot,
     required Directory stagingRoot,

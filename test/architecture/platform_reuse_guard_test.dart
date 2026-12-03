@@ -706,8 +706,14 @@ void main() {
       expect(adapter, contains('runWorkspaceRestoreTransaction('));
       final settings = source('lib/features/home/presentation/settings_page.dart');
       expect(settings, contains('prepareStaging:'));
-      expect(settings, contains('stageReplacement('));
-      expect(settings, contains('stageFullBackup('));
+      expect(settings, contains('.stageAuxiliary('));
+      final nativeBundle = source('lib/core/portability/full_backup_bundle_service.dart');
+      expect(nativeBundle, contains('stageReplacement('));
+      expect(nativeBundle, contains('stagePriceReplacement('));
+      expect(nativeBundle, contains('stageFullBackup('));
+      expect(source('lib/app/app.dart'), contains('.stageAuxiliary('));
+      expect(source('lib/features/account/presentation/existing_account_join_page.dart'),
+          contains('.pickAndReadBackup('));
       expect(source('lib/core/sync/sync_record_store.dart'),
           contains('await prepareStaging(staging)'));
       for (final path in [
