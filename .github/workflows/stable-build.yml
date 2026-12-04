@@ -87,4 +87,5 @@ jobs:
         with:
           name: app-stable
           path: app-stable.apk
+          retention-days: 1
           if-no-files-found: error
