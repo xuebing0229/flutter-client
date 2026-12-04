@@ -271,10 +271,27 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
     await _enqueue(_flushLocalChanges);
   }
 
-  Future<List<Map<String, dynamic>>> exportPeerRecords() async {
-    await flushNow();
+  Future<List<Map<String, dynamic>>> exportPeerRecords() => _enqueue(() async {
+    if (!_initialized) throw StateError('网页同步历史尚未准备好');
+    _changeDebounce?.cancel();
+    // An incoming record can be durable even when applying it to the
+    // workspace failed. Retry the apply before advertising its fingerprint.
+    if (_lastError != null) {
+      _lastError = null;
+      _applyingRemote = true;
+      try {
+        await _applyAllRecords();
+      } finally {
+        _applyingRemote = false;
+      }
+      _lastEntityValues = _workspaceEngine.captureEntities();
+      _rebuildConflicts();
+      _persistRecords();
+      if (_lastError != null) throw StateError(_lastError!);
+    }
+    await _flushLocalChanges();
     return portableRecordsSnapshot;
-  }
+  });
 
   /// Replaces browser sync history after an explicit full-backup restore.
   ///

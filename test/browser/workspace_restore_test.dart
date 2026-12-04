@@ -2,9 +2,12 @@
 library;
 
 import 'dart:js_interop';
+import 'dart:convert';
 
 import 'package:flutter_app/core/portability/app_backup_data.dart';
 import 'package:flutter_app/core/sync/sync_coordinator_web.dart';
+import 'package:flutter_app/core/sync/sync_models.dart';
+import 'package:flutter_app/core/sync/sync_merge_engine.dart';
 import 'package:flutter_app/core/web/web_platform_bridge.dart';
 import 'package:flutter_app/features/focus/state/focus_store.dart';
 import 'package:flutter_app/features/orders/data/node_presets.dart';
@@ -40,6 +43,44 @@ void main() {
     _storageRemoveCallback = ((JSString key) {
       _localStorage.removeItem(key);
     }).toJS;
+  });
+
+  test('browser retries a durable remote setting after its first apply failed', () async {
+    const accountId = 'account-retry-remote-settings';
+    final orders = OrderStore();
+    final products = ProductStore();
+    final presets = NodePresetStore();
+    final focus = FocusStore();
+    var settings = <String, dynamic>{'id': 'app', 'themeMode': 'light'};
+    var failApply = false;
+    final coordinator = SyncCoordinator.web(
+      accountId: accountId, deviceId: 'browser',
+      orderStore: orders, productStore: products, nodePresetStore: presets,
+      focusStore: focus, captureSettings: () => settings,
+      applySettings: (incoming) async {
+        if (failApply) throw StateError('模拟本机写入失败');
+        settings = Map<String, dynamic>.of(incoming);
+      },
+    );
+    addTearDown(() {
+      coordinator.dispose();
+      orders.dispose(); products.dispose(); presets.dispose(); focus.dispose();
+      webStorageRemove('adventurers-guild.web.sync-records.v1.$accountId');
+    });
+    await coordinator.initialize();
+    final local = (await coordinator.exportPeerRecords()).singleWhere((r) => r['kind'] == 'settings');
+    final record = SyncRecord.decode(jsonEncode(local));
+    final edited = SyncMergeEngine().applyLocalSnapshot(
+      record: record, previousValues: settings, nextValues: {...settings, 'themeMode': 'dark'},
+      deviceId: 'phone',
+    );
+    failApply = true;
+    await expectLater(coordinator.mergePeerRecords([edited.toJson()]), throwsStateError);
+    expect(settings['themeMode'], 'light');
+    failApply = false;
+    await coordinator.exportPeerRecords();
+    expect(settings['themeMode'], 'dark');
+    expect(coordinator.lastError, isNull);
   });
 
   test('browser pause keeps local edits and shared restore rolls back on failure',

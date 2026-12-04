@@ -98,6 +98,7 @@ class PublicPeerSyncService extends ChangeNotifier {
   String? _lastLocalAccountFingerprint;
 
   PublicRelayClient? _relay;
+  Future<void>? _connecting;
   StreamSubscription<PublicRelayMessage>? _relaySubscription;
   Timer? _heartbeatTimer;
   Timer? _syncDebounce;
@@ -198,9 +199,18 @@ class PublicPeerSyncService extends ChangeNotifier {
   String _topicDevice(String value) =>
       base64Url.encode(utf8.encode(value)).replaceAll('=', '');
 
-  Future<void> _connectRelay() async {
+  Future<void> _connectRelay() {
+    final pending = _connecting;
+    if (pending != null) return pending;
+    final next = _openRelay();
+    _connecting = next;
+    return next.whenComplete(() => _connecting = null);
+  }
+
+  Future<void> _openRelay() async {
     final relay = _relay;
-    if (relay == null) return;
+    if (relay == null || _disposed) return;
+    _lastPeerResponseAt = null;
     try {
       await relay.connect(<String>[_inboxTopic]);
       _connected = relay.connected;
@@ -213,7 +223,7 @@ class PublicPeerSyncService extends ChangeNotifier {
   }
 
   Future<void> _heartbeatTick() async {
-    if (_disposed) return;
+    if (_disposed || _starting || _syncing || _connecting != null) return;
     _dropExpiredTransfers();
 
     // An open relay socket is already a live listener. Do not resend workspace

@@ -10,6 +10,14 @@ void main() {
     expect(message, isNot(contains('syncing:')));
   });
 
+  test('missing native file reports its data category without exposing a path', () {
+    final message = syncErrorMessage(
+      '同步目录错误：account-states/abc.json: syncing: no connected device has the required version of this file',
+    );
+    expect(message, contains('未同步内容：账号信息'));
+    expect(message, isNot(contains('abc.json')));
+  });
+
   test('known network and storage errors are localized', () {
     expect(syncErrorMessage('SocketException: Connection refused'),
         contains('检查网络'));

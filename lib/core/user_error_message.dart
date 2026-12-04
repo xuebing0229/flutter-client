@@ -12,7 +12,23 @@ String userErrorMessage(
   final lower = raw.toLowerCase();
   final String detail;
   if (lower.contains('no connected device has the required version of this file')) {
-    detail = '暂无在线设备持有所需的数据版本。请打开最近同步过的设备并保持同步开启。';
+    final category = switch (lower.replaceAll('\\', '/')) {
+      final path when path.contains('account-states/') => '账号信息',
+      final path when path.contains('gc-acks/') => '同步历史确认记录',
+      final path when path.contains('revocation-acks/') => '设备解绑确认记录',
+      final path when path.contains('assets/theme-backgrounds/') => '自定义背景图片',
+      final path when path.contains('assets/receipt-backgrounds/') => '小票背景图片',
+      final path when path.contains('assets/order-reference-images/') => '参考图',
+      final path when path.contains('settings/') => '界面设置',
+      final path when path.contains('orders/') => '排单',
+      final path when path.contains('products/') => '成品',
+      final path when path.contains('node-presets/') => '节点预设',
+      final path when path.contains('focus-sessions/') => '专注记录',
+      _ => null,
+    };
+    detail = '暂无在线设备持有所需的数据版本。'
+        '${category == null ? '' : '未同步内容：$category。'}'
+        '请打开最近同步过的设备并保持同步开启。';
   } else if (lower.contains('no space left on device') ||
       lower.contains('disk full') || lower.contains('quotaexceedederror')) {
     detail = '设备存储空间不足，请清理空间后重试。';

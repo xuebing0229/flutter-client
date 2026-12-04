@@ -59,7 +59,9 @@ class NativeCloudflareRecordBridge {
         recordId: bound.id,
       );
       final merged = local == null ? bound : _mergeEngine.merge(local, bound);
-      await _recordStore.write(accountId: accountId, record: merged);
+      if (local == null || !syncJsonEquals(local.toJson(), merged.toJson())) {
+        await _recordStore.write(accountId: accountId, record: merged);
+      }
     }
 
     // The native workspace reconciles these canonical records through its
