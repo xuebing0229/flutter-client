@@ -113,6 +113,7 @@ class PublicPeerSyncService extends ChangeNotifier {
   bool _syncing = false;
   bool _reconciliationPending = false;
   final _pendingManifestReplies = <String>{};
+  Set<String> _knownTargets = <String>{};
   bool _deltaPending = false;
   bool _connected = false;
   String? _lastError;
@@ -132,6 +133,7 @@ class PublicPeerSyncService extends ChangeNotifier {
     try {
       await _prepareRoom();
       if (_disposed) return;
+      _knownTargets = _targetIds().toSet();
       final relay = _relayFactory(_relayClientId());
       _relay = relay;
       _relaySubscription = relay.messages.listen(
@@ -276,6 +278,16 @@ class PublicPeerSyncService extends ChangeNotifier {
     }
   }
 
+  /// The direct transport or account membership changed. Only a newly
+  /// eligible peer needs a manifest; stable status polls send nothing.
+  void notifyTargetsChanged() {
+    if (_disposed || _starting || _relay == null) return;
+    final targets = _targetIds().toSet();
+    final added = targets.difference(_knownTargets).isNotEmpty;
+    _knownTargets = targets;
+    if (added) requestReconciliation();
+  }
+
   void requestSync({bool immediate = false}) {
     if (_disposed) return;
     _syncDebounce?.cancel();
@@ -299,8 +311,9 @@ class PublicPeerSyncService extends ChangeNotifier {
     return <String>[
       for (final device in state.activeDevices)
         if (device.id != deviceId &&
-            (onlyTarget == null || device.id == onlyTarget) &&
-            (shouldTargetDevice?.call(device) ?? true))
+            (onlyTarget == null
+                ? (shouldTargetDevice?.call(device) ?? true)
+                : device.id == onlyTarget))
           device.id,
     ];
   }
@@ -870,6 +883,7 @@ class PublicPeerSyncService extends ChangeNotifier {
       });
     }
 
+    var historyMatches = true;
     final remoteHistoryFingerprint = payload['importHistoryFingerprint'];
     if (remoteHistoryFingerprint is String &&
         captureImportHistory != null &&
@@ -877,6 +891,7 @@ class PublicPeerSyncService extends ChangeNotifier {
       final localHistory = await _importHistory();
       if (await _importHistoryFingerprint(localHistory) !=
           remoteHistoryFingerprint) {
+        historyMatches = false;
         await _sendEncrypted(sender, <String, dynamic>{
           'type': 'import-history-request',
           'accountId': accountId,
@@ -886,7 +901,7 @@ class PublicPeerSyncService extends ChangeNotifier {
       _lastLocalImportHistory = Set<String>.from(localHistory);
     }
 
-    await _requestMissingAssets(sender, records: localIndex.records.values);
+    final assetsComplete = await _requestMissingAssets(sender, records: localIndex.records.values);
 
     if (payload['requestReply'] != false) {
       unawaited(
@@ -897,7 +912,10 @@ class PublicPeerSyncService extends ChangeNotifier {
       );
     }
 
-    _lastSuccessfulSyncAt = DateTime.now();
+    if (needed.isEmpty && historyMatches && assetsComplete) {
+      _lastSuccessfulSyncAt = DateTime.now();
+      _receiveError = null;
+    }
     _lastError = null;
     if (!_disposed) notifyListeners();
   }
@@ -1041,12 +1059,12 @@ class PublicPeerSyncService extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  Future<void> _requestMissingAssets(String sender, {
+  Future<bool> _requestMissingAssets(String sender, {
     Iterable<Map<String, dynamic>> records = const [],
   }) async {
     final exists = assetExists;
     final paths = captureAssetPaths;
-    if (exists == null || paths == null) return;
+    if (exists == null || paths == null) return true;
 
     final missing = <String>[];
     for (final path in {
@@ -1066,6 +1084,7 @@ class PublicPeerSyncService extends ChangeNotifier {
         'paths': missing.sublist(start, end),
       });
     }
+    return missing.isEmpty;
   }
 
   Future<void> _ackSnapshot(String sender, String snapshotId) async {

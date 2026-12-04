@@ -510,7 +510,10 @@ class _HomePageState extends State<HomePage>
     final currentDeviceId = widget.accountStore.currentDeviceId;
     final state = widget.accountStore.syncSnapshot;
     if (currentDeviceId == null || state == null || state.isRevoked(currentDeviceId)) return;
-    if (_publicPeerSync?.deviceId == currentDeviceId) return;
+    if (_publicPeerSync?.deviceId == currentDeviceId) {
+      _publicPeerSync?.notifyTargetsChanged();
+      return;
+    }
     // Native transport identity reconciliation can replace an app-device ID.
     // Never keep listening on the retired device's relay inbox.
     _peerSession.stop();
@@ -527,7 +530,17 @@ class _HomePageState extends State<HomePage>
       referenceImageStore: _referenceImageStore,
       themeStore: widget.themeStore,
       receiptStyleStore: _receiptStyleStore,
-      shouldTargetDevice: (device) => device.platform == 'web',
+      shouldTargetDevice: (device) {
+        if (device.platform == 'web') return true;
+        final status = _syncCoordinator.transportStatus;
+        final transportId = device.syncTransportId;
+        // Prefer the native transport. Reuse the existing online channel
+        // when the direct path is unavailable or cannot supply a version.
+        return transportId == null ||
+            !status.connectedDeviceIds.contains(transportId) ||
+            status.remoteFolderStates[transportId] != 'valid' ||
+            status.folderErrors.isNotEmpty || status.error != null;
+      },
     ));
   }
 

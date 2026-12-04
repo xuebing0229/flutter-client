@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:flutter_app/core/sync/sync_merge_engine.dart';
+import 'package:flutter_app/core/sync/sync_models.dart';
 import 'dart:typed_data';
 import 'package:flutter_app/features/imports/data/screenshot_import_history_common.dart';
 
@@ -646,6 +649,85 @@ void main() {
     }
     expect(webRecords, records);
     expect(web.lastError, isNull);
+  });
+  test('native fallback exchanges the real background record and image once when direct transport fails', () async {
+    final hub = _RelayHub();
+    final phone = AccountDevice(id: 'fallback-phone', name: '手机', platform: 'android',
+      firstSeenAt: DateTime.utc(2026), lastSeenAt: DateTime.utc(2026));
+    final pc = AccountDevice(id: 'fallback-pc', name: '电脑', platform: 'windows',
+      firstSeenAt: DateTime.utc(2026), lastSeenAt: DateTime.utc(2026));
+    final state = _state(devices: {phone.id: phone, pc.id: pc});
+    final engine = SyncMergeEngine();
+    const oldPath = 'assets/theme-backgrounds/old.img';
+    const newPath = 'assets/theme-backgrounds/new.img';
+    Map<String, dynamic> values(String path) => {
+      'id': 'app',
+      'imageTheme': {
+        'appearanceMode': 'image', 'imageBackgroundMode': 'cover',
+        'imageFitMode': 'fill', 'imageFontColorValue': 0xFFABCDEF,
+        'asset': {'path': path, 'name': 'background.png', 'sizeBytes': 3},
+      },
+    };
+    final seed = SyncRecord.bootstrap(kind: SyncEntityKind.settings, id: 'app',
+      values: values(oldPath), deviceId: pc.id).copyWith(accountId: state.accountId);
+    var phoneRecord = seed;
+    final pcRecord = engine.applyLocalSnapshot(record: seed,
+      previousValues: values(oldPath), nextValues: values(newPath), deviceId: pc.id);
+    var useFallback = false;
+    final images = <String, Uint8List>{oldPath: Uint8List.fromList([1, 2, 3])};
+    final received = Completer<void>();
+    String currentPath() {
+      final settings = engine.materialize(phoneRecord)!;
+      return ((settings['imageTheme'] as Map)['asset'] as Map)['path'] as String;
+    }
+    final phoneService = PublicPeerSyncService(
+      accountId: state.accountId, deviceId: phone.id,
+      captureAccountState: () => state, mergeAccountState: (_) async {},
+      exportRecords: () async => [phoneRecord.toJson()],
+      mergeRecords: (incoming) async {
+        for (final record in incoming) {
+          phoneRecord = engine.merge(phoneRecord, SyncRecord.decode(jsonEncode(record)));
+        }
+      },
+      captureAssetPaths: () => [currentPath()],
+      assetExists: (path) async => images.containsKey(path),
+      readAsset: (path) async => images[path],
+      writeAsset: (path, bytes) async {
+        images[path] = bytes;
+        if (path == newPath && !received.isCompleted) received.complete();
+      },
+      shouldTargetDevice: (_) => useFallback, relayFactory: hub.createClient,
+      heartbeatInterval: const Duration(milliseconds: 20),
+    );
+    final pcService = PublicPeerSyncService(
+      accountId: state.accountId, deviceId: pc.id,
+      captureAccountState: () => state, mergeAccountState: (_) async {},
+      exportRecords: () async => [pcRecord.toJson()],
+      mergeRecords: (_) async {},
+      captureAssetPaths: () => [newPath],
+      assetExists: (path) async => path == newPath,
+      readAsset: (path) async => path == newPath ? Uint8List.fromList([4, 5, 6]) : null,
+      shouldTargetDevice: (_) => false, relayFactory: hub.createClient,
+      heartbeatInterval: const Duration(milliseconds: 20),
+    );
+    addTearDown(phoneService.dispose);
+    addTearDown(pcService.dispose);
+    await phoneService.start();
+    await pcService.start();
+    expect(hub.publishCount, 0);
+    useFallback = true;
+    phoneService.notifyTargetsChanged();
+    await received.future.timeout(const Duration(seconds: 3));
+    expect(currentPath(), newPath);
+    expect(images[newPath], [4, 5, 6]);
+    expect(phoneRecord.conflicts, isEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    final settled = hub.publishCount;
+    for (var i = 0; i < 5; i++) {
+      phoneService.notifyTargetsChanged();
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+    }
+    expect(hub.publishCount, settled, reason: 'unchanged direct status must not cause relay polling');
   });
 }
 
