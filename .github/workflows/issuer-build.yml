@@ -66,13 +66,6 @@ jobs:
           test -n "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs app-license-issuer.apk
 
-      - name: Upload issuer APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-license-issuer
-          path: app-license-issuer.apk
-          if-no-files-found: error
-
       - name: Read issuer build metadata
         shell: bash
         run: |

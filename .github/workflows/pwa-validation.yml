@@ -2,6 +2,11 @@ name: PWA validation
 
 on:
   workflow_dispatch:
+    inputs:
+      upload_package:
+        description: 'Keep a downloadable PWA package for manual testing'
+        type: boolean
+        default: false
   push:
     branches:
       - 'feat/pwa-from-beta-182'
@@ -59,13 +64,15 @@ jobs:
             exit 1
           fi
       - name: Package PWA
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_package }}
         run: |
           cd build/web
           zip -qr ../../adventurers-guild-pwa-182.zip .
       - name: Upload PWA artifact
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_package }}
         uses: actions/upload-artifact@v4
         with:
           name: adventurers-guild-pwa-182
           path: adventurers-guild-pwa-182.zip
-          retention-days: 14
+          retention-days: 1
           if-no-files-found: error
