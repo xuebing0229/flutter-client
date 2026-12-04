@@ -110,14 +110,18 @@ class PublicPeerSyncService extends ChangeNotifier {
   bool _starting = false;
   bool _syncing = false;
   bool _reconciliationPending = false;
+  final _pendingManifestReplies = <String>{};
   bool _deltaPending = false;
   bool _connected = false;
   String? _lastError;
+  String? _receiveError;
+  DateTime? _lastPeerResponseAt;
   DateTime? _lastSuccessfulSyncAt;
 
   bool get connected => _connected;
   bool get syncing => _syncing;
-  String? get lastError => _lastError;
+  String? get lastError => _receiveError ?? _lastError;
+  DateTime? get lastPeerResponseAt => _lastPeerResponseAt;
   DateTime? get lastSuccessfulSyncAt => _lastSuccessfulSyncAt;
 
   Future<void> start() async {
@@ -242,10 +246,14 @@ class PublicPeerSyncService extends ChangeNotifier {
     _syncing = false;
     if (_disposed) return;
     notifyListeners();
-    if (_reconciliationPending) {
+    if (_pendingManifestReplies.isNotEmpty) {
+      final target = _pendingManifestReplies.first;
+      _pendingManifestReplies.remove(target);
+      unawaited(_publishManifest(onlyTarget: target, requestReply: false));
+    } else if (_reconciliationPending) {
       _reconciliationPending = false;
       _deltaPending = false;
-      requestReconciliation();
+      unawaited(_publishManifest());
     } else if (_deltaPending) {
       _deltaPending = false;
       requestSync();
@@ -369,6 +377,15 @@ class PublicPeerSyncService extends ChangeNotifier {
     String? onlyTarget,
     bool requestReply = true,
   }) async {
+    if (_disposed) return;
+    if (_syncing) {
+      if (onlyTarget != null && !requestReply) {
+        _pendingManifestReplies.add(onlyTarget);
+      } else {
+        _reconciliationPending = true;
+      }
+      return;
+    }
     await _sendChanges(onlyTarget: onlyTarget, send: (targets) async {
       final state = captureAccountState();
       final index = await _recordIndex();
@@ -396,7 +413,10 @@ class PublicPeerSyncService extends ChangeNotifier {
       for (final target in targets) {
         await _sendEncrypted(target, payload);
       }
-      _rememberSentState(index.fingerprints, importHistory, accountFingerprint);
+      // A reply to one peer must not consume unsent edits for other peers.
+      if (onlyTarget == null) {
+        _rememberSentState(index.fingerprints, importHistory, accountFingerprint);
+      }
     }, errorLabel: '发送同步摘要失败');
   }
 
@@ -458,17 +478,15 @@ class PublicPeerSyncService extends ChangeNotifier {
     required String errorLabel,
   }) async {
     if (_disposed || _syncing) return;
-    if (_relay?.connected != true) {
-      await _connectRelay();
-      if (_relay?.connected != true) return;
-    }
-
-    final targets = _targetIds(onlyTarget: onlyTarget);
-    if (targets.isEmpty) return;
-
     _syncing = true;
     notifyListeners();
     try {
+      if (_relay?.connected != true) {
+        await _connectRelay();
+        if (_relay?.connected != true) return;
+      }
+      final targets = _targetIds(onlyTarget: onlyTarget);
+      if (targets.isEmpty) return;
       await send(targets);
     } catch (error) {
       _lastError = '$errorLabel：$error';
@@ -655,6 +673,7 @@ class PublicPeerSyncService extends ChangeNotifier {
     final secretKey = _secretKey;
     if (secretKey == null) return;
 
+    Map<String, dynamic> payload;
     try {
       final raw = jsonDecode(source);
       if (raw is! Map ||
@@ -673,14 +692,20 @@ class PublicPeerSyncService extends ChangeNotifier {
       final clearText = utf8.decode(clear);
       final decoded = jsonDecode(clearText);
       if (decoded is! Map) return;
-      final payload =
-          decoded.map((key, value) => MapEntry(key.toString(), value));
+      payload = decoded.map((key, value) => MapEntry(key.toString(), value));
       if (payload['accountId'] != accountId ||
           payload['sender'] != sender ||
           payload['type'] is! String) {
         return;
       }
 
+    } catch (_) {
+      // Unauthenticated or malformed relay frames are not workspace errors.
+      return;
+    }
+
+    _lastPeerResponseAt = DateTime.now();
+    try {
       switch (payload['type'] as String) {
         case 'manifest':
           await _receiveManifest(sender, payload);
@@ -760,10 +785,15 @@ class PublicPeerSyncService extends ChangeNotifier {
           await _receiveAsset(sender, payload);
           break;
       }
-    } catch (_) {
-      // Wrong rooms, stale chunks and tampered public-relay messages are
-      // intentionally ignored without surfacing their contents.
+      if (payload['type'] == 'delta' || payload['type'] == 'snapshot' ||
+          payload['type'] == 'asset') {
+        _receiveError = null;
+      }
+    } catch (error) {
+      _receiveError = '处理在线同步数据失败：$error';
+      debugPrint(_receiveError);
     }
+    if (!_disposed) notifyListeners();
   }
 
   Future<bool> _mergeIncomingAccount(Map<dynamic, dynamic> raw) async {
@@ -1001,9 +1031,7 @@ class PublicPeerSyncService extends ChangeNotifier {
       for (final image in syncConflictWorkspaceImages(records)) image.relativePath,
     }) {
       if (path.isEmpty) continue;
-      try {
-        if (!await exists(path)) missing.add(path);
-      } catch (_) {}
+      if (!await exists(path)) missing.add(path);
     }
 
     for (var start = 0; start < missing.length; start += 200) {
@@ -1165,14 +1193,11 @@ class PublicPeerSyncService extends ChangeNotifier {
     final state = captureAccountState();
     if (state.isRevoked(sender)) return;
 
-    try {
-      final bytes = Uint8List.fromList(base64Decode(encoded));
-      await writer(path, bytes);
-      notifyAssetAvailabilityChanged();
-      _lastSuccessfulSyncAt = DateTime.now();
-      _lastError = null;
-      if (!_disposed) notifyListeners();
-    } catch (_) {}
+    final bytes = Uint8List.fromList(base64Decode(encoded));
+    await writer(path, bytes);
+    notifyAssetAvailabilityChanged();
+    _lastSuccessfulSyncAt = DateTime.now();
+    _lastError = null;
   }
 
   void _dropExpiredTransfers() {
@@ -1194,6 +1219,7 @@ class PublicPeerSyncService extends ChangeNotifier {
     _heartbeatTimer?.cancel();
     _assetAvailabilityDebounce?.cancel();
     _pendingAssetRequests.clear();
+    _pendingManifestReplies.clear();
     _pendingSnapshotByTarget.clear();
     _recordFingerprints.clear();
     unawaited(_relaySubscription?.cancel());

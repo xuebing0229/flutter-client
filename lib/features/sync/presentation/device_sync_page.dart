@@ -58,7 +58,9 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
         final status = coordinator.transportStatus;
         final colors = Theme.of(context).colorScheme;
         final online = widget.peerSession?.service;
-        final error = coordinator.lastError ?? online?.lastError;
+        final nativeError = coordinator.lastError;
+        final onlineError = online?.lastError;
+        final error = nativeError ?? onlineError;
         final hasPendingData = hasVisibleSyncProgress(status.syncProgress);
         final backgroundPending = widget.themeStore?.workspaceBackgroundPath != null &&
             widget.themeStore?.hasImageBackground == false;
@@ -179,8 +181,15 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                         label: '网页同步通道',
                         value: coordinator.syncPaused
                             ? '已暂停'
-                            : online?.connected == true ? '已连接' : '等待连接',
-                        good: !coordinator.syncPaused && online?.connected == true,
+                            : onlineError != null
+                                ? '数据交换异常'
+                                : online?.connected != true
+                                    ? '等待连接'
+                                    : online?.lastPeerResponseAt == null
+                                        ? '已连接，等待设备响应'
+                                        : '已收到设备响应',
+                        good: !coordinator.syncPaused && onlineError == null &&
+                            online?.connected == true && online?.lastPeerResponseAt != null,
                       ),
                     ],
                     if (status.folderState != null) ...[
@@ -220,12 +229,15 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                           : '${coordinator.conflictCount} 项待确认',
                       good: coordinator.conflictCount == 0,
                     ),
-                    if (error != null) ...[
+                    if (nativeError != null) ...[
                       const SizedBox(height: 12),
-                      Text(
-                        syncErrorMessage(error),
-                        style: TextStyle(color: colors.error),
-                      ),
+                      Text('原生设备同步：${syncErrorMessage(nativeError)}',
+                        style: TextStyle(color: colors.error)),
+                    ],
+                    if (onlineError != null) ...[
+                      const SizedBox(height: 12),
+                      Text('网页同步：${syncErrorMessage(onlineError)}',
+                        style: TextStyle(color: colors.error)),
                     ],
                   ],
                 ),

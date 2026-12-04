@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../sync/sync_merge_engine.dart';
 import '../sync/sync_models.dart';
+import '../sync/portable_sync_record_codec.dart';
 import '../sync/sync_record_store.dart';
 
 typedef FlushNativeWorkspace = Future<void> Function();
@@ -47,7 +48,7 @@ class NativeCloudflareRecordBridge {
       if (decoded.accountId != null && decoded.accountId != accountId) {
         throw const FormatException('同步记录属于另一个账号');
       }
-      if (decoded.fields['id']?.value != decoded.id) {
+      if (!syncRecordIdentityMatches(decoded)) {
         throw const FormatException('同步记录身份不一致');
       }
 

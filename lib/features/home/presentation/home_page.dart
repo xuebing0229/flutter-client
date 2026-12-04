@@ -7,7 +7,6 @@ import '../../../app/app_theme.dart';
 import '../../../core/account/account_models.dart';
 import '../../../core/account/account_store.dart';
 import '../../../core/changelog/adventurer_news.dart';
-import '../../../core/cloud_sync/native_cloudflare_record_bridge.dart';
 import '../../../core/cloud_sync/public_peer_sync_factory.dart';
 import '../../../core/cloud_sync/workspace_peer_sync_session.dart';
 import '../../../core/cloud_sync/native_sync_coordinator_view_adapter.dart';
@@ -117,7 +116,6 @@ class _HomePageState extends State<HomePage>
   final DesktopPetService _desktopPetService = DesktopPetService();
   late final DesktopPetAccountSync _desktopPetAccountSync;
   late final SyncCoordinator _syncCoordinator;
-  late final NativeCloudflareRecordBridge _cloudflareRecordBridge;
   late final NativeSyncCoordinatorViewAdapter _syncCoordinatorView;
   final _peerSession = WorkspacePeerSyncSession();
   PublicPeerSyncService? get _publicPeerSync => _peerSession.service;
@@ -185,10 +183,6 @@ class _HomePageState extends State<HomePage>
     );
     _syncCoordinator.addListener(_onSyncCoordinatorChanged);
     _syncCoordinatorView = NativeSyncCoordinatorViewAdapter(_syncCoordinator);
-    _cloudflareRecordBridge = NativeCloudflareRecordBridge(
-      accountId: widget.accountId,
-      flushNativeWorkspace: _syncCoordinator.flushNow,
-    );
 
     widget.themeStore.addListener(_onThemeSettingsChanged);
     widget.featureStore.addListener(_onFeatureSettingsChanged);
@@ -512,21 +506,22 @@ class _HomePageState extends State<HomePage>
   }
 
   void _startPublicPeerSync() {
-    if (_publicPeerSync != null || _syncCoordinator.syncPaused || !_localDataHealthy) return;
+    if (_syncCoordinator.syncPaused || !_localDataHealthy) return;
     final currentDeviceId = widget.accountStore.currentDeviceId;
     final state = widget.accountStore.syncSnapshot;
-    if (currentDeviceId == null || state == null) return;
+    if (currentDeviceId == null || state == null || state.isRevoked(currentDeviceId)) return;
+    if (_publicPeerSync?.deviceId == currentDeviceId) return;
+    // Native transport identity reconciliation can replace an app-device ID.
+    // Never keep listening on the retired device's relay inbox.
+    _peerSession.stop();
 
     _peerSession.start(() => createWorkspacePublicPeerSyncService(
       accountId: widget.accountId,
       deviceId: currentDeviceId,
       captureAccountState: () => widget.accountStore.syncSnapshot ?? state,
       mergeAccountState: widget.accountStore.mergeSyncedState,
-      exportRecords: _cloudflareRecordBridge.exportRecords,
-      mergeRecords: (incoming) async {
-        await _cloudflareRecordBridge.mergeRecords(incoming);
-        await _syncCoordinator.reconcilePeerRecords();
-      },
+      exportRecords: _syncCoordinator.exportPeerRecords,
+      mergeRecords: _syncCoordinator.mergePeerRecords,
       orderStore: _orderStore,
       productStore: _productStore,
       referenceImageStore: _referenceImageStore,

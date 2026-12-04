@@ -9,6 +9,7 @@ import 'package:synchronized/synchronized.dart';
 import '../account/account_models.dart';
 import '../account/account_store.dart';
 import '../portability/app_backup_data.dart';
+import '../cloud_sync/native_cloudflare_record_bridge.dart';
 import '../../features/focus/domain/focus_session.dart';
 import '../../features/focus/state/focus_store.dart';
 import '../../features/orders/data/node_presets.dart';
@@ -271,12 +272,24 @@ class SyncCoordinator extends ChangeNotifier {
     });
   }
 
-  /// Online peers write the same record graph as native peers. Apply it
-  /// before the relay asks for referenced assets, without restarting Syncthing.
-  Future<void> reconcilePeerRecords() => _enqueue(
-    () => _reconcileFromSyncDirectory(seedMissing: false),
-    showBusy: false,
+  NativeCloudflareRecordBridge get _onlineRecordBridge => NativeCloudflareRecordBridge(
+    accountId: accountId,
+    flushNativeWorkspace: _flushLocalChanges,
+    recordStore: _recordStore,
+    mergeEngine: _mergeEngine,
   );
+
+  // Use the existing coordinator queue for both reading and merging. The
+  // native filesystem poll must not interleave with the relay's record writes.
+  Future<List<Map<String, dynamic>>> exportPeerRecords() =>
+      _enqueue(() => _onlineRecordBridge.exportRecords(), showBusy: false);
+
+  Future<void> mergePeerRecords(List<Map<String, dynamic>> incoming) =>
+      _enqueue(() async {
+        if (_syncPaused) throw StateError('同步已暂停');
+        await _onlineRecordBridge.mergeRecords(incoming);
+        await _reconcileFromSyncDirectory(seedMissing: false, throwOnApplyError: true);
+      }, showBusy: false);
 
   Future<List<Map<String, dynamic>>> exportPortableRecords() async {
     return (await exportPortableWorkspace()).syncRecords;
@@ -1404,7 +1417,14 @@ class SyncCoordinator extends ChangeNotifier {
     if (wrote) {
       _lastSuccessfulSyncAt = DateTime.now();
       if (_transportPrepared) {
-        await _bridge.requestScan(accountId: accountId);
+        try {
+          await _bridge.requestScan(accountId: accountId);
+        } catch (error) {
+          // The record is already durable. A stopped native transport must
+          // not prevent the web relay from exporting that same record.
+          _lastError = '原生设备扫描失败：$error';
+          debugPrint(_lastError);
+        }
       }
       await _rebuildConflicts();
       if (!_disposed) notifyListeners();
@@ -1437,6 +1457,7 @@ class SyncCoordinator extends ChangeNotifier {
   Future<void> _reconcileFromSyncDirectory({
     required bool seedMissing,
     bool seedSettings = true,
+    bool throwOnApplyError = false,
   }) async {
     if (_disposed) return;
 
@@ -1542,6 +1563,7 @@ class SyncCoordinator extends ChangeNotifier {
       }
     }
     if (!_disposed) notifyListeners();
+    if (throwOnApplyError && applyError != null) throw StateError(applyError);
   }
 
   Future<bool> _compactAcknowledgedHistory(

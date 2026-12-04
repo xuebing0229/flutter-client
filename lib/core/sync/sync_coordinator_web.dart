@@ -403,6 +403,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
       _persistRecords();
       if (_lastError == null) _lastSuccessfulSyncAt = DateTime.now();
       if (!_disposed) notifyListeners();
+      if (_lastError != null) throw StateError(_lastError!);
     });
   }
 

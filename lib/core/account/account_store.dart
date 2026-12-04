@@ -545,6 +545,11 @@ class AccountStore extends ChangeNotifier {
     }
 
     if (aliases.length == 1) {
+      // Reading transport status is not a user activity or account change.
+      if (current.installationId == installationId &&
+          current.syncTransportId == normalizedTransportId) {
+        return currentId;
+      }
       final devices = <String, AccountDevice>{...record.syncState.devices};
       devices[currentId] = current.copyWith(
         installationId: installationId,
@@ -727,7 +732,7 @@ class AccountStore extends ChangeNotifier {
   }
 
   Future<void> mergeSyncedState(AccountSyncState incoming) =>
-      _sessionController().mergeSelectedAccountState(incoming);
+      _sessionController().mergeSelectedAccountState(incoming, skipUnchanged: true);
 
   Future<void> removeLocalAccount({
     required Future<void> Function(String accountId) deleteAccountData,

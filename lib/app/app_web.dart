@@ -1635,8 +1635,12 @@ class _WebDataPage extends StatelessWidget {
             const SizedBox(height: 8),
             SyncStatusRow(
               label: '在线连接',
-              value: coordinator.syncPaused ? '已暂停' : connected ? '已连接' : '等待其他设备',
-              good: !coordinator.syncPaused && connected,
+              value: coordinator.syncPaused ? '已暂停'
+                  : error != null ? '数据交换异常'
+                  : !connected ? '等待连接'
+                  : peerSync?.lastPeerResponseAt == null ? '已连接，等待设备响应' : '已收到设备响应',
+              good: !coordinator.syncPaused && connected && error == null &&
+                  peerSync?.lastPeerResponseAt != null,
             ),
             if (backgroundPending) ...[
               const SizedBox(height: 8),
