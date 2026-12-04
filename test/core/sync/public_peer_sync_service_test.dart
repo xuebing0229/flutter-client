@@ -545,6 +545,108 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 250));
     expect(hub.publishCount, settled, reason: 'fulfilled request must not resend');
   });
+  test('busy peer replies to a new browser after its original send finishes', () async {
+    final hub = _RelayHub();
+    final phone = AccountDevice(id: 'busy-phone', name: '手机', platform: 'android',
+      firstSeenAt: DateTime.utc(2026), lastSeenAt: DateTime.utc(2026));
+    final browser = AccountDevice(id: 'busy-web', name: '网页', platform: 'web',
+      firstSeenAt: DateTime.utc(2026), lastSeenAt: DateTime.utc(2026));
+    final state = _state(devices: {phone.id: phone, browser.id: browser});
+    final records = <Map<String, dynamic>>[{'kind': 'settings', 'id': 'app', 'value': 'background'}];
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    final received = Completer<void>();
+    var block = false;
+    final native = PublicPeerSyncService(
+      accountId: state.accountId, deviceId: phone.id,
+      captureAccountState: () => state, mergeAccountState: (_) async {},
+      exportRecords: () async {
+        if (block && !entered.isCompleted) {
+          entered.complete();
+          await release.future;
+        }
+        return records;
+      },
+      mergeRecords: (_) async {}, relayFactory: hub.createClient,
+    );
+    final webRecords = <Map<String, dynamic>>[];
+    final web = PublicPeerSyncService(
+      accountId: state.accountId, deviceId: browser.id,
+      captureAccountState: () => state, mergeAccountState: (_) async {},
+      exportRecords: () async => webRecords,
+      mergeRecords: (incoming) async {
+        webRecords.addAll(incoming);
+        if (!received.isCompleted) received.complete();
+      },
+      relayFactory: hub.createClient,
+    );
+    addTearDown(native.dispose);
+    addTearDown(web.dispose);
+    await native.start();
+    block = true;
+    native.requestSync(immediate: true);
+    await entered.future.timeout(const Duration(seconds: 2));
+    await web.start();
+    final contactDeadline = DateTime.now().add(const Duration(seconds: 2));
+    while (native.lastPeerResponseAt == null && DateTime.now().isBefore(contactDeadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(native.lastPeerResponseAt, isNotNull);
+    // Let the inbound handler reach the queued reply while the send is blocked.
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    release.complete();
+    await received.future.timeout(const Duration(seconds: 2));
+    expect(webRecords, records);
+    expect(web.lastPeerResponseAt, isNotNull);
+  });
+
+  test('authenticated merge failure is visible and explicit reconciliation repairs it', () async {
+    final hub = _RelayHub();
+    final phone = AccountDevice(id: 'failure-phone', name: '手机', platform: 'android',
+      firstSeenAt: DateTime.utc(2026), lastSeenAt: DateTime.utc(2026));
+    final browser = AccountDevice(id: 'failure-web', name: '网页', platform: 'web',
+      firstSeenAt: DateTime.utc(2026), lastSeenAt: DateTime.utc(2026));
+    final state = _state(devices: {phone.id: phone, browser.id: browser});
+    final records = <Map<String, dynamic>>[{'kind': 'settings', 'id': 'app', 'value': 'background'}];
+    final webRecords = <Map<String, dynamic>>[];
+    var fail = true;
+    final native = PublicPeerSyncService(
+      accountId: state.accountId, deviceId: phone.id,
+      captureAccountState: () => state, mergeAccountState: (_) async {},
+      exportRecords: () async => records, mergeRecords: (_) async {},
+      relayFactory: hub.createClient,
+    );
+    final web = PublicPeerSyncService(
+      accountId: state.accountId, deviceId: browser.id,
+      captureAccountState: () => state, mergeAccountState: (_) async {},
+      exportRecords: () async => webRecords,
+      mergeRecords: (incoming) async {
+        if (fail) throw StateError('背景设置写入失败');
+        webRecords.addAll(incoming);
+      },
+      relayFactory: hub.createClient,
+    );
+    addTearDown(native.dispose);
+    addTearDown(web.dispose);
+    await native.start();
+    await web.start();
+    final deadline = DateTime.now().add(const Duration(seconds: 2));
+    while (web.lastError == null && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(web.lastError, contains('背景设置写入失败'));
+    expect(web.lastPeerResponseAt, isNotNull);
+    expect(webRecords, isEmpty);
+    fail = false;
+    web.requestReconciliation();
+    final repaired = DateTime.now().add(const Duration(seconds: 2));
+    while ((webRecords.isEmpty || web.lastError != null) &&
+        DateTime.now().isBefore(repaired)) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(webRecords, records);
+    expect(web.lastError, isNull);
+  });
 }
 
 AccountSyncState _state({

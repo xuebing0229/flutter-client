@@ -106,6 +106,7 @@ class PublicPeerSyncService extends ChangeNotifier {
   bool _sendingPendingAssets = false;
   SecretKey? _secretKey;
   String? _roomHash;
+  String? _roomAnchorId;
   bool _disposed = false;
   bool _starting = false;
   bool _syncing = false;
@@ -118,7 +119,7 @@ class PublicPeerSyncService extends ChangeNotifier {
   DateTime? _lastPeerResponseAt;
   DateTime? _lastSuccessfulSyncAt;
 
-  bool get connected => _connected;
+  bool get connected => _connected && _relay?.connected == true;
   bool get syncing => _syncing;
   String? get lastError => _receiveError ?? _lastError;
   DateTime? get lastPeerResponseAt => _lastPeerResponseAt;
@@ -150,7 +151,7 @@ class PublicPeerSyncService extends ChangeNotifier {
     }
   }
 
-  Future<void> _prepareRoom() async {
+  String _currentRoomAnchor() {
     final state = captureAccountState();
     if (state.accountId != accountId || state.devices.isEmpty) {
       throw StateError('账号设备身份尚未准备好');
@@ -161,15 +162,20 @@ class PublicPeerSyncService extends ChangeNotifier {
         final time = left.firstSeenAt.compareTo(right.firstSeenAt);
         return time == 0 ? left.id.compareTo(right.id) : time;
       });
-    final anchor = devices.first;
+    return devices.first.id;
+  }
+
+  Future<void> _prepareRoom() async {
+    final anchor = _currentRoomAnchor();
     final seed =
-        'guild-peer-sync-v2\u0000$_syncChannel\u0000$accountId\u0000${anchor.id}';
+        'guild-peer-sync-v2\u0000$_syncChannel\u0000$accountId\u0000$anchor';
     final roomDigest = await Sha256().hash(utf8.encode(seed));
     final keyDigest = await Sha256().hash(
       utf8.encode('guild-peer-key-v1\u0000$seed'),
     );
     _roomHash = _hex(roomDigest.bytes).substring(0, 32);
     _secretKey = SecretKey(keyDigest.bytes);
+    _roomAnchorId = anchor;
   }
 
   String _relayClientId() {
@@ -481,10 +487,17 @@ class PublicPeerSyncService extends ChangeNotifier {
     _syncing = true;
     notifyListeners();
     try {
-      if (_relay?.connected != true) {
+      if (_roomAnchorId != _currentRoomAnchor()) {
+        // Imported device history can reveal the original account anchor.
+        // Rejoin once using that identity instead of staying in a stale room.
+        await _prepareRoom();
+        _lastPeerResponseAt = null;
+        _incoming.clear();
         await _connectRelay();
-        if (_relay?.connected != true) return;
+      } else if (_relay?.connected != true) {
+        await _connectRelay();
       }
+      if (_relay?.connected != true) return;
       final targets = _targetIds(onlyTarget: onlyTarget);
       if (targets.isEmpty) return;
       await send(targets);
@@ -755,8 +768,8 @@ class PublicPeerSyncService extends ChangeNotifier {
             }
             return;
           }
-          _lastIncomingFingerprintByPeer[sender] = fingerprint;
           await _receiveSnapshot(sender, payload);
+          _lastIncomingFingerprintByPeer[sender] = fingerprint;
           await _ackSnapshot(sender, snapshotId);
           if (requestReply) {
             unawaited(

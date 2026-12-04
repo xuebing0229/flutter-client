@@ -11,6 +11,7 @@ on:
     branches:
       - 'feat/pwa-from-beta-182'
       - 'fix/beta-268-sync-status-zh'
+      - 'fix/beta-269-peer-delivery'
 
 permissions:
   contents: read

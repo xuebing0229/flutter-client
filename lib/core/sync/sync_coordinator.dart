@@ -272,7 +272,7 @@ class SyncCoordinator extends ChangeNotifier {
     });
   }
 
-  NativeCloudflareRecordBridge get _onlineRecordBridge => NativeCloudflareRecordBridge(
+  late final NativeCloudflareRecordBridge _onlineRecordBridge = NativeCloudflareRecordBridge(
     accountId: accountId,
     flushNativeWorkspace: _flushLocalChanges,
     recordStore: _recordStore,
