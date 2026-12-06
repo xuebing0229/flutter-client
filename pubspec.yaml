@@ -1,8 +1,8 @@
 name: flutter_app
 description: Private local-first application.
 publish_to: "none"
-version: 0.0.1+270
-# beta-270: peer delivery, background convergence and native transport fallback
+version: 0.0.1+271
+# beta-271: preserve local order edits during sync reconciliation
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
