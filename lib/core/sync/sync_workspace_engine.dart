@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../features/focus/domain/focus_session.dart';
 import '../../features/focus/state/focus_store.dart';
 import '../../features/orders/data/node_presets.dart';
@@ -8,6 +10,7 @@ import '../../features/products/state/product_store.dart';
 import 'sync_entity_codec.dart';
 import 'sync_merge_engine.dart';
 import 'sync_models.dart';
+import 'sync_record_local_change.dart';
 
 typedef SyncSettingsCapture = Map<String, dynamic> Function();
 typedef SyncSettingsApply = Future<void> Function(Map<String, dynamic> settings);
@@ -157,21 +160,82 @@ class SyncWorkspaceEngine {
           session.id: SyncEntityCodec.focusSessionToFields(session),
       };
 
-  Map<SyncEntityKind, Map<String, Map<String, dynamic>>> captureEntities() =>
-      <SyncEntityKind, Map<String, Map<String, dynamic>>>{
-        SyncEntityKind.order: captureOrders(),
-        SyncEntityKind.product: captureProducts(),
-        SyncEntityKind.nodePreset: capturePresets(),
-        SyncEntityKind.focusSession: captureFocusSessions(),
-        SyncEntityKind.settings: <String, Map<String, dynamic>>{
-          settingsRecordId: captureSettings(),
-        },
+  Map<String, Map<String, dynamic>> captureEntityKind(SyncEntityKind kind) =>
+      switch (kind) {
+        SyncEntityKind.order => captureOrders(),
+        SyncEntityKind.product => captureProducts(),
+        SyncEntityKind.nodePreset => capturePresets(),
+        SyncEntityKind.focusSession => captureFocusSessions(),
+        SyncEntityKind.settings => {settingsRecordId: captureSettings()},
       };
+
+  Map<SyncEntityKind, Map<String, Map<String, dynamic>>> captureEntities() =>
+      {
+        for (final kind in SyncEntityKind.values)
+          kind: captureEntityKind(kind),
+      };
+
+  /// The coordinator queue serializes sync jobs, not UI edits. Recheck this
+  /// kind immediately before replacing its store, and durably merge any edit
+  /// that arrived while remote records or an earlier local delta were read.
+  /// The original local baseline (not the unapplied remote record) determines
+  /// causality, so real cross-device conflicts remain visible.
+  Future<String?> reconcileEntityRecords({
+    required String accountId,
+    required String deviceId,
+    required SyncEntityKind kind,
+    required Map<String, SyncRecord> records,
+    required Map<SyncEntityKind, Map<String, Map<String, dynamic>>> localBaseline,
+    required Map<String, SyncRecord> recordBaseline,
+    required bool preserveLocal,
+    required FutureOr<SyncRecord?> Function(String id) readCurrent,
+    required FutureOr<void> Function(SyncRecord record) writeRecord,
+  }) async {
+    if (preserveLocal) {
+      while (true) {
+        final current = captureEntityKind(kind);
+        final previous = localBaseline[kind]!;
+        if (syncJsonEquals(previous, current)) break;
+        await flushLocalSyncKind(
+          accountId: accountId,
+          deviceId: deviceId,
+          kind: kind,
+          previous: previous,
+          current: current,
+          mergeEngine: mergeEngine,
+          readCurrent: readCurrent,
+          readBaseline: (id, _) => recordBaseline[id],
+          writeRecord: (record) async {
+            await writeRecord(record);
+            records[record.id] = record;
+            recordBaseline[record.id] = record;
+          },
+        );
+        localBaseline[kind] = current;
+      }
+    }
+
+    // Business stores apply synchronously. Capture their applied baseline
+    // before yielding again; a later edit must remain a pending local delta,
+    // not be mistaken for part of the remote snapshot.
+    final applied = applyEntityRecords(kind, records);
+    if (kind != SyncEntityKind.settings) {
+      localBaseline[kind] = captureEntityKind(kind);
+    }
+    final error = await applied;
+    if (kind == SyncEntityKind.settings) {
+      localBaseline[kind] = captureEntityKind(kind);
+    }
+    recordBaseline
+      ..clear()
+      ..addAll(records);
+    return error;
+  }
 
   Future<String?> applyEntityRecords(
     SyncEntityKind kind,
     Map<String, SyncRecord> records,
-  ) async {
+  ) {
     switch (kind) {
       case SyncEntityKind.order:
         _applyOrderRecords(records);
@@ -184,7 +248,7 @@ class SyncWorkspaceEngine {
       case SyncEntityKind.settings:
         return _applySettingsRecords(records);
     }
-    return null;
+    return Future<String?>.value();
   }
 
   Future<String?> _applySettingsRecords(

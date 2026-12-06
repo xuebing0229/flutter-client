@@ -11,6 +11,7 @@ import 'sync_merge_engine.dart';
 import 'sync_models.dart';
 import 'portable_sync_record_codec.dart';
 import 'sync_record_local_change.dart';
+import 'sync_entity_codec.dart';
 import 'sync_coordinator_view.dart';
 import 'sync_workspace_engine.dart';
 import 'sync_operation_queue.dart';
@@ -70,6 +71,22 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
     for (final kind in SyncEntityKind.values)
       kind: <String, Map<String, dynamic>>{},
   };
+
+  final Map<SyncEntityKind, Map<String, SyncRecord>> _lastFlushedRecords = {
+    for (final kind in SyncEntityKind.values) kind: <String, SyncRecord>{},
+  };
+
+  void _rememberRecordBaselines() {
+    for (final kind in SyncEntityKind.values) {
+      _lastFlushedRecords[kind] = Map<String, SyncRecord>.of(_records[kind]!);
+    }
+  }
+
+  void _schedulePendingLocalChanges() {
+    if (!syncJsonEquals(_lastEntityValues, _workspaceEngine.captureEntities())) {
+      _onLocalChanged();
+    }
+  }
 
   List<Map<String, dynamic>>? _pendingRestore;
   List<SyncConflictView> _conflicts = const <SyncConflictView>[];
@@ -172,9 +189,8 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
       }
 
       _initialized = true;
-      await _applyAllRecords();
+      await _applyAllRecords(preserveLocal: false);
       if (_lastError != null) throw StateError(_lastError!);
-      _lastEntityValues = _workspaceEngine.captureEntities();
       if (_awaitingInitialRemoteWorkspace &&
           hasInitialRemoteWorkspaceBaseline(
             _records,
@@ -284,7 +300,6 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
       } finally {
         _applyingRemote = false;
       }
-      _lastEntityValues = _workspaceEngine.captureEntities();
       _rebuildConflicts();
       _persistRecords();
       if (_lastError != null) throw StateError(_lastError!);
@@ -322,6 +337,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
     );
 
     _lastEntityValues = current;
+    _rememberRecordBaselines();
     _rebuildConflicts();
     _persistRecords();
     _lastSuccessfulSyncAt = DateTime.now();
@@ -382,6 +398,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
               applySettings: applySettings,
             );
             _lastEntityValues = _workspaceEngine.captureEntities();
+            _rememberRecordBaselines();
             _rebuildConflicts();
             _persistRecords();
           },
@@ -408,7 +425,6 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
       } finally {
         _applyingRemote = false;
       }
-      _lastEntityValues = _workspaceEngine.captureEntities();
       if (_awaitingInitialRemoteWorkspace &&
           hasInitialRemoteWorkspaceBaseline(
             _records,
@@ -419,6 +435,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
       _rebuildConflicts();
       _persistRecords();
       if (_lastError == null) _lastSuccessfulSyncAt = DateTime.now();
+      _schedulePendingLocalChanges();
       if (!_disposed) notifyListeners();
       if (_lastError != null) throw StateError(_lastError!);
     });
@@ -444,10 +461,10 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
       } finally {
         _applyingRemote = false;
       }
-      _lastEntityValues = _workspaceEngine.captureEntities();
       _rebuildConflicts();
       _persistRecords();
       if (_lastError == null) _lastSuccessfulSyncAt = DateTime.now();
+      _schedulePendingLocalChanges();
       if (!_disposed) notifyListeners();
     });
   }
@@ -468,14 +485,14 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
         current: current[kind]!,
         mergeEngine: _mergeEngine,
         readCurrent: (id) => _records[kind]![id],
-        readBaseline: (_, record) => record,
+        readBaseline: (id, _) => _lastFlushedRecords[kind]![id],
         writeRecord: (record) {
           _records[kind]![record.id] = record;
+          _lastFlushedRecords[kind]![record.id] = record;
         },
       );
+      _lastEntityValues[kind] = current[kind]!;
     }
-
-    _lastEntityValues = current;
     if (changed) {
       _rebuildConflicts();
       _persistRecords();
@@ -485,7 +502,7 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
     }
   }
 
-  Future<void> _applyAllRecords() async {
+  Future<void> _applyAllRecords({bool preserveLocal = true}) async {
     final maintenance = _recordMaintenance;
     await maintenance.prepareForApply(
       records: _records,
@@ -493,20 +510,34 @@ class SyncCoordinator extends ChangeNotifier implements SyncCoordinatorView {
       awaitingInitialRemoteWorkspace: _awaitingInitialRemoteWorkspace,
     );
     for (final kind in SyncEntityKind.values) {
-      final error = await _workspaceEngine.applyEntityRecords(
-        kind,
-        _records[kind]!,
+      final error = await _workspaceEngine.reconcileEntityRecords(
+        accountId: accountId,
+        deviceId: deviceId,
+        kind: kind,
+        records: _records[kind]!,
+        localBaseline: _lastEntityValues,
+        recordBaseline: _lastFlushedRecords[kind]!,
+        preserveLocal: preserveLocal && !_awaitingInitialRemoteWorkspace,
+        readCurrent: (id) => _records[kind]![id],
+        writeRecord: (record) {
+          _records[kind]![record.id] = record;
+        },
       );
       if (error != null) _lastError = error;
     }
     if (_lastError == null) {
       await maintenance.persistReceiptNormalization(
-        _records[SyncEntityKind.settings]!, captureSettings(),
+        _records[SyncEntityKind.settings]!,
+        _lastEntityValues[SyncEntityKind.settings]![settingsRecordId]!,
       );
     }
     await maintenance.persistFocusNormalization(
-      _records[SyncEntityKind.focusSession]!, focusStore.sessions,
+      _records[SyncEntityKind.focusSession]!,
+      _lastEntityValues[SyncEntityKind.focusSession]!.values.map(
+        SyncEntityCodec.focusSessionFromFields,
+      ),
     );
+    _rememberRecordBaselines();
   }
 
   void _rebuildConflicts() {

@@ -1,6 +1,7 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
 import 'dart:js_interop';
 import 'dart:convert';
 
@@ -12,6 +13,7 @@ import 'package:flutter_app/core/web/web_platform_bridge.dart';
 import 'package:flutter_app/features/focus/state/focus_store.dart';
 import 'package:flutter_app/features/orders/data/node_presets.dart';
 import 'package:flutter_app/features/orders/state/order_store.dart';
+import 'package:flutter_app/features/orders/domain/queue_order.dart';
 import 'package:flutter_app/features/products/state/product_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -81,6 +83,77 @@ void main() {
     await coordinator.exportPeerRecords();
     expect(settings['themeMode'], 'dark');
     expect(coordinator.lastError, isNull);
+  });
+
+  test('archiving during remote settings apply remains a pending local edit', () async {
+    const accountId = 'account-archive-during-remote-apply';
+    final orders = OrderStore();
+    final products = ProductStore();
+    final presets = NodePresetStore();
+    final focus = FocusStore();
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    var settings = <String, dynamic>{'id': 'app', 'themeMode': 'light'};
+    final coordinator = SyncCoordinator.web(
+      accountId: accountId,
+      deviceId: 'browser',
+      orderStore: orders,
+      productStore: products,
+      nodePresetStore: presets,
+      focusStore: focus,
+      captureSettings: () => Map<String, dynamic>.of(settings),
+      applySettings: (incoming) async {
+        if (incoming['themeMode'] == 'dark') {
+          entered.complete();
+          await release.future;
+        }
+        settings = Map<String, dynamic>.of(incoming);
+      },
+    );
+    addTearDown(() {
+      coordinator.dispose();
+      orders.dispose();
+      products.dispose();
+      presets.dispose();
+      focus.dispose();
+      webStorageRemove('adventurers-guild.web.sync-records.v1.$accountId');
+    });
+    orders.addOrder(QueueOrder(
+      id: 'archive-race',
+      platform: CommissionPlatform.mihuashi,
+      title: '归档并发',
+      clientName: '单主',
+      deadline: null,
+      nodePresetId: defaultNodePreset.id,
+      nodePresetSnapshot: defaultNodePreset,
+      currentNodeId: defaultNodePreset.nodes.first.id,
+    ));
+    await coordinator.initialize();
+    final initial = await coordinator.exportPeerRecords();
+    final record = SyncRecord.decode(jsonEncode(
+      initial.singleWhere((r) => r['kind'] == 'settings'),
+    ));
+    final remote = SyncMergeEngine().applyLocalSnapshot(
+      record: record,
+      previousValues: settings,
+      nextValues: {...settings, 'themeMode': 'dark'},
+      deviceId: 'phone',
+    );
+
+    final incoming = coordinator.mergePeerRecords([remote.toJson()]);
+    await entered.future;
+    orders.archiveAsSettled('archive-race');
+    release.complete();
+    await incoming;
+
+    final exported = await coordinator.exportPeerRecords();
+    final archived = SyncRecord.decode(jsonEncode(
+      exported.singleWhere((r) => r['id'] == 'archive-race'),
+    ));
+    expect(orders.byId('archive-race').isArchived, isTrue);
+    expect(SyncMergeEngine().materialize(archived)!['isArchived'], isTrue);
+    await coordinator.mergePeerRecords(initial);
+    expect(orders.byId('archive-race').isArchived, isTrue);
   });
 
   test('browser pause keeps local edits and shared restore rolls back on failure',

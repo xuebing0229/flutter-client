@@ -6,6 +6,7 @@ on:
     branches:
       - 'audit/beta-267-continuation'
       - 'fix/beta-268-sync-status-zh'
+      - 'fix/beta-270-local-edit-race'
       - 'fix/beta-269-peer-delivery'
 
 permissions:

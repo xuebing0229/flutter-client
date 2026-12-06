@@ -81,6 +81,7 @@ Future<bool> flushLocalSyncKind({
   var wrote = false;
   final ids = <String>{...previous.keys, ...current.keys};
   for (final id in ids) {
+    if (syncJsonEquals(previous[id], current[id])) continue;
     final currentRecord = await readCurrent(id);
     final record = buildLocalSyncRecordChange(
       accountId: accountId,

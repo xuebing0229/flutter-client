@@ -27,6 +27,7 @@ import 'sync_merge_engine.dart';
 import 'sync_models.dart';
 import 'sync_record_store.dart';
 import 'sync_record_local_change.dart';
+import 'sync_entity_codec.dart';
 import 'sync_reference_image_gc.dart';
 import 'sync_workspace_engine.dart';
 import 'sync_operation_queue.dart';
@@ -1410,9 +1411,8 @@ class SyncCoordinator extends ChangeNotifier {
         previous: _lastEntityValues[kind]!,
         current: currentEntities[kind]!,
       );
+      _lastEntityValues[kind] = currentEntities[kind]!;
     }
-
-    _lastEntityValues = currentEntities;
 
     if (wrote) {
       _lastSuccessfulSyncAt = DateTime.now();
@@ -1501,11 +1501,32 @@ class SyncCoordinator extends ChangeNotifier {
     );
 
     String? applyError;
+    var wroteDuringApply = false;
     _applyingRemote = true;
     try {
       for (final kind in SyncEntityKind.values) {
-        final error = await _workspaceEngine.applyEntityRecords(
-          kind, recordsByKind[kind]!,
+        final records = recordsByKind[kind]!;
+        final error = await _workspaceEngine.reconcileEntityRecords(
+          accountId: accountId,
+          deviceId: deviceId,
+          kind: kind,
+          records: records,
+          localBaseline: _lastEntityValues,
+          recordBaseline: _lastFlushedRecords[kind]!,
+          preserveLocal: !_awaitingInitialRemoteWorkspace,
+          readCurrent: (id) async {
+            final prepared = records[id];
+            final latest = await _recordStore.readMergedRecord(
+              accountId: accountId, kind: kind, recordId: id,
+            );
+            if (latest == null) return prepared;
+            if (prepared == null) return latest;
+            return _mergeEngine.merge(prepared, latest);
+          },
+          writeRecord: (record) async {
+            await _recordStore.write(accountId: accountId, record: record);
+            wroteDuringApply = true;
+          },
         );
         applyError ??= error;
       }
@@ -1513,13 +1534,19 @@ class SyncCoordinator extends ChangeNotifier {
       _applyingRemote = false;
     }
 
+    // Normalize the applied snapshot, not live stores which may have been
+    // edited again while another kind (especially settings) was applying.
     if (applyError == null) {
       await maintenance.persistReceiptNormalization(
-        recordsByKind[SyncEntityKind.settings]!, captureSettings(),
+        recordsByKind[SyncEntityKind.settings]!,
+        _lastEntityValues[SyncEntityKind.settings]![settingsRecordId]!,
       );
     }
     await maintenance.persistFocusNormalization(
-      recordsByKind[SyncEntityKind.focusSession]!, focusStore.sessions,
+      recordsByKind[SyncEntityKind.focusSession]!,
+      _lastEntityValues[SyncEntityKind.focusSession]!.values.map(
+        SyncEntityCodec.focusSessionFromFields,
+      ),
     );
 
     var gcChanged = false;
@@ -1540,7 +1567,6 @@ class SyncCoordinator extends ChangeNotifier {
       }
     }
 
-    _lastEntityValues = _captureEntities();
     for (final kind in SyncEntityKind.values) {
       _lastFlushedRecords[kind] = recordsByKind[kind]!;
     }
@@ -1555,12 +1581,15 @@ class SyncCoordinator extends ChangeNotifier {
     _conflicts = _collectConflicts(recordsByKind);
     if (applyError == null) _lastSuccessfulSyncAt = DateTime.now();
     _lastError = applyError;
-    if (gcChanged && _transportPrepared) {
+    if ((gcChanged || wroteDuringApply) && _transportPrepared) {
       try {
         await _bridge.requestScan(accountId: accountId);
       } catch (error) {
-        _lastError = '同步历史优化后触发扫描失败：$error';
+        _lastError = '同步记录写入后触发扫描失败：$error';
       }
+    }
+    if (!syncJsonEquals(_lastEntityValues, _captureEntities())) {
+      _onLocalChanged();
     }
     if (!_disposed) notifyListeners();
     if (throwOnApplyError && applyError != null) throw StateError(applyError);
