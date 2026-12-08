@@ -109,8 +109,8 @@ Iterable<WorkspaceImageReference> workspaceSettingImages(Map settings) sync* {
     }
   }
   for (final target in AppBackgroundTarget.values) {
-    if (!settings.containsKey(target.syncKey)) continue;
     final raw = settings[target.syncKey];
+    if (raw == null) continue;
     if (raw is! Map || !raw.containsKey('asset')) {
       throw const FormatException('备份背景设置格式无效。');
     }

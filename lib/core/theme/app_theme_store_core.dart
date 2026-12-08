@@ -66,6 +66,18 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
   String? get workspaceBackgroundPath =>
       _backgroundFor(AppBackgroundTarget.forWindow()).asset?.path;
 
+  Set<String> get workspaceBackgroundPaths => {
+    if (_workspaceBackground case final asset?) asset.path,
+    for (final slot in _scopedBackgrounds.values)
+      if (slot.asset case final asset?) asset.path,
+  };
+
+  bool workspaceBackgroundAvailable(String path) =>
+      (_workspaceBackground?.path == path && _imageBackgroundBase64 != null) ||
+      _scopedBackgrounds.values.any(
+        (slot) => slot.asset?.path == path && slot.base64 != null,
+      );
+
   bool get hasPendingWorkspaceBackgrounds =>
       (_workspaceBackground != null && _imageBackgroundBase64 == null) ||
       _scopedBackgrounds.values.any(
@@ -445,8 +457,8 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
   Future<void> applyWorkspaceScopedBackgrounds(Map<String, dynamic> settings) async {
     final next = <AppBackgroundTarget, _BackgroundSlot>{};
     for (final target in AppBackgroundTarget.values) {
-      if (!settings.containsKey(target.syncKey)) continue;
       final raw = settings[target.syncKey];
+      if (raw == null) continue;
       if (raw is! Map || !raw.containsKey('asset')) {
         throw const FormatException('同步背景图片记录无效。');
       }

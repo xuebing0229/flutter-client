@@ -56,14 +56,14 @@ PublicPeerSyncService createWorkspacePublicPeerSyncService({
         for (final image in order.referenceImages) image.relativePath,
       for (final product in productStore.products)
         for (final image in product.referenceImages) image.relativePath,
-      if (themeStore.workspaceBackgroundPath case final path?) path,
+      ...themeStore.workspaceBackgroundPaths,
       ...receiptStyleStore.workspaceAssetPaths,
       ...BackupAssetRules.desktopPetAssetPaths(await pet.read(), strict: true),
     },
     assetExists: (path) async {
-      if (path == themeStore.workspaceBackgroundPath) {
+      if (themeStore.workspaceBackgroundPaths.contains(path)) {
         await themeStore.refreshWorkspaceImageTheme();
-        return themeStore.hasImageBackground;
+        return themeStore.workspaceBackgroundAvailable(path);
       }
       if (receiptStyleStore.workspaceAssetPaths.contains(path)) {
         await receiptStyleStore.refreshWorkspaceImages();
@@ -83,7 +83,7 @@ PublicPeerSyncService createWorkspacePublicPeerSyncService({
       await referenceImageStore.writeAssetBytes(
         accountId: accountId, relativePath: path, bytes: bytes,
       );
-      if (path == themeStore.workspaceBackgroundPath) {
+      if (BackupAssetRules.isThemeBackgroundAssetPath(path)) {
         await themeStore.acceptWorkspaceBackgroundBytes(accountId, path, bytes);
       }
       if (BackupAssetRules.isReceiptBackgroundAssetPath(path)) {

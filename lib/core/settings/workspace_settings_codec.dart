@@ -120,7 +120,10 @@ class WorkspaceSettingsCodec {
     if (settings.containsKey('imageTheme') && settings['imageTheme'] != null) {
       await themeStore.applyWorkspaceImageTheme(settings['imageTheme']);
     }
-    await themeStore.applyWorkspaceScopedBackgrounds(settings);
+    if (settings.containsKey('imageTheme') ||
+        AppBackgroundTarget.values.any((target) => settings.containsKey(target.syncKey))) {
+      await themeStore.applyWorkspaceScopedBackgrounds(settings);
+    }
 
     if (settings.containsKey('pricingAdjustmentPresets')) {
       pricingPresetStore.applyJson(settings['pricingAdjustmentPresets']);

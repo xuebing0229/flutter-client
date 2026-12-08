@@ -192,6 +192,9 @@ void main() {
     expect(target.imageBackgroundFor(desktop), isNull);
     final references = workspaceSettingImages(settings).toList();
     expect(references, hasLength(2));
+    expect(source.workspaceBackgroundPaths, references.map((r) => r.relativePath).toSet());
+    expect(target.workspaceBackgroundPaths, source.workspaceBackgroundPaths);
+    expect(target.workspaceBackgroundPaths.every(target.workspaceBackgroundAvailable), isFalse);
     for (final reference in references) {
       await targetAssets.writeAssetBytes(
         accountId: account, relativePath: reference.relativePath,
@@ -202,6 +205,7 @@ void main() {
     }
     await target.refreshWorkspaceImageTheme();
     expect(target.hasPendingWorkspaceBackgrounds, isFalse);
+    expect(target.workspaceBackgroundPaths.every(target.workspaceBackgroundAvailable), isTrue);
     expect(target.imageBackgroundFor(mobile), mobileImage);
     expect(target.imageBackgroundFor(desktop), desktopImage);
 
