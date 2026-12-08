@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../features/app_feature_store.dart';
 import '../finance/pricing_preset_store.dart';
 import '../theme/app_theme_palette.dart';
+import '../theme/app_theme_background.dart';
 import '../theme/app_theme_store.dart';
 import '../theme/app_ui_style.dart';
 import '../../features/shared/domain/collection_view_preferences.dart';
@@ -38,7 +39,8 @@ class WorkspaceSettingsCodec {
         if (!const {
           'syncBaselineRecords', 'screenshotImportHistory',
           'screenshotPriceMemory', 'desktopPetBackup',
-        }.contains(entry.key))
+        }.contains(entry.key) &&
+            !AppBackgroundTarget.values.any((target) => target.syncKey == entry.key))
           entry.key: entry.value,
       'id': 'app',
       'themeMode': themeStore.mode.name,
@@ -47,6 +49,7 @@ class WorkspaceSettingsCodec {
       'uiStyle': themeStore.style.id,
       if (imageTheme != null)
         'imageTheme': imageTheme,
+      ...themeStore.workspaceScopedBackgrounds,
       'pricingAdjustmentPresets': pricingPresetStore.toJson(),
       'receiptStyle': receiptStyleStore.toJson(),
       for (final feature in AppFeature.values)
@@ -117,6 +120,7 @@ class WorkspaceSettingsCodec {
     if (settings.containsKey('imageTheme') && settings['imageTheme'] != null) {
       await themeStore.applyWorkspaceImageTheme(settings['imageTheme']);
     }
+    await themeStore.applyWorkspaceScopedBackgrounds(settings);
 
     if (settings.containsKey('pricingAdjustmentPresets')) {
       pricingPresetStore.applyJson(settings['pricingAdjustmentPresets']);

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../web/web_platform_bridge.dart';
 import 'app_theme_store_core.dart';
+import 'app_theme_background.dart';
 
 class AppThemeStore extends AppThemeStoreCore {
   AppThemeStore({super.backgroundAssets});
@@ -10,6 +11,7 @@ class AppThemeStore extends AppThemeStoreCore {
   static const String _imageAssetKey = 'appearance/theme-background-v1';
 
   String? _cachedImageBase64;
+  final _cachedScopedImages = <AppBackgroundTarget, String?>{};
   Future<void> _persistTail = Future<void>.value();
 
   @override
@@ -27,6 +29,17 @@ class AppThemeStore extends AppThemeStoreCore {
       if (imageBytes != null && imageBytes.isNotEmpty) {
         _cachedImageBase64 = base64Encode(imageBytes);
         result['imageBackgroundBase64'] = _cachedImageBase64;
+      }
+      final scoped = result['scopedBackgrounds'];
+      if (scoped is Map) {
+        for (final target in AppBackgroundTarget.values) {
+          final slot = scoped[target.name];
+          if (slot is! Map) continue;
+          final bytes = await webAssetRead('$_imageAssetKey/${target.name}');
+          if (bytes != null && bytes.isNotEmpty) {
+            slot['base64'] = _cachedScopedImages[target] = base64Encode(bytes);
+          }
+        }
       }
       return result;
     } catch (_) {
@@ -52,6 +65,25 @@ class AppThemeStore extends AppThemeStoreCore {
 
       final settings = Map<String, dynamic>.from(value)
         ..remove('imageBackgroundBase64');
+      final scoped = value['scopedBackgrounds'];
+      final metadata = <String, dynamic>{};
+      for (final target in AppBackgroundTarget.values) {
+        final slot = scoped is Map ? scoped[target.name] : null;
+        final base64 = slot is Map ? slot['base64'] as String? : null;
+        if (base64 != _cachedScopedImages[target]) {
+          final key = '$_imageAssetKey/${target.name}';
+          if (base64 == null) {
+            await webAssetDelete(key);
+          } else {
+            await webAssetWrite(key, base64Decode(base64));
+          }
+          _cachedScopedImages[target] = base64;
+        }
+        if (slot is Map) {
+          metadata[target.name] = Map<String, dynamic>.from(slot)..remove('base64');
+        }
+      }
+      settings['scopedBackgrounds'] = metadata;
       webStorageSet(_storageKey, jsonEncode(settings));
     } catch (_) {
       // Appearance changes remain usable for the current browser session.

@@ -1597,7 +1597,7 @@ class _WebDataPage extends StatelessWidget {
     final connected = peerSync?.connected == true;
     final error = coordinator.lastError ?? peerSync?.lastError;
     final backgroundPending =
-        themeStore.workspaceBackgroundPath != null && !themeStore.hasImageBackground;
+        themeStore.hasPendingWorkspaceBackgrounds;
 
     return GuildDeviceSyncPageLayout(
       controls: SpotlightTarget(

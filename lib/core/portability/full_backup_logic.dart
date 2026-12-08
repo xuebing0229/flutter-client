@@ -6,6 +6,7 @@ import '../sync/sync_merge_engine.dart';
 import '../sync/sync_reference_image_gc.dart';
 import '../../features/imports/data/screenshot_import_history_common.dart';
 import 'workspace_image_asset.dart';
+import '../theme/app_theme_background.dart';
 import '../../features/focus/state/focus_store.dart';
 import '../../features/orders/data/node_presets.dart';
 import '../../features/orders/domain/queue_order.dart';
@@ -107,6 +108,18 @@ Iterable<WorkspaceImageReference> workspaceSettingImages(Map settings) sync* {
         relativePath: asset.path, sizeBytes: asset.sizeBytes);
     }
   }
+  for (final target in AppBackgroundTarget.values) {
+    if (!settings.containsKey(target.syncKey)) continue;
+    final raw = settings[target.syncKey];
+    if (raw is! Map || !raw.containsKey('asset')) {
+      throw const FormatException('备份背景设置格式无效。');
+    }
+    final asset = WorkspaceImageAsset.fromJson(raw['asset'], folder: 'theme-backgrounds');
+    if (asset != null) {
+      yield (owner: '${target.label}背景图', fileName: asset.name,
+        relativePath: asset.path, sizeBytes: asset.sizeBytes);
+    }
+  }
   final receipt = settings['receiptStyle'];
   if (receipt == null) return;
   if (receipt is! Map) throw const FormatException('备份小票设置格式无效。');
@@ -139,7 +152,8 @@ Iterable<WorkspaceImageReference> syncConflictWorkspaceImages(
       }
     } else if (record.kind == SyncEntityKind.settings) {
       for (final conflict in record.conflicts.values) {
-        if (conflict.field != 'imageTheme' && conflict.field != 'receiptStyle') continue;
+        if (conflict.field != 'imageTheme' && conflict.field != 'receiptStyle' &&
+            !AppBackgroundTarget.values.any((target) => target.syncKey == conflict.field)) continue;
         yield* workspaceSettingImages({conflict.field: record.fields[conflict.field]?.value});
         for (final candidate in conflict.candidates) {
           yield* workspaceSettingImages({conflict.field: candidate.value});

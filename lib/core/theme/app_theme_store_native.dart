@@ -67,6 +67,7 @@ class AppThemeStore extends AppThemeStoreCore {
             'imageThemeAccountId',
             'workspaceImageThemeKnown',
             'workspaceBackground',
+            'scopedBackgrounds',
           ]) {
             if (raw.containsKey(key)) result[key] = raw[key];
           }
@@ -115,6 +116,7 @@ class AppThemeStore extends AppThemeStoreCore {
               'imageThemeAccountId': value['imageThemeAccountId'],
               'workspaceImageThemeKnown': value['workspaceImageThemeKnown'],
               'workspaceBackground': value['workspaceBackground'],
+              'scopedBackgrounds': value['scopedBackgrounds'],
             }),
             flush: true,
           ),

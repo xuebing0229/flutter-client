@@ -157,6 +157,74 @@ void main() {
     expect(target.workspaceImageTheme!['asset'], isNull);
   });
 
+  test('scoped backgrounds persist and sync independently with legacy fallback', () async {
+    final sourceAssets = _MemoryAssets();
+    final targetAssets = _MemoryAssets();
+    final source = _MemoryTheme(sourceAssets);
+    final target = _MemoryTheme(targetAssets);
+    addTearDown(source.dispose);
+    addTearDown(target.dispose);
+    const mobile = AppBackgroundTarget.mobile;
+    const desktop = AppBackgroundTarget.desktop;
+    const mobileImage = 'bW9iaWxl';
+    const desktopImage = 'ZGVza3RvcA==';
+    await source.bindWorkspaceImageTheme(account, migrateLegacy: false);
+    await target.bindWorkspaceImageTheme(account, migrateLegacy: false);
+    await source.setImageBackground(base64: image, name: 'legacy.png');
+    await source.setImageBackgrounds({
+      mobile: (base64: mobileImage, name: 'mobile.png'),
+    });
+    expect(source.imageBackgroundFor(mobile), mobileImage);
+    expect(source.imageBackgroundFor(desktop), image);
+    await source.setImageBackgrounds({
+      desktop: (base64: desktopImage, name: 'desktop.png'),
+    });
+    expect(source.imageBackgroundFor(mobile), mobileImage);
+    expect(source.imageBackgroundFor(desktop), desktopImage);
+    final descriptors = source.workspaceScopedBackgrounds;
+    expect(descriptors.keys.toSet(), {mobile.syncKey, desktop.syncKey});
+    expect(jsonEncode(descriptors), isNot(contains(mobileImage)));
+    final settings = {'imageTheme': source.workspaceImageTheme, ...descriptors};
+    await target.applyWorkspaceImageTheme(settings['imageTheme']);
+    await target.applyWorkspaceScopedBackgrounds(settings);
+    expect(target.hasPendingWorkspaceBackgrounds, isTrue);
+    expect(target.imageBackgroundFor(mobile), isNull);
+    expect(target.imageBackgroundFor(desktop), isNull);
+    final references = workspaceSettingImages(settings).toList();
+    expect(references, hasLength(2));
+    for (final reference in references) {
+      await targetAssets.writeAssetBytes(
+        accountId: account, relativePath: reference.relativePath,
+        bytes: (await sourceAssets.readAssetBytes(
+          accountId: account, relativePath: reference.relativePath,
+        ))!,
+      );
+    }
+    await target.refreshWorkspaceImageTheme();
+    expect(target.hasPendingWorkspaceBackgrounds, isFalse);
+    expect(target.imageBackgroundFor(mobile), mobileImage);
+    expect(target.imageBackgroundFor(desktop), desktopImage);
+
+    await source.setImageBackgrounds({
+      mobile: (base64: image, name: 'new-mobile.png'),
+    });
+    expect(source.workspaceScopedBackgrounds[desktop.syncKey],
+        descriptors[desktop.syncKey]);
+    expect(source.imageBackgroundFor(desktop), desktopImage);
+    final reopened = _MemoryTheme(sourceAssets, saved: source.saved);
+    addTearDown(reopened.dispose);
+    await reopened.load();
+    await reopened.bindWorkspaceImageTheme(account, migrateLegacy: false);
+    expect(reopened.imageBackgroundFor(mobile), image);
+    expect(reopened.imageBackgroundFor(desktop), desktopImage);
+
+    await source.clearImageBackground();
+    await target.applyWorkspaceImageTheme(source.workspaceImageTheme);
+    await target.applyWorkspaceScopedBackgrounds(source.workspaceScopedBackgrounds);
+    expect(target.hasAnyImageBackground, isFalse);
+    expect(target.hasPendingWorkspaceBackgrounds, isFalse);
+  });
+
   test('complete backup includes the background as an ordinary workspace asset',
       () async {
     const path = 'assets/theme-backgrounds/background.img';

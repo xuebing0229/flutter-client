@@ -577,8 +577,7 @@ class _HomePageState extends State<HomePage>
         },
       ));
     }
-    if (widget.themeStore.workspaceBackgroundPath != null &&
-        !widget.themeStore.hasImageBackground) {
+    if (widget.themeStore.hasPendingWorkspaceBackgrounds) {
       unawaited(widget.themeStore.refreshWorkspaceImageTheme().catchError(
         (Object error, StackTrace stack) {
           debugPrint('读取同步背景图片失败：$error');

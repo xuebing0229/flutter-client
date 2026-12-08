@@ -7,11 +7,13 @@ Future<Uint8List?> showScreenAspectImageCropper({
   required BuildContext context,
   required Uint8List image,
   String title = '裁切背景图',
+  double? targetAspectRatio,
+  bool showGestureHint = true,
 }) {
   final size = MediaQuery.sizeOf(context);
-  final aspectRatio = size.width > 0 && size.height > 0
+  final aspectRatio = targetAspectRatio ?? (size.width > 0 && size.height > 0
       ? size.width / size.height
-      : 9 / 16;
+      : 9 / 16);
 
   return Navigator.of(context).push<Uint8List>(
     MaterialPageRoute<Uint8List>(
@@ -20,6 +22,7 @@ Future<Uint8List?> showScreenAspectImageCropper({
         image: image,
         aspectRatio: aspectRatio,
         title: title,
+        showGestureHint: showGestureHint,
       ),
     ),
   );
@@ -30,12 +33,14 @@ class ScreenAspectImageCropPage extends StatefulWidget {
     required this.image,
     required this.aspectRatio,
     required this.title,
+    this.showGestureHint = true,
     super.key,
   });
 
   final Uint8List image;
   final double aspectRatio;
   final String title;
+  final bool showGestureHint;
 
   @override
   State<ScreenAspectImageCropPage> createState() =>
@@ -98,7 +103,7 @@ class _ScreenAspectImageCropPageState
             top: false,
             child: Column(
               children: [
-                Padding(
+                if (widget.showGestureHint) Padding(
                   padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
                   child: Text(
                     desktop

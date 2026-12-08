@@ -84,6 +84,8 @@ String syncFieldLabel(String field) {
     'themePaletteId' => '主题色',
     'customThemePalettes' => '自定义主题色方案',
     'imageTheme' => '自定义背景',
+    'imageThemeMobileAsset' => '手机端背景',
+    'imageThemeDesktopAsset' => '电脑端背景',
     'uiStyle' || 'uiTexture' => 'UI风格',
     'features' => '功能开关',
     'feature.clientInfo' => '显示单主信息',

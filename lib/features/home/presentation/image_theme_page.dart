@@ -34,26 +34,56 @@ class _ImageThemePageState extends State<ImageThemePage> {
       final picked = await _imageBridge.pickImage();
       if (picked == null) return;
       if (!mounted) return;
-      final cropped = await showScreenAspectImageCropper(
+      final targets = await showDialog<List<AppBackgroundTarget>>(
         context: context,
-        image: picked.bytes,
-        title: '调整背景图',
+        builder: (context) => SimpleDialog(
+          title: const Text('应用于'),
+          children: [
+            for (final target in AppBackgroundTarget.values)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, [target]),
+                child: Row(children: [
+                  Icon(target == AppBackgroundTarget.mobile
+                      ? Icons.smartphone : Icons.monitor),
+                  const SizedBox(width: 12),
+                  Text(target.label),
+                ]),
+              ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, AppBackgroundTarget.values),
+              child: const Row(children: [
+                Icon(Icons.devices),
+                SizedBox(width: 12),
+                Text('双端'),
+              ]),
+            ),
+          ],
+        ),
       );
-      if (cropped == null || !mounted) return;
-      if (cropped.length > 5 * 1024 * 1024) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('裁切后的背景图仍超过 5 MB，请换一张尺寸稍小的图片'),
-            behavior: SnackBarBehavior.floating,
-          ),
+      if (targets == null || !mounted) return;
+      final size = MediaQuery.sizeOf(context);
+      final images = <AppBackgroundTarget, ({String base64, String name})>{};
+      for (final target in targets) {
+        final cropped = await showScreenAspectImageCropper(
+          context: context,
+          image: picked.bytes,
+          title: '${target.label}背景',
+          targetAspectRatio: target.cropRatio(size),
+          showGestureHint: false,
         );
-        return;
+        if (cropped == null || !mounted) return;
+        if (cropped.length > 5 * 1024 * 1024) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('裁切后的背景图仍超过 5 MB，请换一张尺寸稍小的图片'),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          return;
+        }
+        images[target] = (base64: base64Encode(cropped), name: picked.name);
       }
-      await widget.store.setImageBackground(
-        base64: base64Encode(cropped),
-        name: picked.name,
-      );
-      await widget.store.setImageFitMode(AppImageFitMode.fit);
+      await widget.store.setImageBackgrounds(images);
       await widget.store.setAppearanceMode(AppAppearanceMode.image);
     } catch (error) {
       if (!mounted) return;
@@ -82,8 +112,8 @@ class _ImageThemePageState extends State<ImageThemePage> {
     await widget.store.setAppearanceMode(AppAppearanceMode.color);
   }
 
-  MemoryImage? _imageProvider() {
-    final raw = widget.store.imageBackgroundBase64;
+  MemoryImage? _imageProvider(AppBackgroundTarget target) {
+    final raw = widget.store.imageBackgroundFor(target);
     if (raw == null || raw.isEmpty) return null;
     try {
       return MemoryImage(base64Decode(raw));
@@ -111,7 +141,9 @@ class _ImageThemePageState extends State<ImageThemePage> {
       body: AnimatedBuilder(
         animation: widget.store,
         builder: (context, _) {
-          final image = _imageProvider();
+          final target = AppBackgroundTarget.forWindow(MediaQuery.sizeOf(context));
+          final image = _imageProvider(target);
+          final name = widget.store.imageBackgroundNameFor(target);
           final mode = widget.store.imageBackgroundMode;
           final fitMode = widget.store.imageFitMode;
           final font = widget.store.imageFontColor;
@@ -134,13 +166,13 @@ class _ImageThemePageState extends State<ImageThemePage> {
                 onPressed: _pickBackground,
                 icon: const Icon(Icons.image_outlined),
                 label: Text(
-                  widget.store.hasImageBackground ? '更换背景图' : '选择背景图',
+                  widget.store.hasAnyImageBackground ? '更换背景图' : '选择背景图',
                 ),
               ),
-              if (widget.store.imageBackgroundName != null) ...[
+              if (name != null) ...[
                 const SizedBox(height: 6),
                 Text(
-                  widget.store.imageBackgroundName!,
+                  name,
                   textAlign: TextAlign.center,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -231,7 +263,7 @@ class _ImageThemePageState extends State<ImageThemePage> {
                   ),
                 ),
               ),
-              if (widget.store.hasImageBackground) ...[
+              if (widget.store.hasAnyImageBackground) ...[
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
                   onPressed: _clearBackground,

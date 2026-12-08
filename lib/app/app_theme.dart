@@ -96,8 +96,8 @@ class GuildAppTheme {
     );
   }
 
-  static ThemeData light(AppThemeStore store) {
-    if (store.isImageThemeActive) return _imageTheme(store);
+  static ThemeData light(AppThemeStore store, {bool? imageActive}) {
+    if (imageActive ?? store.isImageThemeActive) return _imageTheme(store);
     final palette = store.palette;
     return GuildVisualTheme.build(
       scheme(store, Brightness.light),
@@ -106,8 +106,8 @@ class GuildAppTheme {
     );
   }
 
-  static ThemeData dark(AppThemeStore store) {
-    if (store.isImageThemeActive) return _imageTheme(store);
+  static ThemeData dark(AppThemeStore store, {bool? imageActive}) {
+    if (imageActive ?? store.isImageThemeActive) return _imageTheme(store);
     final palette = store.palette;
     return GuildVisualTheme.build(
       scheme(store, Brightness.dark),

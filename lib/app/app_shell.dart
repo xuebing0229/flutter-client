@@ -24,9 +24,10 @@ class GuildMaterialApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final encoded = themeStore.imageBackgroundBase64;
+    final target = AppBackgroundTarget.forWindow(MediaQuery.maybeSizeOf(context));
+    final encoded = themeStore.imageBackgroundFor(target);
     final imageSystemUiActive =
-        themeStore.isImageThemeActive &&
+        themeStore.appearanceMode == AppAppearanceMode.image &&
         encoded != null &&
         encoded.isNotEmpty;
     // Android's default stretching overscroll can temporarily suppress a
@@ -58,8 +59,8 @@ class GuildMaterialApp extends StatelessWidget {
           GlobalCupertinoLocalizations.delegate,
         ],
         themeMode: themeStore.mode,
-        theme: GuildAppTheme.light(themeStore),
-        darkTheme: GuildAppTheme.dark(themeStore),
+        theme: GuildAppTheme.light(themeStore, imageActive: imageSystemUiActive),
+        darkTheme: GuildAppTheme.dark(themeStore, imageActive: imageSystemUiActive),
         builder: (context, child) {
           if (!imageSystemUiActive) {
             // Preserve the original color-theme behavior. In particular, do

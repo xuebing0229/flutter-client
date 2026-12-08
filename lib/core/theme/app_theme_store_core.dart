@@ -10,6 +10,12 @@ import '../portability/workspace_image_asset.dart';
 import 'app_theme_palette.dart';
 import 'app_ui_style.dart';
 
+typedef _BackgroundSlot = ({
+  String? base64,
+  String? name,
+  WorkspaceImageAsset? asset,
+});
+
 abstract class AppThemeStoreCore extends ChangeNotifier {
   AppThemeStoreCore({OrderReferenceImageStore? backgroundAssets})
       : _backgroundAssets = backgroundAssets ?? OrderReferenceImageStore();
@@ -28,7 +34,8 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
   String? _imageThemeAccountId;
   WorkspaceImageAsset? _workspaceBackground;
   bool _workspaceImageThemeKnown = false;
-  ({String accountId, String path, Future<void> future})? _backgroundRead;
+  final _scopedBackgrounds = <AppBackgroundTarget, _BackgroundSlot>{};
+  final _backgroundReads = <(String, String), Future<void>>{};
   final OrderReferenceImageStore _backgroundAssets;
   final List<AppThemePalette> _customPalettes = <AppThemePalette>[];
 
@@ -38,11 +45,43 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
   AppAppearanceMode get appearanceMode => _appearanceMode;
   AppImageBackgroundMode get imageBackgroundMode => _imageBackgroundMode;
   AppImageFitMode get imageFitMode => _imageFitMode;
-  String? get imageBackgroundBase64 => _imageBackgroundBase64;
-  String? get imageBackgroundName => _imageBackgroundName;
+  _BackgroundSlot _backgroundFor(AppBackgroundTarget target) =>
+      _scopedBackgrounds[target] ?? (
+        base64: _imageBackgroundBase64,
+        name: _imageBackgroundName,
+        asset: _workspaceBackground,
+      );
+
+  String? imageBackgroundFor(AppBackgroundTarget target) =>
+      _backgroundFor(target).base64;
+  String? imageBackgroundNameFor(AppBackgroundTarget target) =>
+      _backgroundFor(target).name;
+
+  String? get imageBackgroundBase64 =>
+      imageBackgroundFor(AppBackgroundTarget.forWindow());
+  String? get imageBackgroundName =>
+      imageBackgroundNameFor(AppBackgroundTarget.forWindow());
   int get imageFontColorValue => _imageFontColorValue;
   Color get imageFontColor => Color(_imageFontColorValue);
-  String? get workspaceBackgroundPath => _workspaceBackground?.path;
+  String? get workspaceBackgroundPath =>
+      _backgroundFor(AppBackgroundTarget.forWindow()).asset?.path;
+
+  bool get hasPendingWorkspaceBackgrounds =>
+      (_workspaceBackground != null && _imageBackgroundBase64 == null) ||
+      _scopedBackgrounds.values.any(
+        (slot) => slot.asset != null && slot.base64 == null,
+      );
+
+  bool get hasAnyImageBackground =>
+      _imageBackgroundBase64 != null || _workspaceBackground != null ||
+      _scopedBackgrounds.values.any(
+        (slot) => slot.base64 != null || slot.asset != null,
+      );
+
+  Map<String, dynamic> get workspaceScopedBackgrounds => {
+    for (final entry in _scopedBackgrounds.entries)
+      entry.key.syncKey: {'asset': entry.value.asset?.toJson()},
+  };
 
   Map<String, dynamic>? get workspaceImageTheme => !_workspaceImageThemeKnown
       ? null
@@ -54,7 +93,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
           'asset': _workspaceBackground?.toJson(),
         };
   bool get hasImageBackground =>
-      _imageBackgroundBase64 != null && _imageBackgroundBase64!.isNotEmpty;
+      imageBackgroundBase64?.isNotEmpty == true;
   bool get isImageThemeActive =>
       _appearanceMode == AppAppearanceMode.image && hasImageBackground;
   List<AppThemePalette> get customPalettes =>
@@ -142,6 +181,22 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
       );
       // Account assets are read from the account's shared store on login.
       if (_imageThemeAccountId != null) _imageBackgroundBase64 = null;
+      _scopedBackgrounds.clear();
+      final scoped = raw['scopedBackgrounds'];
+      if (scoped is Map) {
+        for (final target in AppBackgroundTarget.values) {
+          final value = scoped[target.name];
+          if (value is! Map) continue;
+          final asset = WorkspaceImageAsset.fromJson(
+            value['asset'], folder: 'theme-backgrounds',
+          );
+          _scopedBackgrounds[target] = (
+            asset: asset,
+            name: asset?.name ?? value['name'] as String?,
+            base64: _imageThemeAccountId == null ? value['base64'] as String? : null,
+          );
+        }
+      }
       final imageFont = raw['imageFontColorValue'];
       _imageFontColorValue =
           imageFont is int ? imageFont : defaultImageFontColorValue;
@@ -158,6 +213,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
       _imageThemeAccountId = null;
       _workspaceImageThemeKnown = false;
       _workspaceBackground = null;
+      _scopedBackgrounds.clear();
       _customPalettes.clear();
     }
     notifyListeners();
@@ -262,8 +318,44 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
     await persistTheme(_snapshot());
   }
 
+  /// Save every selected crop before changing the active theme. Cancelling
+  /// the second crop or a failed asset write leaves both slots unchanged.
+  Future<void> setImageBackgrounds(
+    Map<AppBackgroundTarget, ({String base64, String name})> images,
+  ) async {
+    final accountId = _imageThemeAccountId;
+    final next = <AppBackgroundTarget, _BackgroundSlot>{};
+    for (final entry in images.entries) {
+      final base64 = entry.value.base64.trim();
+      if (base64.isEmpty) {
+        throw const FormatException('图片主题背景不能为空。');
+      }
+      final name = entry.value.name.trim().isEmpty
+          ? '背景图' : entry.value.name.trim();
+      final asset = accountId == null ? null : await WorkspaceImageAsset.save(
+        store: _backgroundAssets, accountId: accountId,
+        folder: 'theme-backgrounds', base64: base64, name: name,
+      );
+      next[entry.key] = (base64: base64, name: name, asset: asset);
+    }
+    if (_imageThemeAccountId != accountId || next.isEmpty) return;
+    _scopedBackgrounds.addAll(next);
+    _workspaceImageThemeKnown = true;
+    // Once both slots have their own image, the legacy fallback is unused.
+    if (AppBackgroundTarget.values.every(_scopedBackgrounds.containsKey)) {
+      _workspaceBackground = null;
+      _imageBackgroundBase64 = null;
+      _imageBackgroundName = null;
+    }
+    notifyListeners();
+    await persistTheme(_snapshot());
+  }
+
   Future<void> clearImageBackground() async {
-    if (_imageBackgroundBase64 == null && _workspaceBackground == null) return;
+    if (!hasAnyImageBackground) return;
+    for (final target in _scopedBackgrounds.keys.toList()) {
+      _scopedBackgrounds[target] = (base64: null, name: null, asset: null);
+    }
     _workspaceImageThemeKnown = true;
     _workspaceBackground = null;
     _imageBackgroundBase64 = null;
@@ -282,13 +374,24 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
       return;
     }
     final legacy = _imageThemeAccountId == null &&
-        migrateLegacy && hasImageBackground;
+        migrateLegacy && hasAnyImageBackground;
+    final legacyBase64 = _imageBackgroundBase64;
+    final legacyName = _imageBackgroundName;
+    final scoped = Map<AppBackgroundTarget, _BackgroundSlot>.of(_scopedBackgrounds);
     _imageThemeAccountId = accountId;
     _workspaceBackground = null;
+    _scopedBackgrounds.clear();
     if (legacy) {
-      await setImageBackground(
-        base64: _imageBackgroundBase64!, name: _imageBackgroundName ?? '背景图',
-      );
+      if (legacyBase64 != null) {
+        await setImageBackground(
+          base64: legacyBase64, name: legacyName ?? '背景图',
+        );
+      }
+      await setImageBackgrounds({
+        for (final entry in scoped.entries)
+          if (entry.value.base64 != null)
+            entry.key: (base64: entry.value.base64!, name: entry.value.name ?? '背景图'),
+      });
       return;
     }
     _workspaceImageThemeKnown = false;
@@ -337,47 +440,87 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
     await refreshWorkspaceImageTheme();
   }
 
-  /// The metadata can arrive before the actual image. Keep that metadata
-  /// authoritative and load the image when the existing asset sync delivers it.
-  Future<void> refreshWorkspaceImageTheme() {
+  /// The two descriptors are separate sync fields. Concurrent edits to
+  /// different devices therefore merge without replacing each other.
+  Future<void> applyWorkspaceScopedBackgrounds(Map<String, dynamic> settings) async {
+    final next = <AppBackgroundTarget, _BackgroundSlot>{};
+    for (final target in AppBackgroundTarget.values) {
+      if (!settings.containsKey(target.syncKey)) continue;
+      final raw = settings[target.syncKey];
+      if (raw is! Map || !raw.containsKey('asset')) {
+        throw const FormatException('同步背景图片记录无效。');
+      }
+      final asset = WorkspaceImageAsset.fromJson(raw['asset'], folder: 'theme-backgrounds');
+      final previous = _scopedBackgrounds[target];
+      if (previous != null && asset?.path == previous.asset?.path &&
+          asset?.name == previous.asset?.name &&
+          asset?.sizeBytes == previous.asset?.sizeBytes) {
+        next[target] = previous;
+      } else {
+        next[target] = (asset: asset, name: asset?.name, base64: null);
+      }
+    }
+    final changed = next.length != _scopedBackgrounds.length ||
+        next.entries.any((entry) => _scopedBackgrounds[entry.key] != entry.value);
+    if (changed) {
+      _scopedBackgrounds
+        ..clear()
+        ..addAll(next);
+      notifyListeners();
+      await persistTheme(_snapshot());
+    }
+    await refreshWorkspaceImageTheme();
+  }
+
+  /// Metadata can arrive before image bytes. Reuse the same asset store and
+  /// reader for legacy and scoped backgrounds, including identical images.
+  Future<void> refreshWorkspaceImageTheme() async {
     final accountId = _imageThemeAccountId;
-    final asset = _workspaceBackground;
-    if (accountId == null || asset == null || hasImageBackground) {
-      return Future<void>.value();
-    }
-    final pending = _backgroundRead;
-    if (pending != null &&
-        pending.accountId == accountId && pending.path == asset.path) {
-      return pending.future;
-    }
-    final future = _loadWorkspaceBackground(accountId, asset);
-    _backgroundRead = (accountId: accountId, path: asset.path, future: future);
-    return future.whenComplete(() {
-      if (identical(_backgroundRead?.future, future)) _backgroundRead = null;
-    });
+    if (accountId == null) return;
+    final assets = <String, WorkspaceImageAsset>{
+      if (_workspaceBackground != null && _imageBackgroundBase64 == null)
+        _workspaceBackground!.path: _workspaceBackground!,
+      for (final slot in _scopedBackgrounds.values)
+        if (slot.asset != null && slot.base64 == null)
+          slot.asset!.path: slot.asset!,
+    };
+    await Future.wait(assets.values.map((asset) {
+      final key = (accountId, asset.path);
+      return _backgroundReads.putIfAbsent(key, () async {
+        try {
+          final bytes = await _backgroundAssets.readAssetBytes(
+            accountId: accountId, relativePath: asset.path,
+          );
+          if (bytes != null) {
+            await acceptWorkspaceBackgroundBytes(accountId, asset.path, bytes);
+          }
+        } finally {
+          _backgroundReads.remove(key);
+        }
+      });
+    }));
   }
 
-  Future<void> _loadWorkspaceBackground(
-    String accountId, WorkspaceImageAsset asset,
-  ) async {
-    final bytes = await _backgroundAssets.readAssetBytes(
-      accountId: accountId, relativePath: asset.path,
-    );
-    if (bytes == null) return;
-    await acceptWorkspaceBackgroundBytes(accountId, asset.path, bytes);
-  }
-
-  /// Used by both the local asset reader and the existing relay asset writer.
   Future<void> acceptWorkspaceBackgroundBytes(
     String accountId, String path, Uint8List bytes,
   ) async {
-    final asset = _workspaceBackground;
-    if (_imageThemeAccountId != accountId || asset == null ||
-        asset.path != path || bytes.length != asset.sizeBytes ||
-        hasImageBackground) {
-      return;
+    if (_imageThemeAccountId != accountId) return;
+    bool matches(WorkspaceImageAsset? asset) =>
+        asset?.path == path && asset?.sizeBytes == bytes.length;
+    String? encoded;
+    if (_imageBackgroundBase64 == null && matches(_workspaceBackground)) {
+      _imageBackgroundBase64 = encoded = base64Encode(bytes);
     }
-    _imageBackgroundBase64 = base64Encode(bytes);
+    for (final entry in _scopedBackgrounds.entries.toList()) {
+      final slot = entry.value;
+      if (slot.base64 == null && matches(slot.asset)) {
+        _scopedBackgrounds[entry.key] = (
+          asset: slot.asset, name: slot.name,
+          base64: encoded ??= base64Encode(bytes),
+        );
+      }
+    }
+    if (encoded == null) return;
     notifyListeners();
     await persistTheme(_snapshot());
   }
@@ -472,6 +615,15 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
         'imageThemeAccountId': _imageThemeAccountId,
         'workspaceImageThemeKnown': _workspaceImageThemeKnown,
         'workspaceBackground': _workspaceBackground?.toJson(),
+        'scopedBackgrounds': {
+          for (final entry in _scopedBackgrounds.entries)
+            entry.key.name: {
+              'asset': entry.value.asset?.toJson(),
+              'name': entry.value.name,
+              if (_imageThemeAccountId == null && entry.value.base64 != null)
+                'base64': entry.value.base64,
+            },
+        },
       };
 
   Future<Map<String, dynamic>?> readPersistedTheme();

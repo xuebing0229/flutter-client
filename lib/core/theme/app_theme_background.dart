@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+
 enum AppAppearanceMode {
   color(id: 'color', label: '彩色主题'),
   image(id: 'image', label: '图片主题');
@@ -78,3 +81,32 @@ enum AppImageFitMode {
   }
 }
 
+
+enum AppBackgroundTarget {
+  mobile('手机端', 9 / 16, 'imageThemeMobileAsset'),
+  desktop('电脑端', 16 / 9, 'imageThemeDesktopAsset');
+
+  const AppBackgroundTarget(this.label, this.aspectRatio, this.syncKey);
+
+  final String label;
+  final double aspectRatio;
+  final String syncKey;
+
+  static AppBackgroundTarget forWindow([Size? size]) {
+    if (kIsWeb && size != null) {
+      return size.width >= 900 ? desktop : mobile;
+    }
+    return switch (defaultTargetPlatform) {
+      TargetPlatform.android || TargetPlatform.iOS => mobile,
+      _ => desktop,
+    };
+  }
+
+  double cropRatio(Size size) {
+    if (this == forWindow(size) && size.width > 0 && size.height > 0 &&
+        (this == mobile ? size.width < size.height : size.width > size.height)) {
+      return size.aspectRatio;
+    }
+    return aspectRatio;
+  }
+}
