@@ -1,8 +1,8 @@
 name: flutter_app
 description: Private local-first application.
 publish_to: "none"
-version: 0.0.1+273
-# beta-273: movable crop frames and image pan/zoom
+version: 0.0.1+274
+# beta-274: direct crop edge and image gestures without mode switching
 
 environment:
   sdk: ">=3.10.0 <4.0.0"

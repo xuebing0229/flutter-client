@@ -51,7 +51,76 @@ class _ScreenAspectImageCropPageState
     extends State<ScreenAspectImageCropPage> {
   final CropController _controller = CropController();
   bool _cropping = false;
-  bool _moveImage = false;
+  final _frame = ValueNotifier<Rect?>(null);
+  Rect? _imageRect;
+
+  @override
+  void dispose() {
+    _frame.dispose();
+    super.dispose();
+  }
+
+  void _moveFrame(Offset delta, Size viewport) {
+    final frame = _frame.value;
+    final image = _imageRect;
+    if (frame == null || image == null) return;
+    final visible = image.intersect(Offset.zero & viewport);
+    final bounds = visible.width >= frame.width && visible.height >= frame.height
+        ? visible : image;
+    final dx = delta.dx.clamp(bounds.left - frame.left,
+        bounds.right - frame.right).toDouble();
+    final dy = delta.dy.clamp(bounds.top - frame.top,
+        bounds.bottom - frame.bottom).toDouble();
+    _controller.cropRect = frame.shift(Offset(dx, dy));
+  }
+
+  // The crop library already handles image pan/zoom and corner resizing.
+  // Only the four frame edges receive the extra translation gesture; leave
+  // its corner hit targets and the image itself untouched.
+  Widget _frameEdges(Rect frame, Size viewport) {
+    const corner = 16.0;
+    const hitWidth = 20.0;
+    Widget edge(Rect rect) => Positioned.fromRect(
+      rect: rect,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.move,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onPanUpdate: _cropping ? null : (details) =>
+              _moveFrame(details.delta, viewport),
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned.fromRect(
+          rect: frame,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.white, width: 1),
+              ),
+            ),
+          ),
+        ),
+        if (frame.width > corner * 2) ...[
+          edge(Rect.fromLTWH(frame.left + corner, frame.top - hitWidth / 2,
+              frame.width - corner * 2, hitWidth)),
+          edge(Rect.fromLTWH(frame.left + corner, frame.bottom - hitWidth / 2,
+              frame.width - corner * 2, hitWidth)),
+        ],
+        if (frame.height > corner * 2) ...[
+          edge(Rect.fromLTWH(frame.left - hitWidth / 2, frame.top + corner,
+              hitWidth, frame.height - corner * 2)),
+          edge(Rect.fromLTWH(frame.right - hitWidth / 2, frame.top + corner,
+              hitWidth, frame.height - corner * 2)),
+        ],
+      ],
+    );
+  }
 
   void _crop() {
     if (_cropping) return;
@@ -109,7 +178,7 @@ class _ScreenAspectImageCropPageState
                   child: Text(
                     desktop
                         ? '拖动裁剪框或图片，拉动四角调整裁剪框，滚轮向上放大、向下缩小图片。'
-                        : '拖动裁剪框或图片，拉动四角调整裁剪框，切换到图片后双指缩放。',
+                        : '拖动裁剪框或图片，拉动四角调整裁剪框，双指缩放图片。',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Colors.white70,
@@ -117,33 +186,16 @@ class _ScreenAspectImageCropPageState
                     ),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
-                  child: SegmentedButton<bool>(
-                    segments: const [
-                      ButtonSegment(
-                        value: false,
-                        icon: Icon(Icons.crop_free),
-                        label: Text('裁剪框'),
-                      ),
-                      ButtonSegment(
-                        value: true,
-                        icon: Icon(Icons.pan_tool_alt_outlined),
-                        label: Text('图片'),
-                      ),
-                    ],
-                    selected: {_moveImage},
-                    onSelectionChanged: _cropping
-                        ? null
-                        : (selected) => setState(() => _moveImage = selected.first),
-                  ),
-                ),
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 18),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(18),
-                      child: Crop(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) => Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Crop(
                         controller: _controller,
                         image: widget.image,
                         aspectRatio: widget.aspectRatio,
@@ -152,7 +204,9 @@ class _ScreenAspectImageCropPageState
                           size: 0.8,
                           aspectRatio: widget.aspectRatio,
                         ),
-                        interactive: _moveImage,
+                        interactive: true,
+                        onMoved: (rect, _) => _frame.value = rect,
+                        onImageMoved: (rect) => _imageRect = rect,
                         fixCropRect: false,
                         willUpdateScale: (scale) => scale <= 8,
                         baseColor: Colors.black,
@@ -162,6 +216,15 @@ class _ScreenAspectImageCropPageState
                           child: CircularProgressIndicator(),
                         ),
                         onCropped: _handleCropped,
+                            ),
+                            ValueListenableBuilder<Rect?>(
+                              valueListenable: _frame,
+                              builder: (context, frame, _) => frame == null
+                                  ? const SizedBox.shrink()
+                                  : _frameEdges(frame, constraints.biggest),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

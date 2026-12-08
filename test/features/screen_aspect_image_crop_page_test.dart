@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
 void main() {
-  testWidgets('mobile crop frame moves and resizes, then image pinches and pans',
+  testWidgets('mobile crop edges move and resize, image pinches and pans without switching',
       (tester) async {
     final image = Uint8List.fromList(
       img.encodePng(img.Image(width: 400, height: 300)),
@@ -36,10 +36,10 @@ void main() {
     Rect frame() => Rect.fromPoints(
       tester.getCenter(dots.at(0)), tester.getCenter(dots.at(3)),
     );
-    expect(tester.widget<Crop>(crop).interactive, isFalse);
+    expect(tester.widget<Crop>(crop).interactive, isTrue);
     expect(tester.widget<Crop>(crop).fixCropRect, isFalse);
     final initial = frame();
-    await tester.drag(initial.center, const Offset(30, 15));
+    await tester.drag(Offset(initial.center.dx, initial.top), const Offset(30, 15));
     await tester.pump();
     final moved = frame();
     expect(moved.center.dx, greaterThan(initial.center.dx));
@@ -50,10 +50,8 @@ void main() {
     expect(resized.width, lessThan(moved.width));
     expect(resized.aspectRatio, closeTo(9 / 16, 0.01));
 
-    await tester.tap(find.text('图片'));
-    await tester.pump();
-    expect(tester.widget<Crop>(crop).interactive, isTrue);
-    expect(frame(), resized);
+    expect(find.text('图片'), findsNothing);
+    expect(find.text('裁剪框'), findsNothing);
     final initialWidth = tester.widget<Image>(picture).width!;
     final center = resized.center;
     final first = await tester.startGesture(center - const Offset(25, 0), pointer: 1);
@@ -74,10 +72,10 @@ void main() {
     await tester.pump();
     expect(tester.getTopLeft(picture).dx, greaterThan(imagePosition.dx));
     expect(frame(), resized);
-    await tester.tap(find.text('裁剪框'));
+    await tester.drag(Offset(resized.center.dx, resized.top), const Offset(-20, 0));
     await tester.pump();
-    expect(tester.widget<Crop>(crop).interactive, isFalse);
-    expect(frame(), resized);
+    expect(frame().center.dx, lessThan(resized.center.dx));
+    expect(frame().size, resized.size);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
