@@ -8,6 +8,81 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
 void main() {
+  testWidgets('mobile crop frame moves and resizes, then image pinches and pans',
+      (tester) async {
+    final image = Uint8List.fromList(
+      img.encodePng(img.Image(width: 400, height: 300)),
+    );
+    final crop = find.byType(Crop);
+    final picture = find.descendant(of: crop, matching: find.byType(Image));
+    final dots = find.descendant(of: crop, matching: find.byType(DotControl));
+    await tester.runAsync(() async {
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.android),
+        home: ScreenAspectImageCropPage(
+          image: image,
+          aspectRatio: 9 / 16,
+          title: '手机端背景',
+          showGestureHint: false,
+        ),
+      ));
+      for (var attempt = 0; attempt < 100; attempt++) {
+        if (picture.evaluate().isNotEmpty) break;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await tester.pump();
+      }
+    });
+    expect(dots, findsNWidgets(4));
+    Rect frame() => Rect.fromPoints(
+      tester.getCenter(dots.at(0)), tester.getCenter(dots.at(3)),
+    );
+    expect(tester.widget<Crop>(crop).interactive, isFalse);
+    expect(tester.widget<Crop>(crop).fixCropRect, isFalse);
+    final initial = frame();
+    await tester.drag(initial.center, const Offset(30, 15));
+    await tester.pump();
+    final moved = frame();
+    expect(moved.center.dx, greaterThan(initial.center.dx));
+    expect(moved.size, initial.size);
+    await tester.drag(moved.topLeft, const Offset(24, 42));
+    await tester.pump();
+    final resized = frame();
+    expect(resized.width, lessThan(moved.width));
+    expect(resized.aspectRatio, closeTo(9 / 16, 0.01));
+
+    await tester.tap(find.text('图片'));
+    await tester.pump();
+    expect(tester.widget<Crop>(crop).interactive, isTrue);
+    expect(frame(), resized);
+    final initialWidth = tester.widget<Image>(picture).width!;
+    final center = resized.center;
+    final first = await tester.startGesture(center - const Offset(25, 0), pointer: 1);
+    final second = await tester.startGesture(
+      center + const Offset(25, 0), pointer: 2,
+    );
+    await first.moveBy(const Offset(-30, 0));
+    await second.moveBy(const Offset(30, 0));
+    await tester.pump();
+    await first.moveBy(const Offset(-25, 0));
+    await second.moveBy(const Offset(25, 0));
+    await tester.pump();
+    await first.up();
+    await second.up();
+    expect(tester.widget<Image>(picture).width!, greaterThan(initialWidth));
+    final imagePosition = tester.getTopLeft(picture);
+    await tester.drag(resized.center, const Offset(35, 0));
+    await tester.pump();
+    expect(tester.getTopLeft(picture).dx, greaterThan(imagePosition.dx));
+    expect(frame(), resized);
+    await tester.tap(find.text('裁剪框'));
+    await tester.pump();
+    expect(tester.widget<Crop>(crop).interactive, isFalse);
+    expect(frame(), resized);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+
   testWidgets('desktop crop can zoom using the existing mouse wheel gesture',
       (tester) async {
     final image = Uint8List.fromList(

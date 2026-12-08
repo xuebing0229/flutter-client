@@ -51,6 +51,7 @@ class _ScreenAspectImageCropPageState
     extends State<ScreenAspectImageCropPage> {
   final CropController _controller = CropController();
   bool _cropping = false;
+  bool _moveImage = false;
 
   void _crop() {
     if (_cropping) return;
@@ -107,13 +108,34 @@ class _ScreenAspectImageCropPageState
                   padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
                   child: Text(
                     desktop
-                        ? '裁切框就是当前设备的屏幕比例。按住鼠标左键拖动图片，滚轮向上放大、向下缩小。'
-                        : '裁切框就是当前设备的屏幕比例。拖动图片调整位置，双指缩放到合适构图。',
+                        ? '拖动裁剪框或图片，拉动四角调整裁剪框，滚轮向上放大、向下缩小图片。'
+                        : '拖动裁剪框或图片，拉动四角调整裁剪框，切换到图片后双指缩放。',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Colors.white70,
                       height: 1.4,
                     ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
+                  child: SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(
+                        value: false,
+                        icon: Icon(Icons.crop_free),
+                        label: Text('裁剪框'),
+                      ),
+                      ButtonSegment(
+                        value: true,
+                        icon: Icon(Icons.pan_tool_alt_outlined),
+                        label: Text('图片'),
+                      ),
+                    ],
+                    selected: {_moveImage},
+                    onSelectionChanged: _cropping
+                        ? null
+                        : (selected) => setState(() => _moveImage = selected.first),
                   ),
                 ),
                 Expanded(
@@ -127,11 +149,11 @@ class _ScreenAspectImageCropPageState
                         aspectRatio: widget.aspectRatio,
                         initialRectBuilder:
                             InitialRectBuilder.withSizeAndRatio(
-                          size: 1,
+                          size: 0.8,
                           aspectRatio: widget.aspectRatio,
                         ),
-                        interactive: true,
-                        fixCropRect: true,
+                        interactive: _moveImage,
+                        fixCropRect: false,
                         willUpdateScale: (scale) => scale <= 8,
                         baseColor: Colors.black,
                         maskColor: Colors.black.withValues(alpha: 0.58),
