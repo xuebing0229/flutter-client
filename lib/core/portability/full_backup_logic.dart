@@ -153,7 +153,9 @@ Iterable<WorkspaceImageReference> syncConflictWorkspaceImages(
     } else if (record.kind == SyncEntityKind.settings) {
       for (final conflict in record.conflicts.values) {
         if (conflict.field != 'imageTheme' && conflict.field != 'receiptStyle' &&
-            !AppBackgroundTarget.values.any((target) => target.syncKey == conflict.field)) continue;
+            !AppBackgroundTarget.values.any((target) => target.syncKey == conflict.field)) {
+          continue;
+        }
         yield* workspaceSettingImages({conflict.field: record.fields[conflict.field]?.value});
         for (final candidate in conflict.candidates) {
           yield* workspaceSettingImages({conflict.field: candidate.value});
