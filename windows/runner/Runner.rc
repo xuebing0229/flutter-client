@@ -72,6 +72,17 @@ IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
 #define VERSION_AS_STRING "1.0.0"
 #endif
 
+#if defined(AG_WINDOWS_INTERNAL)
+#define AG_COMPANY_NAME "com.workspace.client.internal"
+#define AG_PRODUCT_NAME "Adventurers Guild Internal"
+#elif defined(AG_WINDOWS_BETA)
+#define AG_COMPANY_NAME "com.workspace.client.beta"
+#define AG_PRODUCT_NAME "Adventurers Guild Beta"
+#else
+#define AG_COMPANY_NAME "com.workspace.client"
+#define AG_PRODUCT_NAME "Adventurers Guild"
+#endif
+
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION VERSION_AS_NUMBER
  PRODUCTVERSION VERSION_AS_NUMBER
@@ -89,13 +100,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.workspace.client" "\0"
+            VALUE "CompanyName", AG_COMPANY_NAME "\0"
             VALUE "FileDescription", "Adventurers Guild" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "adventurers_guild" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.workspace.client. All rights reserved." "\0"
             VALUE "OriginalFilename", "adventurers_guild.exe" "\0"
-            VALUE "ProductName", "Adventurers Guild" "\0"
+            VALUE "ProductName", AG_PRODUCT_NAME "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

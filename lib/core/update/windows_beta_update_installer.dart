@@ -250,7 +250,7 @@ class WindowsBetaUpdateInstaller implements BetaUpdateInstaller {
     final updateDirectory = Directory(
       '${downloads.path}${Platform.pathSeparator}AdventurersGuild'
       '${Platform.pathSeparator}updates'
-      '${isInternalBuild ? '${Platform.pathSeparator}internal' : ''}',
+      '${Platform.pathSeparator}${isInternalBuild ? 'internal' : 'beta'}',
     );
     final safeBaseName = fileName
         .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')
@@ -290,7 +290,7 @@ class WindowsBetaUpdateInstaller implements BetaUpdateInstaller {
     final updateDirectory = Directory(
       '${downloads.path}${Platform.pathSeparator}AdventurersGuild'
       '${Platform.pathSeparator}updates'
-      '${isInternalBuild ? '${Platform.pathSeparator}internal' : ''}',
+      '${Platform.pathSeparator}${isInternalBuild ? 'internal' : 'beta'}',
     );
     await updateDirectory.create(recursive: true);
 

@@ -191,8 +191,18 @@ jobs:
         run: flutter pub get
 
       - name: Build Windows Internal
+        env:
+          AG_WINDOWS_CHANNEL: internal
         shell: pwsh
         run: flutter build windows --release --build-number="$env:INTERNAL_RELEASE_BUILD" --dart-define=APP_CHANNEL=internal --dart-define="INTERNAL_SOURCE_BUILD=$env:INTERNAL_SOURCE_BUILD" --dart-define="INTERNAL_RELEASE_BUILD=$env:INTERNAL_RELEASE_BUILD" --dart-define="PUBLIC_SYNC_RELAY_URL=$env:PUBLIC_SYNC_RELAY_URL" --dart-define="ACTIVATION_API_BASE_URL=$env:ACTIVATION_API_BASE_URL"
+
+      - name: Verify Windows Internal storage identity
+        shell: pwsh
+        run: |
+          $info = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'build/windows/x64/runner/Release/adventurers_guild.exe'))
+          if ($info.CompanyName -ne 'com.workspace.client.internal' -or $info.ProductName -ne 'Adventurers Guild Internal') {
+            throw 'Internal Windows storage identity is incorrect.'
+          }
 
       - name: Build VPet desktop companion
         shell: pwsh
@@ -237,7 +247,7 @@ jobs:
           if (-not $versionLine) {
             throw "pubspec.yaml version was not found."
           }
-          $version = (($versionLine -split ':', 2)[1].Trim() -split '\+', 2)[0]
+          $version = ($versionLine -split ':', 2)[1].Trim()
           $releaseDir = "build/windows/x64/runner/Release"
           $sourceIcon = "windows/runner/resources/app_icon.ico"
           Copy-Item -LiteralPath $sourceIcon -Destination (Join-Path $releaseDir "app_icon.ico") -Force
@@ -277,6 +287,7 @@ jobs:
 
           & $iscc `
             "/DMyAppVersion=$version" `
+            "/DMyAppIconVersion=$(($versionLine -split ':', 2)[1].Trim())" `
             "/O$PWD" `
             "/Fapp-windows-internal-setup" `
             "windows\installer\adventurers_guild_internal.iss"
