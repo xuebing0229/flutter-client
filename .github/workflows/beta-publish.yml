@@ -272,6 +272,10 @@ jobs:
             throw "Windows Beta installer was not created."
           }
 
+      - name: Verify actual Beta upgrade and uninstall
+        shell: pwsh
+        run: ./tool/test_windows_channel_uninstall.ps1 -Channel beta -Setup app-windows-beta-setup.exe
+
       - name: Upload Windows Beta package
         uses: actions/upload-artifact@v4
         with:

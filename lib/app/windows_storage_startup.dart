@@ -19,12 +19,21 @@ Future<Widget> prepareWindowsStorage(Widget app) async {
       '${current.parent.parent.path}/com.workspace.client/Adventurers Guild',
     );
     final storage = WindowsLegacyStorage(legacy: legacy, current: current);
-    await storage.recoverInterruptedTransfer();
-    if (await storage.choiceFile.exists()) return app;
-    if (!await storage.hasData(legacy)) {
-      await storage.keepIndependent();
-      return app;
-    }
+    final otherChannel = isInternalBuild ? 'beta' : 'internal';
+    final otherProduct = isInternalBuild
+        ? 'Adventurers Guild Beta'
+        : 'Adventurers Guild Internal';
+    final otherProfile = Directory(
+      '${current.parent.parent.path}/com.workspace.client.$otherChannel/$otherProduct',
+    );
+    final needsChoice = await storage.prepare(
+      soleInstalledEdition: () async =>
+          !await storage.hasData(otherProfile) &&
+          await _isOnlyRegisteredEdition(),
+      ensureIdle: () => _ensureLegacyIdle(legacy),
+      internal: isInternalBuild,
+    );
+    if (!needsChoice) return app;
     return _StorageGate(
       app: app,
       storage: storage,
@@ -48,6 +57,47 @@ Future<Widget> prepareWindowsStorage(Widget app) async {
   }
 }
 
+// The Inno Setup AppIds are stable for both installation channels. A positive
+// current registration and no other registration are required for an automatic
+// ownership transfer. Unknown/portable installations use the existing choice UI.
+Future<bool> _isOnlyRegisteredEdition() async {
+  const beta = '{8E886A0E-6E19-4E6F-9A26-0F39E7E7A2C4}_is1';
+  const internal = '{4B17F5BD-B2B4-4FB2-9E60-14D5A5E2B491}_is1';
+  final own = isInternalBuild ? internal : beta;
+  final other = isInternalBuild ? beta : internal;
+  const root = r'Software\Microsoft\Windows\CurrentVersion\Uninstall';
+  final script =
+      "\$ErrorActionPreference='Stop'; "
+      "if ((Test-Path -LiteralPath 'HKCU:\\$root\\$own') -and "
+      "!(Test-Path -LiteralPath 'HKCU:\\$root\\$other')) { exit 0 }; exit 1";
+  final result = await Process.run('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-Command', script,
+  ]);
+  return result.exitCode == 0;
+}
+
+Future<void> _ensureLegacyIdle(Directory legacy) async {
+  final profile = legacy.absolute.path
+      .replaceAll('/', '\\')
+      .replaceAll("'", "''");
+  final script =
+      "\$ErrorActionPreference='Stop'; "
+      "\$p = @(Get-CimInstance Win32_Process | Where-Object { "
+      "(\$_.Name -eq 'adventurers_guild.exe' -and \$_.ProcessId -ne $pid) -or "
+      "\$_.Name -eq 'AdventurersGuild.DesktopPet.exe' -or "
+      "(\$_.Name -eq 'syncthing.exe' -and \$_.CommandLine -and "
+      "\$_.CommandLine.Replace('/', '\\').IndexOf('$profile', "
+      "[StringComparison]::OrdinalIgnoreCase) -ge 0) "
+      "}); if (\$p.Count -gt 0) { exit 1 }";
+  final result = await Process.run('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-Command', script,
+  ]);
+  if (result.exitCode != 0) {
+    throw StateError('请先关闭旧版公会、桌宠及其同步进程，再迁移数据。');
+  }
+}
+
+
 class _StorageGate extends StatefulWidget {
   const _StorageGate({
     required this.app,
@@ -70,33 +120,12 @@ class _StorageGateState extends State<_StorageGate> {
 
   String get _channelLabel => isInternalBuild ? '内测版' : '测试版';
 
-  Future<void> _ensureIdle() async {
-    final profile = widget.storage.legacy.absolute.path
-        .replaceAll('/', '\\')
-        .replaceAll("'", "''");
-    final script =
-        "\$ErrorActionPreference='Stop'; "
-        "\$p = @(Get-CimInstance Win32_Process | Where-Object { "
-        "(\$_.Name -eq 'adventurers_guild.exe' -and \$_.ProcessId -ne $pid) -or "
-        "\$_.Name -eq 'AdventurersGuild.DesktopPet.exe' -or "
-        "(\$_.Name -eq 'syncthing.exe' -and \$_.CommandLine -and "
-        "\$_.CommandLine.Replace('/', '\\').IndexOf('$profile', "
-        "[StringComparison]::OrdinalIgnoreCase) -ge 0) "
-        "}); if (\$p.Count -gt 0) { exit 1 }";
-    final result = await Process.run('powershell.exe', [
-      '-NoProfile', '-NonInteractive', '-Command', script,
-    ]);
-    if (result.exitCode != 0) {
-      throw StateError('请先关闭旧版公会、桌宠及其同步进程，再迁移数据。');
-    }
-  }
-
   Future<void> _choose(bool transfer) async {
     setState(() { _busy = true; _error = null; });
     try {
       if (transfer) {
         await widget.storage.transfer(
-          ensureIdle: _ensureIdle,
+          ensureIdle: () => _ensureLegacyIdle(widget.storage.legacy),
           internal: isInternalBuild,
         );
       } else {

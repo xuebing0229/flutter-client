@@ -2,7 +2,7 @@ name: flutter_app
 description: Private local-first application.
 publish_to: "none"
 version: 0.0.1+275
-# beta-275: verified Windows storage isolation, legacy migration and safe uninstall.
+# beta-275: silent single-edition migration; shared installer regression checks.
 
 environment:
   sdk: ">=3.10.0 <4.0.0"

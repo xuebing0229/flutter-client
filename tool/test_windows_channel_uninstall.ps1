@@ -57,14 +57,9 @@ $otherId = if ($other -eq 'internal') {
 } else { '{8E886A0E-6E19-4E6F-9A26-0F39E7E7A2C4}_is1' }
 $otherKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$otherId"
 if (Test-Path -LiteralPath $otherKey) { throw 'Unexpected existing other edition registry entry.' }
-New-Item -Path $otherKey -Force | Out-Null
-Set-ItemProperty -LiteralPath $otherKey -Name 'DisplayVersion' -Value 'other-edition-sentinel'
 Install-Guild
-if ((Get-ItemProperty -LiteralPath $otherKey).DisplayVersion -ne 'other-edition-sentinel') {
-  throw 'Installer modified the other edition registry entry.'
-}
-# Launch a real compiled app with no legacy data; path_provider must create
-# its edition-specific profile and the startup check must accept that path.
+# A single-edition upgrade must launch normally with its existing data.
+Put (Join-Path $legacyData 'automatic-migration.txt')
 $app = Start-Process -FilePath (Join-Path $installDir 'adventurers_guild.exe') -WorkingDirectory $installDir -PassThru
 try {
   $marker = Join-Path $ownData 'windows-storage-choice-v1.txt'
@@ -74,9 +69,41 @@ try {
     Start-Sleep -Milliseconds 500
   }
   Require-Exists $marker
+  if ((Get-Content -LiteralPath $marker -Raw).Trim() -ne 'transferred') {
+    throw 'Single edition did not silently transfer old data.'
+  }
+  Require-Exists (Join-Path $ownData 'automatic-migration.txt')
+  Require-Exists (Join-Path "$ownData.legacy-backup" 'automatic-migration.txt')
   Require-Removed $legacyData
 } finally {
-  if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
+  if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force; $app.WaitForExit() }
+}
+# A second registered edition must prevent an automatic transfer.
+Remove-Item -LiteralPath $ownData -Recurse -Force
+Remove-Item -LiteralPath "$ownData.legacy-backup" -Recurse -Force
+New-Item -Path $otherKey -Force | Out-Null
+Set-ItemProperty -LiteralPath $otherKey -Name 'DisplayVersion' -Value 'other-edition-sentinel'
+Put (Join-Path $legacyData 'dual-edition-data.txt')
+Install-Guild
+if ((Get-ItemProperty -LiteralPath $otherKey).DisplayVersion -ne 'other-edition-sentinel') {
+  throw 'Installer modified the other edition registry entry.'
+}
+$app = Start-Process -FilePath (Join-Path $installDir 'adventurers_guild.exe') -WorkingDirectory $installDir -PassThru
+try {
+  # Wait for the real Flutter window, then give the startup gate time to render.
+  $deadline = (Get-Date).AddSeconds(45)
+  do {
+    $app.Refresh()
+    if ($app.HasExited) { throw 'Dual-edition app exited before prompting.' }
+    if ($app.MainWindowHandle -ne 0) { break }
+    Start-Sleep -Milliseconds 500
+  } while ((Get-Date) -lt $deadline)
+  if ($app.MainWindowHandle -eq 0) { throw 'Dual-edition window not created.' }
+  Start-Sleep -Seconds 3
+  Require-Removed (Join-Path $ownData 'windows-storage-choice-v1.txt')
+  Require-Exists (Join-Path $legacyData 'dual-edition-data.txt')
+} finally {
+  if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force; $app.WaitForExit() }
 }
 $ownFile = Join-Path $ownData 'fixture-account.txt'
 $otherFile = Join-Path $otherData 'fixture-account.txt'
