@@ -47,11 +47,15 @@ end;
 
 function InitializeUninstall(): Boolean;
 var
-  Choice: Integer;
+  Choice, I: Integer;
 begin
   if UninstallSilent then
   begin
+    { Unattended uninstall retains personal data unless explicitly requested. }
     RemoveUserDataOnUninstall := False;
+    for I := 1 to ParamCount do
+      if CompareText(ParamStr(I), '/PURGEDATA') = 0 then
+        RemoveUserDataOnUninstall := True;
     Result := True;
     Exit;
   end;
@@ -79,7 +83,7 @@ end;
 procedure DeleteOwnedDirectory(const Path: String);
 begin
   if DirExists(Path) and not DelTree(Path, True, True, True) then
-    MsgBox('部分文件未能删除：' + Path, mbInformation, MB_OK);
+    SuppressibleMsgBox('部分文件未能删除：' + Path, mbInformation, MB_OK, IDOK);
 end;
 
 procedure CleanupManagedUpdateCache();
@@ -146,7 +150,7 @@ begin
       RemoveDir(ExtractFileDir(SupportDir));
       { The pre-isolation data directory cannot be attributed to one edition. }
       if DirExists(ExpandConstant('{userappdata}\com.workspace.client\Adventurers Guild')) then
-        MsgBox('已保留旧版共用数据，避免误删其他版本的数据。', mbInformation, MB_OK);
+        SuppressibleMsgBox('已保留旧版共用数据，避免误删其他版本的数据。', mbInformation, MB_OK, IDOK);
     end;
   end;
 end;

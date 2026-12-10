@@ -32,6 +32,9 @@ class WindowsLegacyStorage {
       await backup.rename(legacy.path);
     }
     if (await staging.exists()) {
+      if (!await hasData(legacy)) {
+        throw StateError('发现未完成的旧数据迁移，已保留迁移副本，请勿删除。');
+      }
       await staging.delete(recursive: true);
     }
   }

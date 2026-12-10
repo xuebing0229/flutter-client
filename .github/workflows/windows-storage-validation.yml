@@ -1,0 +1,70 @@
+name: Windows storage and uninstall validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'fix/windows-channel-storage'
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [beta, internal]
+    runs-on: windows-latest
+    env:
+      AG_WINDOWS_CHANNEL: ${{ matrix.edition }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Test migration and recovery on Windows
+        run: flutter test test/core/windows_legacy_storage_test.dart
+      - name: Build actual Windows executable
+        run: flutter build windows --release --dart-define=APP_CHANNEL=${{ matrix.edition }}
+      - name: Compile real installer
+        shell: pwsh
+        run: |
+          $channel = $env:AG_WINDOWS_CHANNEL
+          $label = if ($channel -eq 'internal') { 'Internal' } else { 'Beta' }
+          $releaseDir = 'build/windows/x64/runner/Release'
+          $info = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path "$releaseDir/adventurers_guild.exe"))
+          if ($info.CompanyName -ne "com.workspace.client.$channel" -or $info.ProductName -ne "Adventurers Guild $label") {
+            throw 'Unexpected executable storage identity.'
+          }
+          $version = ((Get-Content pubspec.yaml | Where-Object { $_ -match '^version:' }) -split ':', 2)[1].Trim()
+          Copy-Item 'windows/runner/resources/app_icon.ico' "$releaseDir/app_icon_$version.ico" -Force
+          Copy-Item 'windows/installer/refresh_app_shortcuts.ps1' $releaseDir -Force
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          if ($channel -eq 'internal') {
+            $visible = ($version -split '\+')[0]
+            & $iscc "/DMyAppVersion=$visible" "/DMyAppIconVersion=$version" "/O$PWD" "/Fstorage-check-$channel" "windows/installer/adventurers_guild_$channel.iss"
+          } else {
+            & $iscc "/DMyAppVersion=$version" "/O$PWD" "/Fstorage-check-$channel" "windows/installer/adventurers_guild_$channel.iss"
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
+      - name: Install, launch, and verify both uninstall choices
+        shell: pwsh
+        run: ./tool/test_windows_channel_uninstall.ps1 -Channel $env:AG_WINDOWS_CHANNEL -Setup "storage-check-$env:AG_WINDOWS_CHANNEL.exe"

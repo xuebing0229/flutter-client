@@ -83,6 +83,13 @@ void main() {
     expect(await storage.choiceFile.exists(), isFalse);
   });
 
+  test('never deletes the sole surviving interrupted migration copy', () async {
+    await storage.legacy.delete();
+    await write(storage.staging, 'account-state-v1.json', 'only copy');
+    await expectLater(storage.recoverInterruptedTransfer(), throwsStateError);
+    expect(await File('${storage.staging.path}/account-state-v1.json').readAsString(), 'only copy');
+  });
+
   test('interrupted rename restores the original directory without overwriting', () async {
     await write(storage.legacy, 'account-state-v1.json', 'old');
     await storage.legacy.rename(storage.backup.path);
