@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../build/build_channel.dart';
 import 'beta_update_installer.dart';
 import 'resumable_update_download.dart';
 import 'windows_self_update_launcher.dart';
@@ -16,10 +17,14 @@ class WindowsBetaUpdateInstaller implements BetaUpdateInstaller {
   static final Uri _releaseApiUri = Uri.parse(
     'https://api.github.com/repos/xuebing0229/release-files/releases/latest',
   );
-  static const String _userAgent = 'artist-queue-windows-beta-updater';
+  static final Uri _internalManifestUri = Uri.parse(
+    'https://raw.githubusercontent.com/xuebing0229/release-files/deploy/internal-pwa/version.json',
+  );
+  static const String _userAgent = 'adventurers-guild-windows-updater';
 
   @override
   Future<Map<String, dynamic>> fetchLatestManifest() async {
+    if (isInternalBuild) return _fetchInternalManifest();
     try {
       // The Releases API reflects a newly published build immediately, while
       // the /releases/latest/download redirect may briefly keep pointing at
@@ -33,6 +38,33 @@ class WindowsBetaUpdateInstaller implements BetaUpdateInstaller {
     final normalized = _normalizeStaticManifest(json);
     if (normalized != null) return normalized;
     throw const FormatException('无法读取最新 Beta 更新信息。');
+  }
+
+  Future<Map<String, dynamic>> _fetchInternalManifest() async {
+    final json = await _fetchJson(_internalManifestUri);
+    if (json['schema'] != 1 ||
+        json['published'] != true ||
+        json['channel'] != 'internal' ||
+        json['version'] is! String ||
+        (json['version'] as String).isEmpty ||
+        json['build'] is! int ||
+        (json['build'] as int) < 0 ||
+        json['download_url'] is! String ||
+        (json['download_url'] as String).isEmpty) {
+      throw const FormatException('无法读取最新内测版更新信息。');
+    }
+    final downloadUrl = json['windows_download_url'];
+    if (downloadUrl is! String || downloadUrl.isEmpty) {
+      throw const FormatException('内测版缺少 Windows 安装包地址。');
+    }
+    return <String, dynamic>{
+      ...json,
+      'download_url': downloadUrl,
+      if (json['windows_size_bytes'] is int)
+        'size_bytes': json['windows_size_bytes'],
+      if (json['windows_sha256'] is String)
+        'sha256': json['windows_sha256'],
+    };
   }
 
   Map<String, dynamic>? _normalizeStaticManifest(
@@ -196,7 +228,7 @@ class WindowsBetaUpdateInstaller implements BetaUpdateInstaller {
 
       try {
         if (entity is File &&
-            name.startsWith('app-beta-') &&
+            (name.startsWith('app-beta-') || name.startsWith('app-internal-')) &&
             (name.endsWith('.zip') || name.endsWith('.zip.part')) &&
             name != keepZip &&
             name != keepPart) {
@@ -217,7 +249,8 @@ class WindowsBetaUpdateInstaller implements BetaUpdateInstaller {
 
     final updateDirectory = Directory(
       '${downloads.path}${Platform.pathSeparator}AdventurersGuild'
-      '${Platform.pathSeparator}updates',
+      '${Platform.pathSeparator}updates'
+      '${isInternalBuild ? '${Platform.pathSeparator}internal' : ''}',
     );
     final safeBaseName = fileName
         .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')
@@ -246,7 +279,7 @@ class WindowsBetaUpdateInstaller implements BetaUpdateInstaller {
     String? expectedSha256,
   }) async {
     if (uri.scheme != 'https' || uri.host.toLowerCase() != 'github.com') {
-      throw const FormatException('Windows Beta 只能从 GitHub Releases 下载。');
+      throw const FormatException('更新包下载地址不受信任。');
     }
 
     final downloads = await getDownloadsDirectory();
@@ -256,7 +289,8 @@ class WindowsBetaUpdateInstaller implements BetaUpdateInstaller {
 
     final updateDirectory = Directory(
       '${downloads.path}${Platform.pathSeparator}AdventurersGuild'
-      '${Platform.pathSeparator}updates',
+      '${Platform.pathSeparator}updates'
+      '${isInternalBuild ? '${Platform.pathSeparator}internal' : ''}',
     );
     await updateDirectory.create(recursive: true);
 

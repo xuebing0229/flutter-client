@@ -2,6 +2,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_app/core/changelog/adventurer_news.dart';
 
 void main() {
+  test('0.2.1 升级 0.2.2 仅显示新增内测见闻', () {
+    final entries = newsBetweenBuilds(
+      14, 15, catalog: internalAdventurerNewsCatalog,
+    );
+    expect(entries.map((entry) => entry.title).toList(), [
+      '排单概况',
+      '手机与电脑独立背景',
+      '跨设备同步与备份完善',
+      '网页版与客户端体验统一',
+      '操作提示与稳定性优化',
+    ]);
+    expect(entries.every((entry) => entry.displayVersion == '0.2.2'), isTrue);
+    expect(internalAdventurerNewsVersion(14), '0.2.1');
+    expect(internalAdventurerNewsVersion(15), '0.2.2');
+    expect(newsBetweenBuilds(11, 15, catalog: internalAdventurerNewsCatalog).length, 6);
+    expect(newsBetweenBuilds(15, 15, catalog: internalAdventurerNewsCatalog), isEmpty);
+  });
+
   const entries = <AdventurerNewsEntry>[
     AdventurerNewsEntry(introducedBuild: 110, title: '功能 B', description: 'B'),
     AdventurerNewsEntry(introducedBuild: 107, title: '功能 A', description: 'A'),

@@ -66,7 +66,7 @@ class AndroidBetaUpdateInstaller implements BetaUpdateInstaller {
     await for (final entity in directory.list(followLinks: false)) {
       if (entity is! File) continue;
       final name = entity.path.split(Platform.pathSeparator).last.toLowerCase();
-      if (!name.startsWith('app-beta-')) continue;
+      if (!(name.startsWith('app-beta-') || name.startsWith('app-internal-'))) continue;
       if (!(name.endsWith('.apk') || name.endsWith('.apk.part'))) continue;
       if (name == keepApk || name == keepPart) continue;
       try {
@@ -115,7 +115,7 @@ class AndroidBetaUpdateInstaller implements BetaUpdateInstaller {
     String? expectedSha256,
   }) async {
     if (uri.scheme != 'https' || uri.host.toLowerCase() != 'github.com') {
-      throw const FormatException('Android Beta 只能从 GitHub Releases 下载。');
+      throw const FormatException('更新包下载地址不受信任。');
     }
 
     final baseName = _safeBaseName(fileName);

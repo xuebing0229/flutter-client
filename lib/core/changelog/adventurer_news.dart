@@ -1,4 +1,6 @@
 import 'package:package_info_plus/package_info_plus.dart';
+
+import '../build/build_channel.dart';
 import 'adventurer_news_storage_native.dart'
     if (dart.library.html) 'adventurer_news_storage_web.dart';
 
@@ -10,11 +12,15 @@ class AdventurerNewsEntry {
     required this.introducedBuild,
     required this.title,
     required this.description,
+    this.versionLabel,
   });
 
   final int introducedBuild;
   final String title;
   final String description;
+  final String? versionLabel;
+
+  String get displayVersion => versionLabel ?? introducedBuild.toString();
 }
 
 /// Append a block when its feature ships; don't rewrite older entries.
@@ -637,6 +643,76 @@ const adventurerNewsCatalog = <AdventurerNewsEntry>[
   ),
 ];
 
+const internalAdventurerNewsCatalog = <AdventurerNewsEntry>[
+  AdventurerNewsEntry(
+    introducedBuild: 11,
+    versionLabel: '0.2.0',
+    title: '公会功能与体验更新',
+    description:
+        '本次内测版整合近期完成的功能与修复，包括排单与成品管理、统计与小票、新手引导、设备同步、截图导入、桌宠与专注，以及网页版体验等更新。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 14,
+    versionLabel: '0.2.1',
+    title: '图片主题、订单导入与使用体验更新',
+    description:
+        '新增可裁剪的图片主题，支持全图覆盖与玻璃透明及字体颜色设置；优化截图导入的平台选择、同名作品稿价记忆与长图识别；改善订单节点、归档与多设备同步，并优化专注排版和界面帮助提示。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 15,
+    versionLabel: '0.2.2',
+    title: '排单概况',
+    description: '排单页新增总订单、未开始、进行中和逾期统计，以及近期截稿列表。可自选截稿范围，点击图名定位排单，也可在附加功能中关闭概况。概况随页面一起滚动，并跟随当前主题。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 15,
+    versionLabel: '0.2.2',
+    title: '手机与电脑独立背景',
+    description: '导入图片时可选择手机端、电脑端或双端，分别裁剪并保存。直接拖动裁剪框边缘调整位置、拉动四角改变大小，手机双指或电脑滚轮缩放图片。更换一端背景不影响另一端，网页版也支持相应布局。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 15,
+    versionLabel: '0.2.2',
+    title: '跨设备同步与备份完善',
+    description: '自定义背景、小票背景及预设、截图稿价记忆等内容可随账号同步和完整备份。改善桌宠素材的同步与恢复，修复部分本地修改被旧同步状态覆盖、设备连接恢复和背景图片未及时同步的问题。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 15,
+    versionLabel: '0.2.2',
+    title: '网页版与客户端体验统一',
+    description: '统一设置、账号管理、设备同步、备份恢复、新手引导和订单编辑等操作；网页版支持修改头像、问题反馈及同步冲突处理，并改善玻璃透明模式滚动时的显示效果。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 15,
+    versionLabel: '0.2.2',
+    title: '操作提示与稳定性优化',
+    description: '同步与各类操作的错误提示更加清晰，尽量使用中文。改善账号加入、同步进度与失败恢复，减少无意义的重复传输。',
+  ),
+];
+
+String internalAdventurerNewsVersion(int build) {
+  for (final entry in internalAdventurerNewsCatalog.reversed) {
+    if (entry.introducedBuild == build && entry.versionLabel != null) {
+      return entry.versionLabel!;
+    }
+  }
+  return build <= 0 ? '旧内测版' : '内测版 $build';
+}
+
+String adventurerNewsVersionLabel(int build) =>
+    isInternalBuild ? internalAdventurerNewsVersion(build) : build.toString();
+
+List<AdventurerNewsEntry> newsBetweenCurrentChannelBuilds(
+  int previousBuild,
+  int currentBuild,
+) =>
+    newsBetweenBuilds(
+      previousBuild,
+      currentBuild,
+      catalog:
+          isInternalBuild ? internalAdventurerNewsCatalog : adventurerNewsCatalog,
+    );
+
 List<AdventurerNewsEntry> newsBetweenBuilds(
   int previousBuild,
   int currentBuild, {
@@ -656,6 +732,9 @@ List<AdventurerNewsEntry> newsBetweenBuilds(
 /// to a build containing the backfill, include those missed entries even if the
 /// installation already acknowledged an empty update notice.
 List<AdventurerNewsEntry> newsForUpgrade(int previousBuild, int currentBuild) {
+  if (isInternalBuild) {
+    return newsBetweenCurrentChannelBuilds(previousBuild, currentBuild);
+  }
   final effectivePrevious = currentBuild >= 259 &&
           previousBuild > 241 &&
           previousBuild < 259
@@ -685,6 +764,9 @@ class AdventurerNewsStore {
   static const AdventurerNewsStorage _storage = AdventurerNewsStorage();
 
   Future<int> installedBuild() async {
+    if (isInternalBuild && internalReleaseBuild > 0) {
+      return internalReleaseBuild;
+    }
     final info = await PackageInfo.fromPlatform();
     return int.tryParse(info.buildNumber) ?? 0;
   }
@@ -702,9 +784,12 @@ class AdventurerNewsStore {
   /// build numbers cannot be recovered retroactively.
   Future<void> initialize({required bool hasExistingAccounts}) async {
     if (await _readLastSeen() != null) return;
+    final currentBuild = await installedBuild();
     final initialBuild = hasExistingAccounts
-        ? 105
-        : await installedBuild();
+        ? isInternalBuild
+            ? (currentBuild > 0 ? currentBuild - 1 : 0)
+            : 105
+        : currentBuild;
     await _writeLastSeen(initialBuild);
   }
 
