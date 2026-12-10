@@ -635,6 +635,11 @@ const adventurerNewsCatalog = <AdventurerNewsEntry>[
     title: '跨端备份恢复与同步控制',
     description: '网页版与客户端统一备份校验和恢复流程、同步暂停控制、配对界面及账号加入确认，工作区菜单、新增入口和账号管理也采用统一实现。',
   ),
+  AdventurerNewsEntry(
+    introducedBuild: 275,
+    title: '电脑端数据隔离与卸载完善',
+    description: '测试版与内测版使用各自的个人数据和更新缓存。升级时可确认旧版共用数据的归属并迁移，卸载时可选择保留或清理当前版本数据，避免影响另一版本及自行导出的文件。',
+  ),
 ];
 
 List<AdventurerNewsEntry> newsBetweenBuilds(

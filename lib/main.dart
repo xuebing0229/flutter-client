@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import 'app/app.dart' if (dart.library.html) 'app/app_web.dart';
+import 'app/windows_storage_startup.dart'
+    if (dart.library.html) 'app/windows_storage_startup_web.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const App());
+  runApp(await prepareWindowsStorage(const App()));
 }

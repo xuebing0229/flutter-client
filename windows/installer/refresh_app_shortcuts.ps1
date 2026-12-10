@@ -11,11 +11,10 @@ $IconName = 'app_icon_{0}.{1}.{2}+{3}.ico' -f
   $Version.FileBuildPart, $Version.FilePrivatePart
 $IconPath = Join-Path $InstallDir $IconName
 
-# The beta installer is per-user and uses this stable Inno Setup AppId. App
-# self-update does not run the installer again, so keep the uninstall entry
-# pointing at the newly versioned icon before older icon files are removed.
-$UninstallKey =
-  'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8E886A0E-6E19-4E6F-9A26-0F39E7E7A2C4}_is1'
+# Use the actual executable identity; never update the other channel's entry.
+$IsInternal = $Version.CompanyName -eq 'com.workspace.client.internal'
+$AppId = if ($IsInternal) { '{4B17F5BD-B2B4-4FB2-9E60-14D5A5E2B491}_is1' } else { '{8E886A0E-6E19-4E6F-9A26-0F39E7E7A2C4}_is1' }
+$UninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppId"
 
 # Changing the icon path prevents Explorer from reusing the previous build's
 # cached image. The icon is bundled alongside the executable by the workflow.
@@ -89,6 +88,7 @@ try {
     $DisplayVersion = '{0}.{1}.{2}+{3}' -f
       $Version.FileMajorPart, $Version.FileMinorPart,
       $Version.FileBuildPart, $Version.FilePrivatePart
+    if ($IsInternal) { $DisplayVersion = ($DisplayVersion -split '\+')[0] }
     Set-ItemProperty -LiteralPath $UninstallKey -Name 'DisplayVersion' -Value $DisplayVersion
   }
 } catch {

@@ -168,8 +168,18 @@ jobs:
         run: flutter pub get
 
       - name: Build Windows Beta
+        env:
+          AG_WINDOWS_CHANNEL: beta
         shell: pwsh
         run: flutter build windows --release --dart-define=APP_CHANNEL=beta --dart-define="PUBLIC_SYNC_RELAY_URL=$env:PUBLIC_SYNC_RELAY_URL" --dart-define="ACTIVATION_API_BASE_URL=$env:ACTIVATION_API_BASE_URL"
+
+      - name: Verify Windows Beta storage identity
+        shell: pwsh
+        run: |
+          $info = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'build/windows/x64/runner/Release/adventurers_guild.exe'))
+          if ($info.CompanyName -ne 'com.workspace.client.beta' -or $info.ProductName -ne 'Adventurers Guild Beta') {
+            throw 'Beta Windows storage identity is incorrect.'
+          }
 
       - name: Build VPet desktop companion
         shell: pwsh

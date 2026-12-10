@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../build/build_channel.dart';
 import 'beta_update_installer.dart';
 import 'resumable_update_download.dart';
 import 'windows_self_update_launcher.dart';
@@ -217,7 +218,8 @@ class WindowsBetaUpdateInstaller implements BetaUpdateInstaller {
 
     final updateDirectory = Directory(
       '${downloads.path}${Platform.pathSeparator}AdventurersGuild'
-      '${Platform.pathSeparator}updates',
+      '${Platform.pathSeparator}updates'
+      '${Platform.pathSeparator}${isInternalBuild ? 'internal' : 'beta'}',
     );
     final safeBaseName = fileName
         .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')
@@ -256,7 +258,8 @@ class WindowsBetaUpdateInstaller implements BetaUpdateInstaller {
 
     final updateDirectory = Directory(
       '${downloads.path}${Platform.pathSeparator}AdventurersGuild'
-      '${Platform.pathSeparator}updates',
+      '${Platform.pathSeparator}updates'
+      '${Platform.pathSeparator}${isInternalBuild ? 'internal' : 'beta'}',
     );
     await updateDirectory.create(recursive: true);
 

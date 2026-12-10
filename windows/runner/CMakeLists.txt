@@ -27,6 +27,13 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_MINOR=${FLUTT
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_PATCH=${FLUTTER_VERSION_PATCH}")
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_BUILD=${FLUTTER_VERSION_BUILD}")
 
+# Windows path_provider uses CompanyName/ProductName from VERSIONINFO.
+if("$ENV{AG_WINDOWS_CHANNEL}" STREQUAL "internal")
+  target_compile_definitions(${BINARY_NAME} PRIVATE "AG_WINDOWS_INTERNAL")
+elseif("$ENV{AG_WINDOWS_CHANNEL}" STREQUAL "beta")
+  target_compile_definitions(${BINARY_NAME} PRIVATE "AG_WINDOWS_BETA")
+endif()
+
 # Disable Windows macros that collide with C++ standard library functions.
 target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 
