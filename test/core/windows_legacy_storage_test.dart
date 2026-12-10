@@ -57,6 +57,56 @@ void main() {
     expect(await File('${storage.backup.path}/desktop-pet/presets/a.png').readAsString(), 'image');
   });
 
+  test('single registered edition migrates without asking', () async {
+    await write(storage.legacy, 'fixture.txt', 'old');
+    expect(await storage.prepare(
+      soleInstalledEdition: () async => true,
+      ensureIdle: () async {},
+      internal: true,
+    ), isFalse);
+    expect(await storage.choiceFile.readAsString(), 'transferred\n');
+    expect(await File('${storage.current.path}/fixture.txt').readAsString(), 'old');
+    expect(await File('${storage.backup.path}/fixture.txt').readAsString(), 'old');
+  });
+
+  test('two editions or unknown ownership never migrate automatically', () async {
+    await write(storage.legacy, 'fixture.txt', 'old');
+    expect(await storage.prepare(
+      soleInstalledEdition: () async => false,
+      ensureIdle: () async => throw StateError('must not migrate'),
+      internal: false,
+    ), isTrue);
+    expect(await storage.choiceFile.exists(), isFalse);
+    expect(await File('${storage.legacy.path}/fixture.txt').readAsString(), 'old');
+  });
+
+  test('existing private data always requires a choice', () async {
+    await write(storage.legacy, 'fixture.txt', 'old');
+    await write(storage.current, 'fixture.txt', 'private');
+    expect(await storage.prepare(
+      soleInstalledEdition: () async => true,
+      ensureIdle: () async => throw StateError('must not migrate'),
+      internal: true,
+    ), isTrue);
+    expect(await File('${storage.current.path}/fixture.txt').readAsString(), 'private');
+  });
+
+  test('fresh or already migrated edition does not ask again', () async {
+    expect(await storage.prepare(
+      soleInstalledEdition: () async => throw StateError('unneeded registry lookup'),
+      ensureIdle: () async {},
+      internal: true,
+    ), isFalse);
+    await write(storage.legacy, 'fixture.txt', 'new legacy data');
+    expect(await storage.prepare(
+      soleInstalledEdition: () async => throw StateError('unneeded registry lookup'),
+      ensureIdle: () async {},
+      internal: true,
+    ), isFalse);
+    expect(await storage.choiceFile.readAsString(), 'independent\n');
+    expect(await storage.legacy.exists(), isTrue);
+  });
+
   test('independent choice never reads or removes legacy data', () async {
     await write(storage.legacy, 'account-state-v1.json', 'old');
     await storage.keepIndependent();

@@ -5,7 +5,8 @@ import 'atomic_file.dart';
 import 'directory_copy.dart';
 
 /// The previous Windows editions shared one application support directory.
-/// Transfer it only with the user's explicit ownership choice. Never clone
+/// Transfer it automatically only for a confirmed single installed edition,
+/// otherwise require an explicit ownership choice. Never clone
 /// the same live account/device identity into two active edition profiles.
 class WindowsLegacyStorage {
   WindowsLegacyStorage({required this.legacy, required this.current});
@@ -41,6 +42,23 @@ class WindowsLegacyStorage {
 
   Future<void> keepIndependent() =>
       atomicWriteString(choiceFile, 'independent\n');
+
+  /// Returns true only when the user must choose how to handle old data.
+  Future<bool> prepare({
+    required Future<bool> Function() soleInstalledEdition,
+    required Future<void> Function() ensureIdle,
+    required bool internal,
+  }) async {
+    await recoverInterruptedTransfer();
+    if (await choiceFile.exists()) return false;
+    if (!await hasData(legacy)) {
+      await keepIndependent();
+      return false;
+    }
+    if (await hasData(current) || !await soleInstalledEdition()) return true;
+    await transfer(ensureIdle: ensureIdle, internal: internal);
+    return false;
+  }
 
   /// Stage the copy using the existing directory helper. The original becomes
   /// an inactive private backup, not a second usable device profile.

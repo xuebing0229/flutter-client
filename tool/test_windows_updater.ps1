@@ -132,8 +132,9 @@ try {
 
   # Evaluate the installer command built by the Pascal string literals,
   # substituting only Inno Setup's resolved installation directory and macro.
-  $Installer = [IO.File]::ReadAllText((Join-Path $RepoRoot 'windows/installer/adventurers_guild_beta.iss'))
+  $Installer = [IO.File]::ReadAllText((Join-Path $RepoRoot 'windows/installer/guild_maintenance.iss'))
   $CommandSection = [regex]::Match($Installer, '(?s)Command :=\s*(.*?)\s*Parameters :=').Groups[1].Value
+  Assert-Test (-not [string]::IsNullOrWhiteSpace($CommandSection)) 'Shared installer shutdown command not found.'
   $Install = New-TestInstall "installer's upgrade"
   $InstalledOne = Start-Fixture $Install.Exe
   $InstalledTwo = Start-Fixture $Install.Exe
