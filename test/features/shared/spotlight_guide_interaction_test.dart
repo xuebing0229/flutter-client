@@ -127,9 +127,12 @@ void main() {
 
     expect(find.text('填写图名'), findsOneWidget);
 
+    // The overlay measures its target after the first layout.
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(TextField));
     await tester.pump();
-    await tester.enterText(find.byType(TextField), '测试标题');
+    expect(tester.testTextInput.hasAnyClients, isTrue);
+    tester.testTextInput.enterText('测试标题');
     await tester.pump();
 
     expect(controller.text, '测试标题');

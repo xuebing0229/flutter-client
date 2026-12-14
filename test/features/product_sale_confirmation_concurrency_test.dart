@@ -66,8 +66,9 @@ void main() {
       );
 
       final button = find.text('售出');
+      final point = tester.getCenter(button);
       await tester.tap(button);
-      await tester.tap(button);
+      await tester.tapAt(point);
       await tester.pump();
 
       expect(find.byType(AlertDialog), findsOneWidget);

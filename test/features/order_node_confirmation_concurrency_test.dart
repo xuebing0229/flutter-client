@@ -72,8 +72,9 @@ void main() {
       final button = find.text('确认节点');
       // Both taps happen before the next frame, matching a real double-tap on
       // a still-visible card action.
+      final point = tester.getCenter(button);
       await tester.tap(button);
-      await tester.tap(button);
+      await tester.tapAt(point);
       await tester.pump();
 
       expect(find.byType(AlertDialog), findsOneWidget);
