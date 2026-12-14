@@ -1,0 +1,55 @@
+name: Stage existing Internal release in private R2
+on:
+  push:
+    branches: [prepare/internal-r2]
+    paths: ['.github/workflows/r2-stage-current.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: guild-r2-publish
+  cancel-in-progress: false
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ secrets.RELEASE_FILES_TOKEN }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      AWS_DEFAULT_REGION: auto
+      AWS_EC2_METADATA_DISABLED: 'true'
+      AWS_MAX_ATTEMPTS: '2'
+      AWS_PAGER: ''
+    steps:
+      - uses: actions/checkout@v6
+      - name: Fetch existing signed 0.2.2 packages
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download 'internal-v0.2.2+15-run31' --repo xuebing0229/release-files --dir dist
+          cp dist/internal-version.json old-version.json
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          m = json.loads(Path('old-version.json').read_text())
+          assert m['channel'] == 'internal' and m['build'] == 15
+          for abi, entry in m['android_apks'].items():
+              path = Path('dist') / f'app-internal-{abi}.apk'
+              assert path.stat().st_size == entry['size_bytes']
+              assert hashlib.sha256(path.read_bytes()).hexdigest() == entry['sha256']
+          for key, file in [('windows', 'app-windows-internal.zip'), ('pwa', 'app-pwa-internal.zip')]:
+              path = Path('dist') / file
+              assert path.stat().st_size == m[key + '_size_bytes']
+              assert hashlib.sha256(path.read_bytes()).hexdigest() == m[key + '_sha256']
+          PY
+      - name: Check capacity and upload immutable staging files
+        run: python3 tool/internal_r2_release.py upload --manifest old-version.json
+      - name: Check Worker if already deployed
+        run: |
+          if [[ "$(curl -fsS --max-time 20 https://guild-download.apixb.top/health || true)" == "guild-r2-v1" ]]; then
+            python3 tool/internal_r2_release.py verify --manifest r2-version.json
+          else
+            echo "::notice::Worker deployment pending; private R2 upload only. Existing public release unchanged."
+          fi
