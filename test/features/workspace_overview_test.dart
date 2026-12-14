@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_app/core/features/app_feature_store.dart';
 import 'package:flutter_app/features/orders/data/node_presets.dart';
 import 'package:flutter_app/features/orders/domain/queue_order.dart';
 import 'package:flutter_app/features/orders/presentation/order_dashboard_page.dart';
+import 'package:flutter_app/features/orders/presentation/order_summary_card.dart';
 import 'package:flutter_app/features/orders/state/order_store.dart';
 import 'package:flutter_app/features/products/domain/finished_product.dart';
 import 'package:flutter_app/features/products/state/product_store.dart';
@@ -35,6 +38,49 @@ FinishedProduct product(List<DateTime> sales) => FinishedProduct(
 );
 
 void main() {
+  testWidgets(
+    'countdowns share a minute timer and stop with the last active badge',
+    (tester) async {
+      final now = DateTime.now();
+      final draft = order('active', now.add(const Duration(hours: 2)));
+      final timers = <Timer>[];
+      Widget host(List<QueueOrder> orders) => MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              for (final o in orders) OrderDeadlineStatusBadge(order: o),
+            ],
+          ),
+        ),
+      );
+      await runZoned(
+        () async {
+          await tester.pumpWidget(host([draft, order('second', now)]));
+          expect(timers.where((timer) => timer.isActive), hasLength(1));
+          await tester.pump(const Duration(minutes: 1));
+          await tester.pumpWidget(
+            host([
+              draft.copyWith(completedAt: now),
+              draft.copyWith(clearDeadline: true),
+            ]),
+          );
+          expect(timers.where((timer) => timer.isActive), isEmpty);
+          await tester.pumpWidget(host([draft]));
+          expect(timers.where((timer) => timer.isActive), hasLength(1));
+          await tester.pumpWidget(const SizedBox.shrink());
+          expect(timers.where((timer) => timer.isActive), isEmpty);
+        },
+        zoneSpecification: ZoneSpecification(
+          createPeriodicTimer: (self, parent, zone, period, callback) {
+            final timer = parent.createPeriodicTimer(zone, period, callback);
+            if (period == const Duration(minutes: 1)) timers.add(timer);
+            return timer;
+          },
+        ),
+      );
+    },
+  );
+
   testWidgets('refund losses stay in net income without inflating the donut', (
     tester,
   ) async {

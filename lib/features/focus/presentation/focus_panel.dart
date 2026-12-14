@@ -53,11 +53,12 @@ class _FocusPanelState extends State<FocusPanel> {
       .where((order) => !order.isArchived && !order.isCompleted)
       .toList(growable: false);
 
-  String _targetLabel(FocusSession session) {
+  String _targetLabel(FocusSession session, [Map<String, String>? titles]) {
     if (session.isFreeFocus) return '自由专注';
-    return _orderById(session.orderId)?.title ??
-        session.orderTitleSnapshot ??
-        '已删除排单';
+    final title = titles == null
+        ? _orderById(session.orderId)?.title
+        : titles[session.orderId];
+    return title ?? session.orderTitleSnapshot ?? '已删除排单';
   }
 
   String _formatDuration(Duration value) {
@@ -297,7 +298,7 @@ class _FocusPanelState extends State<FocusPanel> {
     return result;
   }
 
-  List<_FocusGroup> _groups(List<FocusSession> sessions) {
+  List<_FocusGroup> _groups(List<FocusSession> sessions, Map<String, String> titles) {
     final map = <String?, _FocusGroup>{};
     for (final session in sessions) {
       final group = map.putIfAbsent(session.orderId, () => _FocusGroup(session));
@@ -307,7 +308,7 @@ class _FocusPanelState extends State<FocusPanel> {
     }
     final groups = map.values.toList();
     for (final group in groups) {
-      group.label = _targetLabel(group.latest);
+      group.label = _targetLabel(group.latest, titles);
     }
     groups.sort((a, b) {
       final comparison = switch (_groupSortField) {
@@ -587,6 +588,10 @@ class _FocusPanelState extends State<FocusPanel> {
   Widget _buildHistory(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final sessions = _filteredSessions;
+    // The order store is list-backed. Resolve titles once per history build.
+    late final titles = {
+      for (final order in widget.orderStore.orders) order.id: order.title,
+    };
 
     return GuildContentPanel(
       child: Padding(
@@ -823,7 +828,7 @@ class _FocusPanelState extends State<FocusPanel> {
               for (final session in sessions)
                 _SessionTile(
                   session: session,
-                  targetLabel: _targetLabel(session),
+                  targetLabel: _targetLabel(session, titles),
                   startText: _formatDateTime(session.startedAt),
                   endText: _formatDateTime(session.endedAt!),
                   durationText: _formatDuration(session.durationAt()),
@@ -836,7 +841,7 @@ class _FocusPanelState extends State<FocusPanel> {
                   onLongPress: () => _confirmDeleteSession(session),
                 )
             else
-              for (final group in _groups(sessions))
+              for (final group in _groups(sessions, titles))
                 _GroupTile(
                   group: group,
                   durationText: _formatDuration(group.totalDuration),

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../shared/presentation/summary_card_widgets.dart';
@@ -7,6 +5,7 @@ import '../domain/order_dashboard.dart';
 import '../domain/order_deadline_status.dart';
 import '../domain/queue_order.dart';
 import '../state/order_store.dart';
+import 'order_deadline_ticks.dart';
 
 class OrderDashboardPanel extends StatefulWidget {
   const OrderDashboardPanel({
@@ -27,7 +26,6 @@ class OrderDashboardPanel extends StatefulWidget {
 }
 
 class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
-  Timer? _timer;
   int? _localHours;
   final _pages = PageController(keepPage: false);
 
@@ -49,16 +47,7 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
       : widget.rangeHours;
 
   @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
   void dispose() {
-    _timer?.cancel();
     _pages.dispose();
     super.dispose();
   }
@@ -183,7 +172,12 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => StreamBuilder<void>(
+    stream: widget.store.orders.isEmpty ? null : orderDeadlineTicks,
+    builder: (context, _) => _buildPanel(context),
+  );
+
+  Widget _buildPanel(BuildContext context) {
     final now = DateTime.now();
     final data = OrderDashboard(widget.store.orders, now, rangeHours: _hours);
     final theme = Theme.of(context);

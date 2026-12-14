@@ -1,4 +1,3 @@
-import 'order_deadline_status.dart';
 import 'queue_order.dart';
 
 class OrderDashboard {
@@ -19,7 +18,7 @@ class OrderDashboard {
       if (order.isCompleted) continue;
       final deadline = order.deadline;
       if (deadline == null) continue;
-      if (orderDeadlineStatus(order, now).overdue) {
+      if (deadline.isBefore(now)) {
         overdue++;
       } else if (!deadline.isAfter(end)) {
         upcoming.add(order);
