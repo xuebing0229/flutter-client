@@ -5,8 +5,11 @@ on:
   push:
     branches:
       - 'build/internal-*'
+      - 'prepare/internal-r2-transition'
     paths:
       - pubspec.yaml
+      - tool/internal_r2_release.py
+      - .github/workflows/internal-build.yml
 
 permissions:
   contents: read
@@ -32,7 +35,7 @@ jobs:
           fetch-depth: 0
 
       - name: Require deployed R2 gateway before building
-        run: test "$(curl -fsS --max-time 30 https://guild-download.apixb.top/health)" = guild-r2-v1
+        run: test "$(curl -fsS --max-time 30 -A 'adventurers-guild-release-verifier/1' https://guild-download.apixb.top/health)" = guild-r2-v1
 
       - name: Guard public release notes
         run: python3 tool/check_internal_public_release.py
@@ -476,7 +479,16 @@ jobs:
           python3 tool/internal_r2_release.py upload --manifest internal-version.json
           python3 tool/internal_r2_release.py verify --manifest r2-version.json
 
+      - name: Save verified staged release manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: r2-verified-manifest
+          path: r2-version.json
+          retention-days: 1
+          if-no-files-found: error
+
       - name: Prepare download-page update without changing legacy manifest
+        if: startsWith(github.ref, 'refs/heads/build/internal-')
         env:
           GH_TOKEN: ${{ env.RELEASE_FILES_TOKEN }}
         run: |
@@ -496,6 +508,7 @@ jobs:
           git commit -m "internal: publish 0.2.3 (16) from verified R2"
 
       - name: Activate verified manifest and publish download page
+        if: startsWith(github.ref, 'refs/heads/build/internal-')
         env:
           GH_TOKEN: ${{ env.RELEASE_FILES_TOKEN }}
         run: |

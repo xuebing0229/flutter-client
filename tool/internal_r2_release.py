@@ -99,20 +99,40 @@ def upload(manifest_path, directory, output):
             print(f"Verified {key}")
     print(f"Storage preflight: {total}/{CAP} bytes; no active manifest changed")
 
+def public_open(url, *, method="GET", headers=None):
+    request = urllib.request.Request(url, method=method, headers={
+        "User-Agent": "adventurers-guild-release-verifier/1",
+        **(headers or {}),
+    })
+    response = urllib.request.urlopen(request, timeout=120)
+    if response.geturl() != url:
+        response.close()
+        raise SystemExit(f"Unexpected public download redirect: {url}")
+    return response
+
 def public_verify(manifest_path, directory):
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     base = f"{ORIGIN}/releases/{manifest['build']}/"
     for name in FILES:
         path = directory / name
         url = base + name
-        with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=45) as res:
+        with public_open(url, method="HEAD") as res:
             if res.geturl() != url or int(res.headers.get("Content-Length", "0")) != path.stat().st_size:
                 raise SystemExit(f"Public HEAD mismatch: {name}")
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"Range": "bytes=0-31"}), timeout=45) as res:
+        with public_open(url, headers={"Range": "bytes=0-31"}) as res:
             with path.open("rb") as stream:
-                if res.status != 206 or res.geturl() != url or res.read(33) != stream.read(32):
+                if res.status != 206 or res.headers.get("Content-Range") != f"bytes 0-31/{path.stat().st_size}" or res.read(33) != stream.read(32):
                     raise SystemExit(f"Public range verification failed: {name}")
-    with urllib.request.urlopen(base + "version.json", timeout=45) as res:
+        with public_open(url) as res:
+            actual = hashlib.sha256()
+            received = 0
+            while chunk := res.read(1024 * 1024):
+                actual.update(chunk)
+                received += len(chunk)
+            if res.status != 200 or received != path.stat().st_size or actual.hexdigest() != digest(path):
+                raise SystemExit(f"Full public download verification failed: {name}")
+            print(f"Full public download verified: {name}")
+    with public_open(base + "version.json") as res:
         if json.load(res) != manifest:
             raise SystemExit("Public staged manifest mismatch")
     print("Public download, resume and manifest verification passed")
@@ -130,7 +150,7 @@ def activate(manifest_path):
         if sum(item["Size"] for item in existing) + manifest_path.stat().st_size > CAP:
             raise SystemExit("R2 activation blocked by capacity limit")
         put("version.json", manifest_path, "application/json")
-    with urllib.request.urlopen(ORIGIN + "/version.json", timeout=45) as res:
+    with public_open(ORIGIN + "/version.json") as res:
         if json.load(res) != manifest:
             raise SystemExit("Public active manifest mismatch")
 

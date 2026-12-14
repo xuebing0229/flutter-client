@@ -19,7 +19,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val STATIC_MANIFEST_URL =
             "https://guild-download.apixb.top/version.json"
-        private const val USER_AGENT = "artist-queue-beta-updater"
+        private const val USER_AGENT = "artist-queue-android-beta-updater"
     }
 
     private lateinit var backupFileBridge: BackupFileBridge
