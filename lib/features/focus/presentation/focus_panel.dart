@@ -35,7 +35,6 @@ class FocusPanel extends StatefulWidget {
 }
 
 class _FocusPanelState extends State<FocusPanel> {
-  Timer? _ticker;
   _FocusListMode _mode = _FocusListMode.sessions;
   _FocusScope _scope = _FocusScope.all;
   _FocusSessionSortField _sessionSortField = _FocusSessionSortField.startedAt;
@@ -44,22 +43,6 @@ class _FocusPanelState extends State<FocusPanel> {
   bool _groupSortDescending = true;
   DateTime? _filterStart;
   DateTime? _filterEnd;
-
-  @override
-  void initState() {
-    super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && widget.focusStore.activeSession != null) {
-        setState(() {});
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _ticker?.cancel();
-    super.dispose();
-  }
 
   QueueOrder? _orderById(String? id) {
     if (id == null || !widget.orderStore.contains(id)) return null;
@@ -116,7 +99,7 @@ class _FocusPanelState extends State<FocusPanel> {
       context: context,
       initialTime: initialTime,
     );
-    if (time == null) return null;
+    if (time == null || !mounted) return null;
     return DateTime(
       date.year,
       date.month,
@@ -124,6 +107,7 @@ class _FocusPanelState extends State<FocusPanel> {
       time.hour,
       time.minute,
       isEnd ? 59 : 0,
+      isEnd ? 999 : 0,
       isEnd ? 999 : 0,
     );
   }
@@ -297,6 +281,7 @@ class _FocusPanelState extends State<FocusPanel> {
       return true;
     }).toList();
 
+    if (_mode == _FocusListMode.orders) return result;
     result.sort((a, b) {
       final comparison = switch (_sessionSortField) {
         _FocusSessionSortField.startedAt =>
@@ -312,9 +297,9 @@ class _FocusPanelState extends State<FocusPanel> {
     return result;
   }
 
-  List<_FocusGroup> get _groups {
+  List<_FocusGroup> _groups(List<FocusSession> sessions) {
     final map = <String, List<FocusSession>>{};
-    for (final session in _filteredSessions) {
+    for (final session in sessions) {
       final key = session.orderId ?? '__free__';
       map.putIfAbsent(key, () => <FocusSession>[]).add(session);
     }
@@ -568,11 +553,18 @@ class _FocusPanelState extends State<FocusPanel> {
                 label: const Text('开始专注'),
               ),
             ] else ...[
-              Text(
-                _formatDuration(active.durationAt()),
-                style: Theme.of(context).textTheme.displaySmall?.copyWith(
+              StreamBuilder<int>(
+                stream: Stream.periodic(const Duration(seconds: 1), (tick) => tick),
+                builder: (context, _) => FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    _formatDuration(active.durationAt()),
+                    style: Theme.of(context).textTheme.displaySmall?.copyWith(
                       fontWeight: FontWeight.w800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
+                  ),
+                ),
               ),
               const SizedBox(height: 4),
               Text(
@@ -602,7 +594,6 @@ class _FocusPanelState extends State<FocusPanel> {
   Widget _buildHistory(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final sessions = _filteredSessions;
-    final groups = _groups;
 
     return GuildContentPanel(
       child: Padding(
@@ -825,8 +816,7 @@ class _FocusPanelState extends State<FocusPanel> {
               ],
             ),
             const SizedBox(height: 12),
-            if ((_mode == _FocusListMode.sessions && sessions.isEmpty) ||
-                (_mode == _FocusListMode.orders && groups.isEmpty))
+            if (sessions.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 22),
                 child: Center(
@@ -853,7 +843,7 @@ class _FocusPanelState extends State<FocusPanel> {
                   onLongPress: () => _confirmDeleteSession(session),
                 )
             else
-              for (final group in groups)
+              for (final group in _groups(sessions))
                 _GroupTile(
                   group: group,
                   durationText: _formatDuration(group.totalDuration),
@@ -951,7 +941,7 @@ class _FocusTarget {
 }
 
 class _FocusGroup {
-  const _FocusGroup({
+  _FocusGroup({
     required this.orderId,
     required this.label,
     required this.sessions,
@@ -961,12 +951,12 @@ class _FocusGroup {
   final String label;
   final List<FocusSession> sessions;
 
-  Duration get totalDuration => sessions.fold(
+  late final Duration totalDuration = sessions.fold<Duration>(
         Duration.zero,
         (total, session) => total + session.durationAt(),
       );
 
-  DateTime get mostRecentStartedAt => sessions
+  late final DateTime mostRecentStartedAt = sessions
       .map((session) => session.startedAt)
       .reduce((left, right) => left.isAfter(right) ? left : right);
 }

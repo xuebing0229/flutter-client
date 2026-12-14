@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter_app/core/account/account_models.dart';
 import 'package:flutter_app/core/account/account_local_state.dart';
 import 'package:flutter_app/core/account/account_session_controller.dart';
 import 'package:flutter_app/core/account/account_session_logic.dart';
@@ -5,6 +8,41 @@ import 'package:flutter_app/core/account/account_state_mutations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('delayed device updates cannot undo logout or unlock another account', () async {
+    final state = createActivatedAccountState(
+      accountId: 'account', accountName: 'test', password: 'password',
+      deviceId: 'existing-device-001', deviceName: 'phone', platform: 'android',
+    );
+    final accounts = {'account': LocalAccountRecord(
+      syncState: state, currentDeviceId: 'existing-device-001', stayLoggedIn: true,
+    )};
+    String? selected = 'account';
+    var status = AccountStatus.unlocked;
+    final activity = Completer<AccountSyncState>();
+    final login = Completer<AccountSyncState>();
+    final session = AccountSessionController(
+      accounts: accounts, getSelectedAccountId: () => selected,
+      setSelectedAccountId: (value) => selected = value,
+      getStatus: () => status, setStatus: (value) => status = value,
+      persist: () async {}, notify: () {}, touchForLogin: (_) => login.future,
+    );
+    final pending = session.touchCurrentDevice(touch: (_) => activity.future);
+    await session.lock();
+    activity.complete(touchAccountDeviceState(state, deviceId: 'existing-device-001',
+      createIfMissing: false, now: DateTime.now().add(const Duration(minutes: 5))));
+    await pending;
+    expect(accounts['account']!.stayLoggedIn, isFalse);
+    expect(status, AccountStatus.locked);
+
+    final signIn = session.unlock(accountName: 'test', password: 'password');
+    await session.returnToAccountChooser();
+    login.complete(state);
+    expect(await signIn, isFalse);
+    expect(selected, isNull);
+    expect(status, AccountStatus.unactivated);
+    expect(accounts['account']!.stayLoggedIn, isFalse);
+  });
+
   test('rejoining never resurrects a locally revoked preferred device', () {
     const revokedId = 'revoked-device-0001';
     const rememberedId = 'remembered-device-001';

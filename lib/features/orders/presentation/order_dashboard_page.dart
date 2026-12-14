@@ -162,8 +162,9 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
               ),
             ),
             const SizedBox(width: 8),
-            Flexible(
+            Expanded(
               child: FittedBox(
+                alignment: Alignment.centerRight,
                 fit: BoxFit.scaleDown,
                 child: Text(
                   status.label,

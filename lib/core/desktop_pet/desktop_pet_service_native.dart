@@ -1209,7 +1209,7 @@ class DesktopPetSettings extends ChangeNotifier {
     if (_customText == value) return;
     _customText = value;
     await _persist();
-    notifyListeners();
+    if (hasListeners) notifyListeners();
   }
 
   Future<void> selectCurrentOrder({

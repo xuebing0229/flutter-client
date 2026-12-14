@@ -162,24 +162,28 @@ class _SchedulePageState extends State<SchedulePage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      Text(
-                        _formatSelectedDate(_selectedDate),
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      Text(
-                        '当日收入 ¥${formatMoney(dailyIncome)}',
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: Theme.of(context).colorScheme.primary,
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        Text(
+                          _formatSelectedDate(_selectedDate),
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
                         ),
-                      ),
-                    ],
+                        Text(
+                          '当日收入 ¥${formatMoney(dailyIncome)}',
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 12),
                   _SectionTitle(
@@ -374,9 +378,17 @@ class _MonthGrid extends StatelessWidget {
         final desktop = constraints.maxWidth >= 900;
         // Desktop cells have much more horizontal room than a phone. Keep the
         // month compact vertically and spend that room on readable labels.
+        final hasThreeLabels = days.values.any(
+          (day) =>
+              day.pending.isNotEmpty &&
+              day.completed.isNotEmpty &&
+              day.sales.isNotEmpty,
+        );
         final cellHeight = desktop
             ? (constraints.maxWidth / 7 * 0.45).clamp(64.0, 74.0).toDouble()
-            : (constraints.maxWidth / 7 * 1.05).clamp(76.0, 96.0).toDouble();
+            : (constraints.maxWidth / 7 * 1.05)
+                  .clamp(hasThreeLabels ? 76.0 : 64.0, 96.0)
+                  .toDouble();
 
         final now = DateTime.now();
         return buildCalendarMonthGrid(

@@ -45,7 +45,11 @@ class AccountSessionController {
       return;
     }
     final touched = await touch(record);
-    if (identical(touched, record.syncState)) return;
+    // Device lookup can finish after logout, removal or a newer sync.
+    if (!identical(selectedRecord, record) ||
+        identical(touched, record.syncState)) {
+      return;
+    }
     accounts[record.syncState.accountId] = record.copyWith(syncState: touched);
     await persist();
     if (notifyChange) notify();
@@ -212,6 +216,8 @@ class AccountSessionController {
     }
 
     final touched = await touchForLogin(record);
+    // Only unlock the exact record whose credentials were checked.
+    if (!identical(selectedRecord, record)) return false;
     accounts[record.syncState.accountId] = record.copyWith(
       syncState: touched,
       stayLoggedIn: true,
@@ -219,7 +225,8 @@ class AccountSessionController {
     setStatus(AccountStatus.unlocked);
     await persist();
     notify();
-    return true;
+    return getSelectedAccountId() == record.syncState.accountId &&
+        getStatus() == AccountStatus.unlocked;
   }
 
   Future<void> lock() async {

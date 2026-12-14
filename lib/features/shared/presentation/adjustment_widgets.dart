@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../orders/domain/queue_order.dart';
 import 'money.dart';
 import 'help_tooltip.dart';
 
@@ -29,15 +30,16 @@ AdjustmentDialogResult mergeAdjustmentEdit({
 
   final mergedAmount = amountChanged
       ? (currentAmount + (draft.amount - baselineAmount))
-          .clamp(0, double.infinity)
-          .toDouble()
+            .clamp(0, double.infinity)
+            .toDouble()
       : currentAmount;
 
   return AdjustmentDialogResult(
     amount: mergedAmount,
     feeEnabled: feeChanged ? draft.feeEnabled : currentFeeEnabled,
-    pricingEnabled:
-        pricingChanged ? draft.pricingEnabled : currentPricingEnabled,
+    pricingEnabled: pricingChanged
+        ? draft.pricingEnabled
+        : currentPricingEnabled,
   );
 }
 
@@ -112,9 +114,7 @@ Future<AdjustmentDialogResult?> showAdjustmentDialog({
   bool pricingEnabled = false,
   bool allowPricingParticipation = false,
 }) {
-  final controller = TextEditingController(
-    text: amount == 0 ? '' : formatMoney(amount),
-  );
+  var input = amount == 0 ? '' : formatMoney(amount);
   var nextFeeEnabled = feeEnabled;
   var nextPricingEnabled = pricingEnabled;
   String? errorText;
@@ -125,14 +125,16 @@ Future<AdjustmentDialogResult?> showAdjustmentDialog({
       return StatefulBuilder(
         builder: (context, setDialogState) {
           return AlertDialog(
+            scrollable: true,
             title: Text('设置$label'),
             content: SizedBox(
               width: 320,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  TextField(
-                    controller: controller,
+                  TextFormField(
+                    initialValue: input,
+                    onChanged: (value) => input = value,
                     autofocus: true,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
@@ -149,11 +151,9 @@ Future<AdjustmentDialogResult?> showAdjustmentDialog({
                     contentPadding: EdgeInsets.zero,
                     title: const Row(
                       children: [
-                        Text('计手续费'),
+                        Flexible(child: Text('计手续费')),
                         SizedBox(width: 6),
-                        InlineHelpTooltip(
-                          message: '按当前平台的手续费规则计算。',
-                        ),
+                        InlineHelpTooltip(message: '按当前平台的手续费规则计算。'),
                       ],
                     ),
                     value: nextFeeEnabled,
@@ -168,7 +168,7 @@ Future<AdjustmentDialogResult?> showAdjustmentDialog({
                       contentPadding: EdgeInsets.zero,
                       title: const Row(
                         children: [
-                          Text('参与加价计算'),
+                          Flexible(child: Text('参与加价计算')),
                           SizedBox(width: 6),
                           InlineHelpTooltip(
                             message: '×N 和 ±N% 会作用于这笔补款；固定金额加价不重复计算。',
@@ -192,7 +192,7 @@ Future<AdjustmentDialogResult?> showAdjustmentDialog({
               ),
               FilledButton(
                 onPressed: () {
-                  final raw = controller.text.trim();
+                  final raw = input.trim();
                   final parsed = raw.isEmpty ? 0.0 : double.tryParse(raw);
                   if (parsed == null || !parsed.isFinite || parsed < 0) {
                     setDialogState(() {
@@ -215,5 +215,47 @@ Future<AdjustmentDialogResult?> showAdjustmentDialog({
         },
       );
     },
-  ).whenComplete(controller.dispose);
+  );
+}
+
+Future<void> editCommissionAdjustment<T extends CommissionIncome>({
+  required BuildContext context,
+  required T original,
+  required bool supplement,
+  required T? Function() readCurrent,
+  required void Function(T current, AdjustmentDialogResult adjustment) save,
+}) async {
+  final amount = supplement
+      ? original.supplementAmount
+      : original.deductionAmount;
+  final fee = supplement
+      ? original.supplementFeeEnabled
+      : original.deductionFeeEnabled;
+  final draft = await showAdjustmentDialog(
+    context: context,
+    label: supplement ? '补款' : '减款',
+    amount: amount,
+    feeEnabled: fee,
+    pricingEnabled: supplement && original.supplementPricingEnabled,
+    allowPricingParticipation: supplement,
+  );
+  if (!context.mounted || draft == null) return;
+  final current = readCurrent();
+  if (current == null) return;
+  save(
+    current,
+    mergeAdjustmentEdit(
+      baselineAmount: amount,
+      baselineFeeEnabled: fee,
+      baselinePricingEnabled: supplement && original.supplementPricingEnabled,
+      draft: draft,
+      currentAmount: supplement
+          ? current.supplementAmount
+          : current.deductionAmount,
+      currentFeeEnabled: supplement
+          ? current.supplementFeeEnabled
+          : current.deductionFeeEnabled,
+      currentPricingEnabled: supplement && current.supplementPricingEnabled,
+    ),
+  );
 }

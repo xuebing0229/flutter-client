@@ -160,6 +160,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
           totals: summary.byPlatform,
           total: summary.total,
         );
+        final trend = _MonthlyChangeCard(
+          selectedMonth: _selectedMonth,
+          values: summary.trend,
+        );
         return LayoutBuilder(
           builder: (context, constraints) {
             final wide =
@@ -189,26 +193,32 @@ class _StatisticsPageState extends State<StatisticsPage> {
                     children: [
                       Expanded(
                         child: Column(
-                          children: [year, const SizedBox(height: 12), month],
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 12,
+                          children: [year, month, platforms],
                         ),
                       ),
                       const SizedBox(width: 12),
-                      Expanded(child: distribution),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 12,
+                          children: [distribution, trend],
+                        ),
+                      ),
                     ],
                   )
                 else ...[
                   year,
                   const SizedBox(height: 12),
                   month,
+                  const SizedBox(height: 12),
+                  platforms,
+                  const SizedBox(height: 12),
+                  distribution,
+                  const SizedBox(height: 12),
+                  trend,
                 ],
-                const SizedBox(height: 12),
-                platforms,
-                if (!wide) ...[const SizedBox(height: 12), distribution],
-                const SizedBox(height: 12),
-                _MonthlyChangeCard(
-                  selectedMonth: _selectedMonth,
-                  values: summary.trend,
-                ),
               ],
             );
           },
@@ -329,7 +339,7 @@ class _SummaryCard extends StatelessWidget {
               ],
             ),
           ),
-          Flexible(
+          Expanded(
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerRight,
@@ -533,10 +543,16 @@ class _DistributionCard extends StatelessWidget {
                     context,
                   ).colorScheme.surfaceContainerHighest,
                 ),
-                child: Center(
-                  child: Text(
-                    total <= 0 ? '暂无收入' : '¥${_money(total)}',
-                    style: const TextStyle(fontWeight: FontWeight.w800),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 36),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      total <= 0 ? '暂无收入' : '¥${_money(total)}',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -735,7 +751,8 @@ class _DonutPainter extends CustomPainter {
     for (final item in items) {
       final sweep = item.amount / total * math.pi * 2;
       basePaint.color = item.color;
-      canvas.drawArc(arcRect, start, sweep, false, basePaint);
+      final gap = items.length == 1 ? 0.0 : math.min(0.032, sweep * 0.15);
+      canvas.drawArc(arcRect, start + gap / 2, sweep - gap, false, basePaint);
       start += sweep;
     }
   }
@@ -750,15 +767,15 @@ class _DonutPainter extends CustomPainter {
 
 Color _platformColor(BuildContext context, int index) {
   final scheme = Theme.of(context).colorScheme;
-  final colors = <Color>[
-    scheme.primary,
-    scheme.secondary,
-    scheme.tertiary,
-    Color.lerp(scheme.primary, scheme.secondary, 0.5)!,
-    Color.lerp(scheme.secondary, scheme.tertiary, 0.5)!,
-    Color.lerp(scheme.tertiary, scheme.primary, 0.5)!,
-  ];
-  return colors[index % colors.length];
+  if (index == 0) return scheme.primary;
+  // Keep the palette anchored to the theme, even when all three accents match.
+  final base = HSLColor.fromColor(scheme.primary);
+  const shifts = [0, 64, 137, 204, 258, 314];
+  return base
+      .withHue((base.hue + shifts[index % shifts.length]) % 360)
+      .withSaturation(base.saturation.clamp(0.38, 0.62))
+      .withLightness(scheme.brightness == Brightness.dark ? 0.68 : 0.43)
+      .toColor();
 }
 
 String _money(double value) {

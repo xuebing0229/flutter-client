@@ -109,60 +109,28 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
     setState(() => _editing = false);
   }
 
-  Future<void> _editSupplement(FinishedProduct product) async {
-    final result = await showAdjustmentDialog(
-      context: context,
-      label: '补款',
-      amount: product.supplementAmount,
-      feeEnabled: product.supplementFeeEnabled,
-      pricingEnabled: product.supplementPricingEnabled,
-      allowPricingParticipation: true,
-    );
-    if (!mounted || result == null) return;
+  FinishedProduct? _currentIfPresent() =>
+      widget.store.contains(widget.productId) ? _product : null;
 
-    final current = widget.store.byId(widget.productId);
-    final merged = mergeAdjustmentEdit(
-      baselineAmount: product.supplementAmount,
-      baselineFeeEnabled: product.supplementFeeEnabled,
-      draft: result,
-      currentAmount: current.supplementAmount,
-      currentFeeEnabled: current.supplementFeeEnabled,
-      baselinePricingEnabled: product.supplementPricingEnabled,
-      currentPricingEnabled: current.supplementPricingEnabled,
-    );
-    widget.store.updateProduct(
-      current.copyWith(
-        supplementAmount: merged.amount,
-        supplementFeeEnabled: merged.feeEnabled,
-        supplementPricingEnabled: merged.pricingEnabled,
-      ),
-    );
-  }
-
-  Future<void> _editDeduction(FinishedProduct product) async {
-    final result = await showAdjustmentDialog(
-      context: context,
-      label: '减款',
-      amount: product.deductionAmount,
-      feeEnabled: product.deductionFeeEnabled,
-    );
-    if (!mounted || result == null) return;
-
-    final current = widget.store.byId(widget.productId);
-    final merged = mergeAdjustmentEdit(
-      baselineAmount: product.deductionAmount,
-      baselineFeeEnabled: product.deductionFeeEnabled,
-      draft: result,
-      currentAmount: current.deductionAmount,
-      currentFeeEnabled: current.deductionFeeEnabled,
-    );
-    widget.store.updateProduct(
-      current.copyWith(
-        deductionAmount: merged.amount,
-        deductionFeeEnabled: merged.feeEnabled,
-      ),
-    );
-  }
+  Future<void> _editAdjustment(FinishedProduct original, {required bool supplement}) =>
+      editCommissionAdjustment<FinishedProduct>(
+        context: context,
+        original: original,
+        supplement: supplement,
+        readCurrent: _currentIfPresent,
+        save: (current, merged) => widget.store.updateProduct(
+          supplement
+              ? current.copyWith(
+                  supplementAmount: merged.amount,
+                  supplementFeeEnabled: merged.feeEnabled,
+                  supplementPricingEnabled: merged.pricingEnabled,
+                )
+              : current.copyWith(
+                  deductionAmount: merged.amount,
+                  deductionFeeEnabled: merged.feeEnabled,
+                ),
+        ),
+      );
 
   Future<void> _save() async {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -289,152 +257,130 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
       return fields;
     }
 
-    var latest = _product;
-    final keepLocalConflictFields = <String>{};
-    final useSyncedConflictFields = <String>{};
-    while (true) {
-      if (!widget.store.contains(widget.productId)) return;
-      latest = _product;
-      final unresolved = concurrentFields(latest)
-          .where(
-            (field) =>
-                !keepLocalConflictFields.contains(field) &&
-                !useSyncedConflictFields.contains(field),
-          )
-          .toList(growable: false);
-      if (unresolved.isEmpty) break;
+    await saveAfterConflictReview<FinishedProduct>(
+      context: context,
+      subject: '这个成品',
+      readCurrent: _currentIfPresent,
+      concurrentFields: concurrentFields,
+      save: (currentForSave, useSyncedConflictFields) {
+        final applyTitle =
+            titleChanged && !useSyncedConflictFields.contains('图名');
+        final applyPrice =
+            priceChanged && !useSyncedConflictFields.contains('价格');
+        final applyDescription =
+            descriptionChanged && !useSyncedConflictFields.contains('描述');
+        final applyCommission =
+            !useSyncedConflictFields.contains('平台与手续费设置');
+        final applyPricing =
+            pricingChanged && !useSyncedConflictFields.contains('加价预设');
+        final applySaleType =
+            saleTypeChanged &&
+            !useSyncedConflictFields.contains('售卖方式或售出记录');
+        final applySoldCount =
+            soldCountChanged &&
+            !useSyncedConflictFields.contains('售卖方式或售出记录') &&
+            !useSyncedConflictFields.contains('售出数量');
 
-      final choice = await showConcurrentEditDialog(
-        context: context,
-        subject: '这个成品',
-        fields: unresolved,
-      );
-      if (!mounted) return;
-      if (choice == ConcurrentEditChoice.useSynced) {
-        useSyncedConflictFields.addAll(unresolved);
-        continue;
-      }
-      if (choice != ConcurrentEditChoice.keepLocal) return;
-      keepLocalConflictFields.addAll(unresolved);
-    }
+        final saleRecords = [...currentForSave.saleRecords];
+        var reconciledSoldCount = currentForSave.soldCount;
 
-    final currentForSave = latest;
-    final applyTitle =
-        titleChanged && !useSyncedConflictFields.contains('图名');
-    final applyPrice =
-        priceChanged && !useSyncedConflictFields.contains('价格');
-    final applyDescription =
-        descriptionChanged && !useSyncedConflictFields.contains('描述');
-    final applyCommission =
-        !useSyncedConflictFields.contains('平台与手续费设置');
-    final applyPricing =
-        pricingChanged && !useSyncedConflictFields.contains('加价预设');
-    final applySaleType =
-        saleTypeChanged &&
-        !useSyncedConflictFields.contains('售卖方式或售出记录');
-    final applySoldCount =
-        soldCountChanged &&
-        !useSyncedConflictFields.contains('售卖方式或售出记录') &&
-        !useSyncedConflictFields.contains('售出数量');
-
-    final saleRecords = [...currentForSave.saleRecords];
-    var reconciledSoldCount = currentForSave.soldCount;
-
-    if (applySoldCount &&
-        _draftBaseline.saleType == ProductSaleType.multiple &&
-        _saleType == ProductSaleType.multiple &&
-        currentForSave.saleType == ProductSaleType.multiple) {
-      // The editor may stay open while another device adds a sale. Apply the
-      // user's count change as a delta from the draft baseline instead of
-      // forcing the stale absolute count onto the newer current product.
-      final delta = soldCount - _draftBaseline.soldCount;
-      if (delta > 0) {
-        final now = DateTime.now();
-        for (var index = 0; index < delta; index++) {
-          saleRecords.add(now.add(Duration(microseconds: index)));
+        if (applySoldCount &&
+            _draftBaseline.saleType == ProductSaleType.multiple &&
+            _saleType == ProductSaleType.multiple &&
+            currentForSave.saleType == ProductSaleType.multiple) {
+          // The editor may stay open while another device adds a sale. Apply the
+          // user's count change as a delta from the draft baseline instead of
+          // forcing the stale absolute count onto the newer current product.
+          final delta = soldCount - _draftBaseline.soldCount;
+          if (delta > 0) {
+            final now = DateTime.now();
+            for (var index = 0; index < delta; index++) {
+              saleRecords.add(now.add(Duration(microseconds: index)));
+            }
+          } else if (delta < 0) {
+            var removeCount = -delta;
+            // Remove records that existed in the draft the user actually edited.
+            // Concurrently added records must survive the local rollback.
+            for (var index = _draftBaseline.saleRecords.length - 1;
+                index >= 0 && removeCount > 0;
+                index--) {
+              final baselineRecord = _draftBaseline.saleRecords[index];
+              final currentIndex = saleRecords.lastIndexWhere(
+                (item) => item.isAtSameMomentAs(baselineRecord),
+              );
+              if (currentIndex == -1) continue;
+              saleRecords.removeAt(currentIndex);
+              removeCount -= 1;
+            }
+          }
+          reconciledSoldCount = (currentForSave.soldCount + delta)
+              .clamp(0, 0x7fffffff)
+              .toInt();
+          if (reconciledSoldCount < saleRecords.length) {
+            reconciledSoldCount = saleRecords.length;
+          }
+        } else if (applySoldCount) {
+          // Sale-type changes and single-sale toggles are explicit state changes,
+          // so preserve the existing absolute behavior for those cases.
+          if (soldCount > currentForSave.soldCount) {
+            final added = soldCount - currentForSave.soldCount;
+            final now = DateTime.now();
+            for (var index = 0; index < added; index++) {
+              saleRecords.add(now.add(Duration(microseconds: index)));
+            }
+          } else if (soldCount < currentForSave.soldCount) {
+            var removeCount = currentForSave.soldCount - soldCount;
+            while (removeCount > 0 && saleRecords.isNotEmpty) {
+              saleRecords.removeLast();
+              removeCount -= 1;
+            }
+          }
+          reconciledSoldCount = soldCount;
         }
-      } else if (delta < 0) {
-        var removeCount = -delta;
-        // Remove records that existed in the draft the user actually edited.
-        // Concurrently added records must survive the local rollback.
-        for (var index = _draftBaseline.saleRecords.length - 1;
-            index >= 0 && removeCount > 0;
-            index--) {
-          final baselineRecord = _draftBaseline.saleRecords[index];
-          final currentIndex = saleRecords.lastIndexWhere(
-            (item) => item.isAtSameMomentAs(baselineRecord),
-          );
-          if (currentIndex == -1) continue;
-          saleRecords.removeAt(currentIndex);
-          removeCount -= 1;
-        }
-      }
-      reconciledSoldCount = (currentForSave.soldCount + delta)
-          .clamp(0, 0x7fffffff)
-          .toInt();
-      if (reconciledSoldCount < saleRecords.length) {
-        reconciledSoldCount = saleRecords.length;
-      }
-    } else if (applySoldCount) {
-      // Sale-type changes and single-sale toggles are explicit state changes,
-      // so preserve the existing absolute behavior for those cases.
-      if (soldCount > currentForSave.soldCount) {
-        final added = soldCount - currentForSave.soldCount;
-        final now = DateTime.now();
-        for (var index = 0; index < added; index++) {
-          saleRecords.add(now.add(Duration(microseconds: index)));
-        }
-      } else if (soldCount < currentForSave.soldCount) {
-        var removeCount = currentForSave.soldCount - soldCount;
-        while (removeCount > 0 && saleRecords.isNotEmpty) {
-          saleRecords.removeLast();
-          removeCount -= 1;
-        }
-      }
-      reconciledSoldCount = soldCount;
-    }
 
-    widget.store.updateProduct(
-      currentForSave.copyWith(
-        title: applyTitle ? title : currentForSave.title,
-        platform:
-            platformChanged && applyCommission ? commissionPlatform : currentForSave.platform,
-        saleType: applySaleType ? _saleType : currentForSave.saleType,
-        price: applyPrice ? price : currentForSave.price,
-        feeEnabled:
-            feeChanged && applyCommission ? commissionFeeEnabled : currentForSave.feeEnabled,
-        huajiaLoveLevel: loveLevelChanged && applyCommission
-            ? commissionLoveLevel
-            : currentForSave.huajiaLoveLevel,
-        onlinePercent: onlinePercentChanged && applyCommission
-            ? commissionOnlinePercent
-            : currentForSave.onlinePercent,
-        pricingAdjustments: applyPricing
-            ? <PricingAdjustment>[
-                for (final item in draftPricingAdjustments) item.snapshot(),
-              ]
-            : currentForSave.pricingAdjustments,
-        description: applyDescription
-            ? draftDescriptionController.text.trim()
-            : currentForSave.description,
-        referenceImages: referenceImagesChanged
-            ? mergeReferenceImageEdits(
-                baseline: _draftBaseline.referenceImages,
-                draft: draftReferenceImages,
-                current: currentForSave.referenceImages,
-              )
-            : currentForSave.referenceImages,
-        soldCount: applySoldCount
-            ? reconciledSoldCount
-            : currentForSave.soldCount,
-        saleRecords: applySoldCount
-            ? saleRecords
-            : currentForSave.saleRecords,
-      ),
+        widget.store.updateProduct(
+          currentForSave.copyWith(
+            title: applyTitle ? title : currentForSave.title,
+            platform:
+                platformChanged && applyCommission ? commissionPlatform : currentForSave.platform,
+            saleType: applySaleType ? _saleType : currentForSave.saleType,
+            price: applyPrice ? price : currentForSave.price,
+            feeEnabled:
+                feeChanged && applyCommission ? commissionFeeEnabled : currentForSave.feeEnabled,
+            huajiaLoveLevel: loveLevelChanged && applyCommission
+                ? commissionLoveLevel
+                : currentForSave.huajiaLoveLevel,
+            onlinePercent: onlinePercentChanged && applyCommission
+                ? commissionOnlinePercent
+                : currentForSave.onlinePercent,
+            pricingAdjustments: applyPricing
+                ? <PricingAdjustment>[
+                    for (final item in draftPricingAdjustments) item.snapshot(),
+                  ]
+                : currentForSave.pricingAdjustments,
+            description: applyDescription
+                ? draftDescriptionController.text.trim()
+                : currentForSave.description,
+            referenceImages: referenceImagesChanged
+                ? mergeReferenceImageEdits(
+                    baseline: _draftBaseline.referenceImages,
+                    draft: draftReferenceImages,
+                    current: currentForSave.referenceImages,
+                  )
+                : currentForSave.referenceImages,
+            soldCount: applySoldCount
+                ? reconciledSoldCount
+                : currentForSave.soldCount,
+            saleRecords: applySoldCount
+                ? saleRecords
+                : currentForSave.saleRecords,
+          ),
+        );
+
+        commitDraftReferenceImages();
+        setState(() => _editing = false);
+      },
     );
-
-    commitDraftReferenceImages();
-    setState(() => _editing = false);
   }
 
   @override
@@ -520,14 +466,14 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
                   feeEnabled: product.supplementFeeEnabled,
                   pricingEnabled: product.supplementPricingEnabled,
                   sign: '+',
-                  onTap: () => _editSupplement(product),
+                  onTap: () => _editAdjustment(product, supplement: true),
                 ),
                 AdjustmentDetailRow(
                   label: '减款',
                   amount: product.deductionAmount,
                   feeEnabled: product.deductionFeeEnabled,
                   sign: '-',
-                  onTap: () => _editDeduction(product),
+                  onTap: () => _editAdjustment(product, supplement: false),
                 ),
                 ReadOnlyDetailRow(
                   label: '真实收入',

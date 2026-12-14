@@ -10,6 +10,7 @@ Future<ConcurrentEditChoice> showConcurrentEditDialog({
   final choice = await showDialog<ConcurrentEditChoice>(
     context: context,
     builder: (dialogContext) => AlertDialog(
+      scrollable: true,
       title: Text('$subject已在另一处更新'),
       content: Text(
         '你编辑期间，同步设备也修改了${fields.join('、')}。'
@@ -17,21 +18,18 @@ Future<ConcurrentEditChoice> showConcurrentEditDialog({
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(
-            ConcurrentEditChoice.cancel,
-          ),
+          onPressed: () =>
+              Navigator.of(dialogContext).pop(ConcurrentEditChoice.cancel),
           child: const Text('取消'),
         ),
         TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(
-            ConcurrentEditChoice.useSynced,
-          ),
+          onPressed: () =>
+              Navigator.of(dialogContext).pop(ConcurrentEditChoice.useSynced),
           child: const Text('使用同步版本'),
         ),
         FilledButton(
-          onPressed: () => Navigator.of(dialogContext).pop(
-            ConcurrentEditChoice.keepLocal,
-          ),
+          onPressed: () =>
+              Navigator.of(dialogContext).pop(ConcurrentEditChoice.keepLocal),
           child: const Text('保留本机修改'),
         ),
       ],
@@ -39,4 +37,36 @@ Future<ConcurrentEditChoice> showConcurrentEditDialog({
   );
 
   return choice ?? ConcurrentEditChoice.cancel;
+}
+
+/// Re-read after each dialog. Commit synchronously with the last read so
+/// another device's edit cannot slip between conflict checking and saving.
+Future<void> saveAfterConflictReview<T extends Object>({
+  required BuildContext context,
+  required String subject,
+  required T? Function() readCurrent,
+  required List<String> Function(T) concurrentFields,
+  required void Function(T current, Set<String> useSynced) save,
+}) async {
+  final reviewed = <String>{};
+  final useSynced = <String>{};
+  while (context.mounted) {
+    final current = readCurrent();
+    if (current == null) return;
+    final fields = concurrentFields(
+      current,
+    ).where((field) => !reviewed.contains(field)).toList(growable: false);
+    if (fields.isEmpty) {
+      save(current, useSynced);
+      return;
+    }
+    final choice = await showConcurrentEditDialog(
+      context: context,
+      subject: subject,
+      fields: fields,
+    );
+    if (choice == ConcurrentEditChoice.cancel) return;
+    if (choice == ConcurrentEditChoice.useSynced) useSynced.addAll(fields);
+    reviewed.addAll(fields);
+  }
 }
