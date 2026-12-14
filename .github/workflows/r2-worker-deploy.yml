@@ -12,12 +12,14 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - name: Confirm existing download Worker and R2 binding
         shell: bash
         run: |
@@ -33,7 +35,8 @@ jobs:
           fi
           jq -e '.success and ([.result.bindings[]? | select(.name == "RELEASES" and .type == "r2_bucket" and .bucket_name == "adventurers-guild-releases")] | length == 1)' settings.json >/dev/null
           echo "Verified existing target and private R2 binding"
-          jq '{main_module:"worker.mjs",compatibility_date:(.result.compatibility_date // "2026-12-14"),compatibility_flags:(.result.compatibility_flags // []),bindings:[{type:"r2_bucket",name:"RELEASES",bucket_name:"adventurers-guild-releases"}]}' settings.json > metadata.json
+          jq '{main_module:"worker.mjs",compatibility_date:(.result.compatibility_date // "2026-12-14"),compatibility_flags:(.result.compatibility_flags // []),bindings:[{type:"r2_bucket",name:"RELEASES",bucket_name:"adventurers-guild-releases"}]}' settings.json > previous-metadata.json
+          jq '.cache_options = {enabled:true,cross_version_cache:false}' previous-metadata.json > metadata.json
       - name: Deploy only adventurers-guild-download
         shell: bash
         run: |
@@ -46,44 +49,59 @@ jobs:
             exit 1
           fi
           echo "Worker deployed; existing domain routing unchanged"
-      - name: Verify HTTPS download and resume against staged objects
+          jq '{cache_options:.result.cache_options}' deploy.json
+          touch deployed.flag
+      - name: Verify current manifest, cache, complete packages and ranges
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, time, urllib.request, urllib.error
+          origin = "https://guild-download.apixb.top"
+          def get(path, method="GET", headers=None):
+              return urllib.request.urlopen(urllib.request.Request(origin+path,method=method,headers={"User-Agent":"adventurers-guild-release-verifier/1",**(headers or {})}),timeout=60)
+          with get("/version.json") as res:
+              m=json.load(res)
+              assert m["channel"]=="internal" and m["build"]==16
+              assert "no-store" in res.headers.get("Cache-Control","")
+          entries=list(m["android_apks"].values())+[dict(download_url=m[k+"_download_url"],size_bytes=m[k+"_size_bytes"],sha256=m[k+"_sha256"]) for k in ("windows","pwa")]+[dict(download_url=m["windows_installer_url"],size_bytes=m["windows_installer_size_bytes"],sha256=m["windows_installer_sha256"])]
+          hits=0
+          for e in entries:
+              path=e["download_url"][len(origin):]
+              assert e["download_url"].startswith(origin+"/releases/16/")
+              with get(path,headers={"Range":"bytes=32-63"}) as res:
+                  assert res.status==206 and res.headers["Content-Range"]==f"bytes 32-63/{e['size_bytes']}" and len(res.read())==32
+              for i in range(2):
+                  start=time.monotonic()
+                  with get(path) as res:
+                      h=hashlib.sha256(); size=0
+                      assert res.status==200
+                      cache=res.headers.get("CF-Cache-Status","unknown")
+                      while chunk:=res.read(1024*1024):
+                          h.update(chunk);size+=len(chunk)
+                      assert size==e["size_bytes"] and h.hexdigest()==e["sha256"]
+                      hits+=cache=="HIT"
+                      print(path,i+1,cache,f"{size/(time.monotonic()-start)/1e6:.2f} MB/s")
+              with get(path,method="HEAD") as res:
+                  assert int(res.headers["Content-Length"])==e["size_bytes"]
+              with get(path,headers={"Range":"bytes=32-63"}) as res:
+                  assert res.status==206 and res.headers["Content-Range"]==f"bytes 32-63/{e['size_bytes']}" and len(res.read())==32
+                  hits+=res.headers.get("CF-Cache-Status")=="HIT"
+          for path in ("/", "/_verification/unknown.txt", "/releases/16/unknown.txt"):
+              try:
+                  get(path)
+                  raise AssertionError("Unexpected public path "+path)
+              except urllib.error.HTTPError as e:
+                  assert e.code==404 and "no-store" in e.headers.get("Cache-Control","")
+          assert hits>0, "No real cache HIT observed"
+          print("All current files verified; cache hits:",hits)
+          PY
+      - name: Restore previous Worker if validation fails
+        if: failure()
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import json, time, urllib.request, urllib.error
-          origin = "https://guild-download.apixb.top"
-          def open_public(url, *, method="GET", headers=None):
-              request = urllib.request.Request(url, method=method, headers={"User-Agent": "adventurers-guild-release-verifier/1", **(headers or {})})
-              return urllib.request.urlopen(request, timeout=30)
-          for attempt in range(12):
-              try:
-                  with open_public(origin + "/health") as res:
-                      assert res.read() == b"guild-r2-v1"
-                  break
-              except Exception:
-                  if attempt == 11:
-                      raise
-                  time.sleep(3)
-          with open_public(origin + "/releases/15/version.json") as res:
-              manifest = json.load(res)
-          assert manifest["channel"] == "internal" and manifest["build"] == 15
-          entries = list(manifest["android_apks"].values())
-          entries.extend({"download_url": manifest[key+"_download_url"], "size_bytes": manifest[key+"_size_bytes"]} for key in ("windows", "pwa"))
-          entries.append({"download_url":manifest["windows_installer_url"], "size_bytes":manifest["windows_installer_size_bytes"]})
-          for entry in entries:
-              url = entry["download_url"]
-              assert url.startswith(origin + "/releases/15/")
-              with open_public(url, method="HEAD") as res:
-                  assert res.geturl() == url and int(res.headers["Content-Length"]) == entry["size_bytes"]
-              with open_public(url, headers={"Range":"bytes=32-63"}) as res:
-                  assert res.status == 206 and res.headers["Content-Range"] == f"bytes 32-63/{entry['size_bytes']}" and len(res.read()) == 32
-              print("Verified", url.rsplit("/", 1)[1])
-          for path in ("/", "/_verification/unknown.txt", "/releases/15/unknown.txt"):
-              try:
-                  open_public(origin + path)
-                  raise AssertionError("Unexpected public path: "+path)
-              except urllib.error.HTTPError as e:
-                  assert e.code == 404
-          print("All six public files and range requests passed; unrelated routes blocked.")
-          PY
+          if [[ ! -f deployed.flag ]]; then exit 0; fi
+          git show 3cd31740f356efdb496ae9d5b20db7aac91409fb:server/r2-download/worker.mjs > worker.mjs
+          jq '.cache_options={enabled:false,cross_version_cache:false}' previous-metadata.json > rollback.json
+          url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/adventurers-guild-download"
+          curl -fsS --max-time 60 -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -F 'metadata=@rollback.json;type=application/json' -F 'worker.mjs=@worker.mjs;type=application/javascript+module' "$url" | jq -e '.success==true'
+          echo "Restored pre-cache Worker"

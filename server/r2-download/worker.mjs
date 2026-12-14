@@ -1,5 +1,6 @@
 // Public read-only release gateway. Binding: RELEASES (private Standard R2).
 // Each valid request makes at most ONE R2 read. Keep Workers on the Free plan.
+const noStore = { "Cache-Control": "no-store" };
 const names = new Set([
   "app-internal-arm64-v8a.apk", "app-internal-armeabi-v7a.apk",
   "app-internal-x86_64.apk", "app-windows-internal.zip",
@@ -9,13 +10,13 @@ export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
     if (request.method !== "GET" && request.method !== "HEAD")
-      return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
+      return new Response(null, { status: 405, headers: { ...noStore, Allow: "GET, HEAD" } });
     if (path === "/health") return new Response("guild-r2-v1", {
       headers: { "Cache-Control": "no-store" },
     });
     const match = /^\/releases\/[1-9][0-9]{0,8}\/([a-z0-9._-]+)$/.exec(path);
     if (path !== "/version.json" && (!match || !names.has(match[1])))
-      return new Response("Not found", { status: 404 });
+      return new Response("Not found", { status: 404, headers: noStore });
     const key = path.slice(1);
     const headers = new Headers();
     const json = path.endsWith("/version.json");
@@ -32,10 +33,10 @@ export default {
             ? {} : { range: request.headers });
     } catch (e) {
       if (String(e?.message).endsWith("(10039)"))
-        return new Response(null, { status: 416, headers });
-      return new Response("Temporarily unavailable", { status: 503 });
+        return new Response(null, { status: 416, headers: noStore });
+      return new Response("Temporarily unavailable", { status: 503, headers: noStore });
     }
-    if (!object) return new Response("Not found", { status: 404 });
+    if (!object) return new Response("Not found", { status: 404, headers: noStore });
     headers.set("ETag", object.httpEtag);
     headers.set("Content-Type", json ? "application/json; charset=utf-8" : "application/octet-stream");
     if (!json) headers.set("Content-Disposition", 'attachment; filename="' + match[1] + '"');
