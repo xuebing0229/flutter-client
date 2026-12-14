@@ -1,0 +1,86 @@
+name: Deploy existing R2 download Worker
+on:
+  push:
+    branches: [prepare/internal-r2]
+    paths: ['.github/workflows/r2-worker-deploy.yml', 'server/r2-download/worker.mjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: guild-r2-worker-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Confirm existing download Worker and R2 binding
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Existing Cloudflare deployment token is absent"; exit 1; }
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]
+          url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/adventurers-guild-download"
+          code=$(curl -sS --max-time 30 -o settings.json -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$url/settings")
+          if [[ "$code" != 200 ]]; then
+            echo "::error::Existing deployment authorization cannot inspect this Worker (HTTP $code)"
+            jq -c '.errors[]? | {code,message}' settings.json
+            exit 1
+          fi
+          jq -e '.success and ([.result.bindings[]? | select(.name == "RELEASES" and .type == "r2_bucket" and .bucket_name == "adventurers-guild-releases")] | length == 1)' settings.json >/dev/null
+          echo "Verified existing target and private R2 binding"
+          jq '{main_module:"worker.mjs",compatibility_date:(.result.compatibility_date // "2026-12-14"),compatibility_flags:(.result.compatibility_flags // []),bindings:[{type:"r2_bucket",name:"RELEASES",bucket_name:"adventurers-guild-releases"}]}' settings.json > metadata.json
+      - name: Deploy only adventurers-guild-download
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/adventurers-guild-download"
+          code=$(curl -sS --max-time 60 -o deploy.json -w '%{http_code}' -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -F 'metadata=@metadata.json;type=application/json' -F 'worker.mjs=@server/r2-download/worker.mjs;type=application/javascript+module' "$url")
+          if [[ "$code" != 200 ]] || ! jq -e '.success == true' deploy.json >/dev/null; then
+            echo "::error::Worker deployment failed (HTTP $code)"
+            jq -c '.errors[]? | {code,message}' deploy.json
+            exit 1
+          fi
+          echo "Worker deployed; existing domain routing unchanged"
+      - name: Verify HTTPS download and resume against staged objects
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, time, urllib.request, urllib.error
+          origin = "https://guild-download.apixb.top"
+          for attempt in range(12):
+              try:
+                  with urllib.request.urlopen(origin + "/health", timeout=10) as res:
+                      assert res.read() == b"guild-r2-v1"
+                  break
+              except Exception:
+                  if attempt == 11:
+                      raise
+                  time.sleep(3)
+          with urllib.request.urlopen(origin + "/releases/15/version.json", timeout=15) as res:
+              manifest = json.load(res)
+          assert manifest["channel"] == "internal" and manifest["build"] == 15
+          entries = list(manifest["android_apks"].values())
+          entries.extend({"download_url": manifest[key+"_download_url"], "size_bytes": manifest[key+"_size_bytes"]} for key in ("windows", "pwa"))
+          entries.append({"download_url":manifest["windows_installer_url"], "size_bytes":manifest["windows_installer_size_bytes"]})
+          for entry in entries:
+              url = entry["download_url"]
+              assert url.startswith(origin + "/releases/15/")
+              with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=30) as res:
+                  assert res.geturl() == url and int(res.headers["Content-Length"]) == entry["size_bytes"]
+              with urllib.request.urlopen(urllib.request.Request(url, headers={"Range":"bytes=32-63"}), timeout=30) as res:
+                  assert res.status == 206 and res.headers["Content-Range"] == f"bytes 32-63/{entry['size_bytes']}" and len(res.read()) == 32
+              print("Verified", url.rsplit("/", 1)[1])
+          for path in ("/", "/_verification/unknown.txt", "/releases/15/unknown.txt"):
+              try:
+                  urllib.request.urlopen(origin + path, timeout=10)
+                  raise AssertionError("Unexpected public path: "+path)
+              except urllib.error.HTTPError as e:
+                  assert e.code == 404
+          print("All six public files and range requests passed; unrelated routes blocked.")
+          PY
