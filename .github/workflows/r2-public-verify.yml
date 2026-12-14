@@ -1,0 +1,36 @@
+name: Verify current R2 release with production verifier
+on:
+  push:
+    branches: [prepare/internal-r2]
+    paths: ['.github/workflows/r2-public-verify.yml', 'tool/internal_r2_release.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Read signed existing packages and verify complete downloads
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_FILES_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download 'internal-v0.2.2+15-run31' --repo xuebing0229/release-files --dir dist
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          from tool.internal_r2_release import manifest_for
+          original = json.loads(Path('dist/internal-version.json').read_text())
+          manifest = manifest_for(original, Path('dist'))
+          Path('r2-version.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n')
+          PY
+          python3 tool/internal_r2_release.py verify --manifest r2-version.json
+      - name: Probe current Workers account settings (read-only)
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.R2_ACCOUNT_ID }}
+        run: |
+          curl -sS --max-time 20 -H "Authorization: Bearer $CF_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/account-settings" | jq '{success,errors,result:{default_usage_model:.result.default_usage_model,usage_model:.result.usage_model,plan:.result.plan}}'
