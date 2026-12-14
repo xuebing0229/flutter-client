@@ -12,14 +12,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: internal-publish
-  cancel-in-progress: true
+  group: guild-r2-publish
+  cancel-in-progress: false
 
 env:
   RELEASE_FILES_TOKEN: ${{ secrets.RELEASE_FILES_TOKEN }}
   RELEASE_SIGNING_BUNDLE_BASE64: ${{ secrets.RELEASE_SIGNING_BUNDLE_BASE64 }}
-  INTERNAL_SOURCE_BUILD: '274'
-  INTERNAL_RELEASE_BUILD: '15'
+  INTERNAL_SOURCE_BUILD: '275'
+  INTERNAL_RELEASE_BUILD: '16'
   ACTIVATION_API_BASE_URL: https://license.apixb.top
   PUBLIC_SYNC_RELAY_URL: https://beta.guild.apixb.top/sync
 
@@ -30,6 +30,9 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+
+      - name: Require deployed R2 gateway before building
+        run: test "$(curl -fsS --max-time 30 https://guild-download.apixb.top/health)" = guild-r2-v1
 
       - name: Guard public release notes
         run: python3 tool/check_internal_public_release.py
@@ -296,6 +299,10 @@ jobs:
             throw "Windows Internal installer was not created."
           }
 
+      - name: Verify actual Internal upgrade and uninstall
+        shell: pwsh
+        run: ./tool/test_windows_channel_uninstall.ps1 -Channel internal -Setup app-windows-internal-setup.exe
+
       - name: Upload Windows Internal package
         uses: actions/upload-artifact@v4
         with:
@@ -403,6 +410,14 @@ jobs:
       - windows
       - web
     runs-on: ubuntu-latest
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      AWS_DEFAULT_REGION: auto
+      AWS_EC2_METADATA_DISABLED: 'true'
+      AWS_MAX_ATTEMPTS: '2'
+      AWS_PAGER: ''
     steps:
       - uses: actions/checkout@v6
 
@@ -429,99 +444,62 @@ jobs:
           GH_TOKEN: ${{ env.RELEASE_FILES_TOKEN }}
         run: |
           test -n "$GH_TOKEN"
-          test "$(grep '^version:' pubspec.yaml | awk '{print $2}')" = '0.2.2+15'
+          test "$(grep '^version:' pubspec.yaml | awk '{print $2}')" = '0.2.3+16'
           for file in app-internal-arm64-v8a.apk app-internal-armeabi-v7a.apk app-internal-x86_64.apk app-windows-internal.zip app-windows-internal-setup.exe app-pwa-internal.zip; do
             test -s "dist/$file"
           done
-          gh api 'repos/xuebing0229/release-files/contents/version.json?ref=deploy/internal-pwa' \
-            --jq .content | base64 --decode > previous-internal.json
+          if gh api 'repos/xuebing0229/release-files/contents/r2-version.json?ref=deploy/internal-pwa' --jq .content > previous.b64 2>/dev/null; then
+            base64 --decode previous.b64 > previous-internal.json
+          else
+            gh api 'repos/xuebing0229/release-files/contents/version.json?ref=deploy/internal-pwa' --jq .content | base64 --decode > previous-internal.json
+          fi
           python3 - <<'PY'
           import json
           from pathlib import Path
           previous = json.loads(Path('previous-internal.json').read_text())
-          if previous['channel'] != 'internal' or previous['build'] >= 15:
+          if previous['channel'] != 'internal' or previous['build'] >= 16:
               raise SystemExit('Internal update build number must strictly increase.')
           PY
 
-      - name: Generate Internal download and update manifest
+      - name: Generate release metadata and stage verified R2 packages
         run: |
-          export INTERNAL_TAG="internal-v0.2.2+15-run${GITHUB_RUN_NUMBER}"
           python3 - <<'PY'
-          import hashlib, json, os
+          import json
           from pathlib import Path
-          from urllib.parse import quote
-          tag = os.environ['INTERNAL_TAG']
-          base = 'https://github.com/xuebing0229/release-files/releases/download/' + quote(tag, safe='')
-          def entry(name):
-              asset = Path('dist') / name
-              return dict(
-                  download_url=base + '/' + name,
-                  size_bytes=asset.stat().st_size,
-                  sha256=hashlib.sha256(asset.read_bytes()).hexdigest(),
-              )
-          apk_names = {
-              'arm64-v8a': 'app-internal-arm64-v8a.apk',
-              'armeabi-v7a': 'app-internal-armeabi-v7a.apk',
-              'x86_64': 'app-internal-x86_64.apk',
-          }
-          apks = {abi: entry(name) for abi, name in apk_names.items()}
-          windows = entry('app-windows-internal.zip')
-          pwa = entry('app-pwa-internal.zip')
+          version = Path('pubspec.yaml').read_text().split('version: ', 1)[1].splitlines()[0]
+          version, build = version.split('+')
           notes = Path('server/release_site/public_notes.txt').read_text(encoding='utf-8').strip()
-          manifest = {
-              'schema': 1, 'channel': 'internal', 'version': '0.2.2',
-              'build': 15, 'source_test_build': 274, 'published': True,
-              'notes': notes,
-              'download_url': apks['arm64-v8a']['download_url'],
-              'size_bytes': apks['arm64-v8a']['size_bytes'],
-              'sha256': apks['arm64-v8a']['sha256'],
-              'android_apks': apks,
-              'windows_download_url': windows['download_url'],
-              'windows_size_bytes': windows['size_bytes'],
-              'windows_sha256': windows['sha256'],
-              'windows_installer_url': entry('app-windows-internal-setup.exe')['download_url'],
-              'pwa_download_url': pwa['download_url'],
-              'pwa_size_bytes': pwa['size_bytes'],
-              'pwa_sha256': pwa['sha256'],
-              'deployment_revision': 15,
-          }
-          Path('internal-version.json').write_text(
-              json.dumps(manifest, ensure_ascii=False, indent=2) + '\n',
-              encoding='utf-8',
-          )
+          data = dict(schema=1, channel='internal', version=version, build=int(build),
+                      source_test_build=275, published=True, notes=notes, deployment_revision=int(build))
+          Path('internal-version.json').write_text(json.dumps(data), encoding='utf-8')
           PY
+          python3 tool/internal_r2_release.py upload --manifest internal-version.json
+          python3 tool/internal_r2_release.py verify --manifest r2-version.json
 
-      - name: Publish Internal packages to GitHub
+      - name: Prepare download-page update without changing legacy manifest
         env:
           GH_TOKEN: ${{ env.RELEASE_FILES_TOKEN }}
         run: |
-          test -n "$GH_TOKEN"
-          TAG="internal-v0.2.2+15-run${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" \
-            dist/app-internal-arm64-v8a.apk \
-            dist/app-internal-armeabi-v7a.apk \
-            dist/app-internal-x86_64.apk \
-            dist/app-windows-internal.zip \
-            dist/app-windows-internal-setup.exe \
-            dist/app-pwa-internal.zip \
-            internal-version.json \
-            --repo xuebing0229/release-files \
-            --title "冒险者公会 内测版 0.2.2" \
-            --notes-file server/release_site/public_notes.txt \
-            --prerelease
-
-      - name: Update Internal manifest and deploy PWA
-        env:
-          GH_TOKEN: ${{ env.RELEASE_FILES_TOKEN }}
-        run: |
+          set -euo pipefail
           gh auth setup-git
           gh repo clone xuebing0229/release-files "$RUNNER_TEMP/release-files"
           cd "$RUNNER_TEMP/release-files"
-          git fetch origin deploy/internal-pwa
+          git fetch origin deploy/internal-pwa prepare/internal-r2
           git checkout deploy/internal-pwa
-          cp "$GITHUB_WORKSPACE/internal-version.json" version.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add version.json
-          git commit -m "internal: publish 0.2.2 (15) from Beta 274"
-          git push origin deploy/internal-pwa
+          if ! git merge-base --is-ancestor 5287e88f6294340ed4bcc83b4d145c08219b711d HEAD; then
+            git merge --no-edit 5287e88f6294340ed4bcc83b4d145c08219b711d
+          fi
+          cp "$GITHUB_WORKSPACE/r2-version.json" r2-version.json
+          git add r2-version.json
+          git commit -m "internal: publish 0.2.3 (16) from verified R2"
+
+      - name: Activate verified manifest and publish download page
+        env:
+          GH_TOKEN: ${{ env.RELEASE_FILES_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 tool/internal_r2_release.py activate --manifest r2-version.json
+          git -C "$RUNNER_TEMP/release-files" push origin deploy/internal-pwa
+          python3 tool/internal_r2_release.py prune --manifest r2-version.json

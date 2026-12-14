@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../build/build_channel.dart';
 import 'beta_update_installer.dart';
 import 'resumable_update_download.dart';
 
@@ -114,7 +115,9 @@ class AndroidBetaUpdateInstaller implements BetaUpdateInstaller {
     int? expectedSizeBytes,
     String? expectedSha256,
   }) async {
-    if (uri.scheme != 'https' || uri.host.toLowerCase() != 'github.com') {
+    if (uri.scheme != 'https' ||
+        uri.host.toLowerCase() !=
+            (isInternalBuild ? 'guild-download.apixb.top' : 'github.com')) {
       throw const FormatException('更新包下载地址不受信任。');
     }
 

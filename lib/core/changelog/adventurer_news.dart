@@ -688,6 +688,18 @@ const internalAdventurerNewsCatalog = <AdventurerNewsEntry>[
     title: '操作提示与稳定性优化',
     description: '同步与各类操作的错误提示更加清晰，尽量使用中文。改善账号加入、同步进度与失败恢复，减少无意义的重复传输。',
   ),
+  AdventurerNewsEntry(
+    introducedBuild: 16,
+    versionLabel: '0.2.3',
+    title: '下载与更新体验优化',
+    description: '新版使用公会专用下载地址，改善安装包下载与应用内更新体验。旧版需从官网下载并覆盖安装一次。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 16,
+    versionLabel: '0.2.3',
+    title: '电脑端个人数据与卸载完善',
+    description: '优化电脑端数据存储与卸载流程，正常升级自动保留已有个人数据，卸载时可选择保留或删除个人数据。',
+  ),
 ];
 
 String internalAdventurerNewsVersion(int build) {

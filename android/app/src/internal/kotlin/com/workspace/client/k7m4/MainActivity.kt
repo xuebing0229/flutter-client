@@ -18,7 +18,7 @@ import java.net.URL
 class MainActivity : FlutterActivity() {
     companion object {
         private const val STATIC_MANIFEST_URL =
-            "https://raw.githubusercontent.com/xuebing0229/release-files/deploy/internal-pwa/version.json"
+            "https://guild-download.apixb.top/version.json"
         private const val USER_AGENT = "artist-queue-beta-updater"
     }
 

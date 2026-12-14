@@ -2,6 +2,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_app/core/changelog/adventurer_news.dart';
 
 void main() {
+  test('0.2.2 升级 0.2.3 仅显示过渡更新见闻', () {
+    final entries = newsBetweenBuilds(15, 16, catalog: internalAdventurerNewsCatalog);
+    expect(entries.length, 2);
+    expect(entries.every((entry) => entry.displayVersion == '0.2.3'), isTrue);
+    expect(internalAdventurerNewsVersion(16), '0.2.3');
+  });
+
   test('0.2.1 升级 0.2.2 仅显示新增内测见闻', () {
     final entries = newsBetweenBuilds(
       14, 15, catalog: internalAdventurerNewsCatalog,
