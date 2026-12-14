@@ -45,3 +45,52 @@ jobs:
           for p in [r'<title>(.*?)</title>',r'Error\s+\d{3,5}',r'Access denied',r'Attention Required',r'Just a moment']:
               print(re.findall(p,s,re.I)[:3])
           PY
+      - name: Compare real HTTP clients and validate all staged downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, subprocess, tempfile, urllib.request, urllib.error
+          from pathlib import Path
+          origin = "https://guild-download.apixb.top"
+          def probe(path, agent=None, method="GET", byte_range=None):
+              headers = {}
+              if agent: headers["User-Agent"] = agent
+              if byte_range: headers["Range"] = byte_range
+              req = urllib.request.Request(origin + path, headers=headers, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as r:
+                      print("PY", method, path, agent, byte_range, r.status, "range:", r.headers.get("Content-Range"), "length:", r.headers.get("Content-Length"), "ray:", r.headers.get("cf-ray"), "body:", r.read(100) if path == "/health" else "")
+              except urllib.error.HTTPError as e:
+                  print("PY", method, path, agent, byte_range, e.code, "ray:",e.headers.get("cf-ray"),"mitigated:", e.headers.get("cf-mitigated"), "body:",e.read(700).decode("utf-8","replace"))
+              except Exception as e:
+                  print("PY error", type(e).__name__, str(e))
+          for agent in (None, "curl/8.14.1", "adventurers-guild-windows-updater", "artist-queue-android-beta-updater", "Mozilla/5.0"):
+              probe("/health", agent)
+              probe("/releases/15/app-internal-arm64-v8a.apk", agent, byte_range="bytes=32-63")
+          with tempfile.TemporaryDirectory() as temp:
+              header, body = Path(temp)/"headers", Path(temp)/"body"
+              def curl(path, method="GET", byte_range=None):
+                  command=["curl","-sS","--max-time","30","-D",str(header),"-o",str(body),"-w","%{http_code}"]
+                  if method == "HEAD": command += ["-I"]
+                  if byte_range: command += ["-H","Range: "+byte_range]
+                  code=subprocess.check_output(command+[origin+path],text=True)
+                  h=dict(line.split(":",1) for line in header.read_text().splitlines() if ":" in line)
+                  h={k.lower():v.strip() for k,v in h.items()}
+                  print("CURL", method,path,byte_range,code,"length",h.get("content-length"),"range",h.get("content-range"),"ray",h.get("cf-ray"))
+                  return int(code),h,body.read_bytes()
+              status,h,data=curl("/releases/15/version.json")
+              assert status==200, data[:500]
+              m=json.loads(data)
+              assert m["build"]==15
+              entries=list(m["android_apks"].values())+[{"download_url":m[k+"_download_url"],"size_bytes":m[k+"_size_bytes"]} for k in ("windows","pwa")]+[{"download_url":m["windows_installer_url"],"size_bytes":m["windows_installer_size_bytes"]}]
+              for e in entries:
+                  assert e["download_url"].startswith(origin+"/releases/15/")
+                  path=e["download_url"][len(origin):]
+                  status,h,data=curl(path,"HEAD")
+                  assert status==200 and int(h["content-length"])==e["size_bytes"]
+                  for start,end in ((0,31),(32,63),(e["size_bytes"]-32,e["size_bytes"]-1)):
+                      status,h,data=curl(path,byte_range=f"bytes={start}-{end}")
+                      assert status==206 and h["content-range"]==f"bytes {start}-{end}/{e['size_bytes']}" and len(data)==32
+              print("All six package HEAD and byte-range checks PASS")
+          PY
