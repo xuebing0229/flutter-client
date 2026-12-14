@@ -2,7 +2,7 @@ name: Deploy existing R2 download Worker
 on:
   push:
     branches: [prepare/internal-r2]
-    paths: ['.github/workflows/r2-worker-deploy.yml', 'server/r2-download/worker.mjs']
+    paths: ['server/r2-download/worker.mjs']
   workflow_dispatch:
 permissions:
   contents: read
@@ -53,16 +53,19 @@ jobs:
           python3 - <<'PY'
           import json, time, urllib.request, urllib.error
           origin = "https://guild-download.apixb.top"
+          def open_public(url, *, method="GET", headers=None):
+              request = urllib.request.Request(url, method=method, headers={"User-Agent": "adventurers-guild-release-verifier/1", **(headers or {})})
+              return urllib.request.urlopen(request, timeout=30)
           for attempt in range(12):
               try:
-                  with urllib.request.urlopen(origin + "/health", timeout=10) as res:
+                  with open_public(origin + "/health") as res:
                       assert res.read() == b"guild-r2-v1"
                   break
               except Exception:
                   if attempt == 11:
                       raise
                   time.sleep(3)
-          with urllib.request.urlopen(origin + "/releases/15/version.json", timeout=15) as res:
+          with open_public(origin + "/releases/15/version.json") as res:
               manifest = json.load(res)
           assert manifest["channel"] == "internal" and manifest["build"] == 15
           entries = list(manifest["android_apks"].values())
@@ -71,14 +74,14 @@ jobs:
           for entry in entries:
               url = entry["download_url"]
               assert url.startswith(origin + "/releases/15/")
-              with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=30) as res:
+              with open_public(url, method="HEAD") as res:
                   assert res.geturl() == url and int(res.headers["Content-Length"]) == entry["size_bytes"]
-              with urllib.request.urlopen(urllib.request.Request(url, headers={"Range":"bytes=32-63"}), timeout=30) as res:
+              with open_public(url, headers={"Range":"bytes=32-63"}) as res:
                   assert res.status == 206 and res.headers["Content-Range"] == f"bytes 32-63/{entry['size_bytes']}" and len(res.read()) == 32
               print("Verified", url.rsplit("/", 1)[1])
           for path in ("/", "/_verification/unknown.txt", "/releases/15/unknown.txt"):
               try:
-                  urllib.request.urlopen(origin + path, timeout=10)
+                  open_public(origin + path)
                   raise AssertionError("Unexpected public path: "+path)
               except urllib.error.HTTPError as e:
                   assert e.code == 404
