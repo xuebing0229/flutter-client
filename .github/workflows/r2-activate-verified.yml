@@ -1,0 +1,93 @@
+name: Activate verified R2 Internal release
+on:
+  push:
+    branches: [publish/internal-r2-16]
+    paths: ['.github/workflows/r2-activate-verified.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: guild-r2-publish
+  cancel-in-progress: false
+jobs:
+  activate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ secrets.RELEASE_FILES_TOKEN }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      AWS_DEFAULT_REGION: auto
+      AWS_EC2_METADATA_DISABLED: 'true'
+      AWS_MAX_ATTEMPTS: '2'
+      AWS_PAGER: ''
+    steps:
+      - uses: actions/checkout@v6
+      - name: Require explicit free-tier confirmation and successful exact staging run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKERS_FREE_CONFIRMED: ${{ vars.GUILD_WORKERS_FREE_CONFIRMED }}
+        run: |
+          set -euo pipefail
+          test "$WORKERS_FREE_CONFIRMED" = true || { echo "::error::Workers Free plan confirmation missing; not activating release"; exit 1; }
+          gh api repos/xuebing0229/flutter-client/actions/runs/49303514952 | jq -e '.head_sha == "b37a72789fa7eadd586f37b7b88ca26e553bab32" and .head_branch == "prepare/internal-r2-transition" and .conclusion == "success"' >/dev/null
+      - name: Read staged manifest and verify all public release assets
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          from tool.internal_r2_release import public_open, ORIGIN, get, FILES, inventory, CAP, digest
+          manifest_path = Path("r2-version.json")
+          get("releases/16/version.json", manifest_path)
+          m = json.loads(manifest_path.read_text())
+          assert (m["channel"], m["version"], m["build"], m["source_test_build"], m["published"]) == ("internal", "0.2.3", 16, 275, True)
+          entries = list(m["android_apks"].values()) + [
+              {"download_url":m[p+"_download_url"],"size_bytes":m[p+"_size_bytes"],"sha256":m[p+"_sha256"]}
+              for p in ("windows","pwa")
+          ] + [{"download_url":m["windows_installer_url"],"size_bytes":m["windows_installer_size_bytes"],"sha256":m["windows_installer_sha256"]}]
+          assert {e["download_url"] for e in entries} == {f"{ORIGIN}/releases/16/{n}" for n in FILES}
+          assert sum(x["Size"] for x in inventory()) + manifest_path.stat().st_size <= CAP
+          with public_open(ORIGIN+"/releases/16/version.json") as res:
+              assert json.load(res) == m
+          for e in entries:
+              with public_open(e["download_url"], method="HEAD") as res:
+                  assert res.status == 200 and int(res.headers["Content-Length"]) == e["size_bytes"]
+              with public_open(e["download_url"], headers={"Range":"bytes=32-63"}) as res:
+                  assert res.status == 206 and res.headers["Content-Range"] == f"bytes 32-63/{e['size_bytes']}" and len(res.read()) == 32
+          print("Exact verified staged release and storage capacity rechecked")
+          PY
+      - name: Prepare production site and verify PWA build before activation
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          gh repo clone xuebing0229/release-files "$RUNNER_TEMP/release-files"
+          cd "$RUNNER_TEMP/release-files"
+          git fetch origin deploy/internal-pwa prepare/internal-r2
+          git checkout deploy/internal-pwa
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("r2-version.json")
+          if not path.exists():
+              path=Path("version.json")
+          old=json.loads(path.read_text())
+          assert old["channel"]=="internal" and old["build"]==15, "Unexpected existing live version; abort"
+          PY
+          if ! git merge-base --is-ancestor 5287e88f6294340ed4bcc83b4d145c08219b711d HEAD; then
+            git merge --no-edit 5287e88f6294340ed4bcc83b4d145c08219b711d
+          fi
+          cp "$GITHUB_WORKSPACE/r2-version.json" r2-version.json
+          python3 cloudflare-pages-build.py
+          grep -Fq 'https://guild-download.apixb.top/releases/16/' dist/download/index.html
+          git add r2-version.json
+          git commit -m "internal: activate verified 0.2.3 R2 release"
+      - name: Activate and deploy verified release
+        run: |
+          set -euo pipefail
+          python3 tool/internal_r2_release.py activate --manifest r2-version.json
+          git -C "$RUNNER_TEMP/release-files" push origin deploy/internal-pwa
+          python3 tool/internal_r2_release.py prune --manifest r2-version.json
