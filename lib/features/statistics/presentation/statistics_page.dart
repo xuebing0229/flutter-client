@@ -152,13 +152,18 @@ class _StatisticsPageState extends State<StatisticsPage> {
           pendingCount: summary.pendingCount,
           pendingTotal: summary.pendingTotal,
         );
+        // A refund can exceed the original payment. Negative balances still
+        // affect net income, but cannot be slices of the positive balances.
+        final positiveTotal = summary.byPlatform.values
+            .where((value) => value > 0)
+            .fold<double>(0, (sum, value) => sum + value);
         final platforms = _PlatformCategoryCard(
           totals: summary.byPlatform,
-          total: summary.total,
+          total: positiveTotal,
         );
         final distribution = _DistributionCard(
           totals: summary.byPlatform,
-          total: summary.total,
+          total: positiveTotal,
         );
         final trend = _MonthlyChangeCard(
           selectedMonth: _selectedMonth,
@@ -525,7 +530,7 @@ class _DistributionCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '收入分布',
+            totals.values.any((value) => value < 0) ? '收入分布（仅正收入平台）' : '收入分布',
             style: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
@@ -616,10 +621,10 @@ class _MonthlyChangeCard extends StatelessWidget {
         selectedMonth.month - values.length + 1 + i,
       ),
     );
-    final maxValue = values.fold<double>(
-      0,
-      (max, value) => value > max ? value : max,
-    );
+    final high = values.fold<double>(0, math.max);
+    final low = values.fold<double>(0, math.min);
+    final scale = high == low ? 0.0 : 136.0 / (high - low);
+    final zero = 24.0 + high * scale;
 
     return WorkspaceStatsCard(
       child: Column(
@@ -633,7 +638,7 @@ class _MonthlyChangeCard extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           SizedBox(
-            height: 210,
+            height: 220,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -642,7 +647,8 @@ class _MonthlyChangeCard extends StatelessWidget {
                     child: _MonthBar(
                       month: months[i],
                       value: values[i],
-                      maxValue: maxValue,
+                      zero: zero,
+                      scale: scale,
                     ),
                   ),
               ],
@@ -658,38 +664,70 @@ class _MonthBar extends StatelessWidget {
   const _MonthBar({
     required this.month,
     required this.value,
-    required this.maxValue,
+    required this.zero,
+    required this.scale,
   });
 
   final DateTime month;
   final double value;
-  final double maxValue;
+  final double zero;
+  final double scale;
 
   @override
   Widget build(BuildContext context) {
-    final ratio = maxValue <= 0 ? 0.0 : value / maxValue;
-    final barHeight = 135.0 * ratio;
-
+    final theme = Theme.of(context);
+    final negative = value < 0;
+    final height = value.abs() * scale;
+    final top = negative ? zero : zero - height;
+    const radius = Radius.circular(6);
     return Column(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
         SizedBox(
-          height: 28,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              value <= 0 ? '' : '¥${_compactMoney(value)}',
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
-          ),
-        ),
-        const SizedBox(height: 5),
-        Container(
-          width: 24,
-          height: math.max(4, barHeight),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.primary,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+          height: 184,
+          child: Stack(
+            alignment: Alignment.topCenter,
+            children: [
+              Positioned(
+                left: 0,
+                right: 0,
+                top: zero,
+                child: Divider(
+                  height: 1,
+                  color: theme.colorScheme.outlineVariant,
+                ),
+              ),
+              if (value != 0) ...[
+                Positioned(
+                  top: top,
+                  child: Container(
+                    width: 24,
+                    height: height,
+                    decoration: BoxDecoration(
+                      color: negative
+                          ? theme.colorScheme.error
+                          : theme.colorScheme.primary,
+                      borderRadius: negative
+                          ? const BorderRadius.vertical(bottom: radius)
+                          : const BorderRadius.vertical(top: radius),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: negative ? top + height : top - 24,
+                  left: 2,
+                  right: 2,
+                  height: 24,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '¥${_compactMoney(value)}',
+                      style: theme.textTheme.labelSmall,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
         const SizedBox(height: 8),
@@ -773,7 +811,7 @@ Color _platformColor(BuildContext context, int index) {
   const shifts = [0, 64, 137, 204, 258, 314];
   return base
       .withHue((base.hue + shifts[index % shifts.length]) % 360)
-      .withSaturation(base.saturation.clamp(0.38, 0.62))
+      .withSaturation(base.saturation.clamp(0.32, 0.44))
       .withLightness(scheme.brightness == Brightness.dark ? 0.68 : 0.43)
       .toColor();
 }

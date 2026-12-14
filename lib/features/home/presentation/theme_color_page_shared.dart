@@ -224,17 +224,16 @@ class SharedThemeColorPage extends StatelessWidget {
     final clipboard = await Clipboard.getData(Clipboard.kTextPlain);
     if (!context.mounted) return null;
     final initial = clipboard?.text?.trim() ?? '';
-    final controller = TextEditingController(
-      text: initial.startsWith(ThemePaletteTransferCodec.sharePrefix)
-          ? initial
-          : '',
-    );
-    final result = await showDialog<String>(
+    var code = initial.startsWith(ThemePaletteTransferCodec.sharePrefix)
+        ? initial : '';
+    return showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('粘贴配色分享码'),
-        content: TextField(
-          controller: controller,
+        scrollable: true,
+        content: TextFormField(
+          initialValue: code,
+          onChanged: (value) => code = value,
           autofocus: true,
           minLines: 3,
           maxLines: 7,
@@ -247,14 +246,12 @@ class SharedThemeColorPage extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
+                Navigator.of(dialogContext).pop(code.trim()),
             child: const Text('识别'),
           ),
         ],
       ),
     );
-    controller.dispose();
-    return result;
   }
 
   Future<void> _confirmImport(

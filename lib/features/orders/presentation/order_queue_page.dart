@@ -906,13 +906,11 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
     String? title,
     double? initialRefund,
   }) async {
-    final controller = TextEditingController(
-      text: initialRefund == null ? '' : formatMoney(initialRefund),
-    );
+    var input = initialRefund == null ? '' : formatMoney(initialRefund);
     String? errorText;
     var previewRefund = initialRefund ?? 0.0;
 
-    final result = await showDialog<double>(
+    return showDialog<double>(
       context: context,
       builder: (dialogContext) {
         return StatefulBuilder(
@@ -920,6 +918,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
             final finalIncome = order.realIncome - previewRefund;
 
             return AlertDialog(
+              scrollable: true,
               title: Text(title ?? '自定义退款'),
               content: SizedBox(
                 width: 320,
@@ -927,8 +926,8 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    TextField(
-                      controller: controller,
+                    TextFormField(
+                      initialValue: input,
                       autofocus: true,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
@@ -940,6 +939,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                         errorText: errorText,
                       ),
                       onChanged: (value) {
+                        input = value;
                         final parsed = double.tryParse(value.trim());
                         setDialogState(() {
                           errorText = null;
@@ -980,7 +980,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                 ),
                 FilledButton(
                   onPressed: () {
-                    final raw = controller.text.trim();
+                    final raw = input.trim();
                     final parsed = double.tryParse(raw);
                     if (parsed == null || !parsed.isFinite || parsed < 0) {
                       setDialogState(() {
@@ -999,8 +999,6 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
       },
     );
 
-    controller.dispose();
-    return result;
   }
 
   Future<String?> _pickTerminationNode(

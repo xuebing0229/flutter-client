@@ -35,6 +35,45 @@ FinishedProduct product(List<DateTime> sales) => FinishedProduct(
 );
 
 void main() {
+  testWidgets('refund losses stay in net income without inflating the donut', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1024, 1100));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final now = DateTime.now();
+    final orders = OrderStore()
+      ..replaceAll([
+        order('refund', now).copyWith(
+          isArchived: true,
+          settledAt: now,
+          settledIncome: -180,
+          archiveOutcome: OrderArchiveOutcome.terminated,
+        ),
+        order('paid', now).copyWith(
+          isArchived: true,
+          settledAt: now,
+          settledIncome: 100,
+          platform: CommissionPlatform.mihuashi,
+        ),
+      ]);
+    final products = ProductStore();
+    addTearDown(orders.dispose);
+    addTearDown(products.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatisticsPage(store: orders, productStore: products),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('¥ -80.00'), findsNWidgets(2));
+    expect(find.text('¥-80'), findsOneWidget);
+    expect(find.textContaining('100.0%'), findsOneWidget);
+    expect(find.text('收入分布（仅正收入平台）'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('search scope remains visible after clearing the query', (
     tester,
   ) async {

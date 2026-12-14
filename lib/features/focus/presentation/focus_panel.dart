@@ -298,30 +298,23 @@ class _FocusPanelState extends State<FocusPanel> {
   }
 
   List<_FocusGroup> _groups(List<FocusSession> sessions) {
-    final map = <String, List<FocusSession>>{};
+    final map = <String?, _FocusGroup>{};
     for (final session in sessions) {
-      final key = session.orderId ?? '__free__';
-      map.putIfAbsent(key, () => <FocusSession>[]).add(session);
+      final group = map.putIfAbsent(session.orderId, () => _FocusGroup(session));
+      group.count++;
+      group.totalDuration += session.durationAt();
+      if (session.startedAt.isAfter(group.latest.startedAt)) group.latest = session;
     }
-
-    final groups = <_FocusGroup>[
-      for (final entry in map.entries)
-        _FocusGroup(
-          orderId: entry.key == '__free__' ? null : entry.key,
-          label: entry.key == '__free__'
-              ? '自由专注'
-              : (_orderById(entry.key)?.title ??
-                  entry.value.first.orderTitleSnapshot ??
-                  '已删除排单'),
-          sessions: entry.value,
-        ),
-    ];
+    final groups = map.values.toList();
+    for (final group in groups) {
+      group.label = _targetLabel(group.latest);
+    }
     groups.sort((a, b) {
       final comparison = switch (_groupSortField) {
         _FocusGroupSortField.totalDuration =>
           a.totalDuration.compareTo(b.totalDuration),
         _FocusGroupSortField.sessionCount =>
-          a.sessions.length.compareTo(b.sessions.length),
+          a.count.compareTo(b.count),
         _FocusGroupSortField.recentFocus =>
           a.mostRecentStartedAt.compareTo(b.mostRecentStartedAt),
       };
@@ -941,24 +934,14 @@ class _FocusTarget {
 }
 
 class _FocusGroup {
-  _FocusGroup({
-    required this.orderId,
-    required this.label,
-    required this.sessions,
-  });
+  _FocusGroup(this.latest);
 
-  final String? orderId;
-  final String label;
-  final List<FocusSession> sessions;
-
-  late final Duration totalDuration = sessions.fold<Duration>(
-        Duration.zero,
-        (total, session) => total + session.durationAt(),
-      );
-
-  late final DateTime mostRecentStartedAt = sessions
-      .map((session) => session.startedAt)
-      .reduce((left, right) => left.isAfter(right) ? left : right);
+  FocusSession latest;
+  String? get orderId => latest.orderId;
+  DateTime get mostRecentStartedAt => latest.startedAt;
+  late final String label;
+  int count = 0;
+  Duration totalDuration = Duration.zero;
 }
 
 class _RangeButton extends StatelessWidget {
@@ -1104,7 +1087,7 @@ class _GroupTile extends StatelessWidget {
         ),
         title: Text(group.label),
         subtitle: Text(
-          '${group.sessions.length} 次专注 · 最近 $recentText',
+          '${group.count} 次专注 · 最近 $recentText',
           maxLines: 1,
         ),
         trailing: Row(

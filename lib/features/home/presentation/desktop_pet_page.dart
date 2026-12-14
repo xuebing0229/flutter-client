@@ -150,49 +150,19 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
   Future<String?> _askName({
     required String title,
     String initialValue = '',
-  }) async {
-    final controller = TextEditingController(text: initialValue);
-    try {
-      return await showDialog<String>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(title),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            maxLength: 40,
-            decoration: const InputDecoration(
-              labelText: '桌宠预设名称',
-              hintText: '给这个预设起个名字',
-            ),
-            onSubmitted: (value) {
-              final normalized = value.trim();
-              if (normalized.isNotEmpty) {
-                Navigator.of(dialogContext).pop(normalized);
-              }
-            },
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final normalized = controller.text.trim();
-                if (normalized.isNotEmpty) {
-                  Navigator.of(dialogContext).pop(normalized);
-                }
-              },
-              child: const Text('确定'),
-            ),
-          ],
-        ),
-      );
-    } finally {
-      controller.dispose();
-    }
-  }
+  }) => showNameInputDialog(
+    context: context,
+    title: title,
+    initialValue: initialValue,
+    maxLength: 40,
+    confirmLabel: '确定',
+    submitOnDone: true,
+    requireNonEmpty: true,
+    decoration: const InputDecoration(
+      labelText: '桌宠预设名称',
+      hintText: '给这个预设起个名字',
+    ),
+  );
 
   Future<void> _createPreset() async {
     final name = await _askName(title: '新建桌宠预设');
