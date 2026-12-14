@@ -1,0 +1,47 @@
+name: Diagnose R2 download domain
+on:
+  push:
+    branches: [prepare/internal-r2]
+    paths: ['.github/workflows/r2-domain-diagnose.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.R2_ACCOUNT_ID }}
+    steps:
+      - name: Inspect scoped Cloudflare configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          api=https://api.cloudflare.com/client/v4
+          host=guild-download.apixb.top
+          worker=adventurers-guild-download
+          get() { curl -sS --max-time 30 -H "Authorization: Bearer $CF_TOKEN" "$api/$1"; }
+          get "accounts/$CF_ACCOUNT/workers/domains?hostname=$host" > domains.json
+          jq '{success,errors,result:[.result[]? | {hostname,service,environment}]}' domains.json
+          get "accounts/$CF_ACCOUNT/workers/scripts/$worker/settings" | jq '{success,errors,result:{usage_model:.result.usage_model,bindings:[.result.bindings[]? | {name,type,bucket_name}]}}'
+          get "accounts/$CF_ACCOUNT/subscriptions" | jq '{success,errors,result:[.result[]? | {rate_plan:.rate_plan.public_name,frequency,state}]}'
+          get "accounts/$CF_ACCOUNT/r2/buckets/adventurers-guild-releases" | jq '{success,errors,result:{name:.result.name,storage_class:.result.storage_class}}'
+          get "accounts/$CF_ACCOUNT/r2/buckets/adventurers-guild-releases/domains/managed" | jq '{success,errors,result:{enabled:.result.enabled}}'
+          get "accounts/$CF_ACCOUNT/r2/buckets/adventurers-guild-releases/domains/custom" | jq '{success,errors,result:[.result.domains[]? | {domain,enabled}]}'
+          get "zones?name=apixb.top" > zone.json
+          jq '{success,errors,result:[.result[]? | {name,status}]}' zone.json
+          zone=$(jq -r '.result[0].id // empty' zone.json)
+          if [[ -n "$zone" ]]; then
+            get "zones/$zone/dns_records?name=$host" | jq '{success,errors,result:[.result[]? | {name,type,proxied}]}'
+            get "zones/$zone/rulesets" | jq '{success,errors,result:[.result[]? | {phase,kind,name}]}'
+          fi
+          curl -sS --max-time 20 -D headers.txt -o body.txt "https://$host/health" || true
+          grep -iE '^(HTTP/|server:|cf-ray:|cf-mitigated:|content-type:)' headers.txt || true
+          python3 - <<'PY'
+          import re
+          s=open('body.txt').read()[:100000]
+          print('Health body:', 'expected' if s=='guild-r2-v1' else 'unexpected')
+          for p in [r'<title>(.*?)</title>',r'Error\s+\d{3,5}',r'Access denied',r'Attention Required',r'Just a moment']:
+              print(re.findall(p,s,re.I)[:3])
+          PY
