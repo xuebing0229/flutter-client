@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'money.dart';
 import '../../../core/user_error_message.dart';
 import 'package:flutter/rendering.dart';
 
@@ -109,8 +110,7 @@ class AnnualReceiptData {
     final entries = <AnnualReceiptEntry>[];
 
     for (final order in orders) {
-      if (!order.isArchived) continue;
-      final date = order.settledAt ?? order.completedAt;
+      final date = order.incomeDate;
       if (date == null ||
           date.year != year ||
           order.clientName.trim().toLowerCase() != normalizedClient) {
@@ -388,7 +388,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
           _ReceiptEditableSpec(
             id: 'annual.entry.$index.amount',
             name: '第 ${index + 1} 条金额',
-            defaultText: '¥ ${_money(data.entries[index].amount)}',
+            defaultText: '¥ ${formatMoney(data.entries[index].amount)}',
             defaultFontSize: 14,
           ),
         ],
@@ -401,7 +401,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
         _ReceiptEditableSpec(
           id: 'annual.total.value',
           name: '总额内容',
-          defaultText: '¥ ${_money(data.total)}',
+          defaultText: '¥ ${formatMoney(data.total)}',
           defaultFontSize: 22,
         ),
         const _ReceiptEditableSpec(
@@ -466,7 +466,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
       _ReceiptEditableSpec(
         id: 'base.value',
         name: '基础价格内容',
-        defaultText: '¥ ${_money(data.basePrice)}',
+        defaultText: '¥ ${formatMoney(data.basePrice)}',
         defaultFontSize: 14,
       ),
       for (var index = 0; index < data.pricingAdjustments.length; index++) ...[
@@ -493,7 +493,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
         _ReceiptEditableSpec(
           id: 'priced.value',
           name: '加价后内容',
-          defaultText: '¥ ${_money(pricedBase)}',
+          defaultText: '¥ ${formatMoney(pricedBase)}',
           defaultFontSize: 14,
         ),
       ],
@@ -507,7 +507,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
         _ReceiptEditableSpec(
           id: 'supplement.value',
           name: '补款内容',
-          defaultText: '+¥ ${_money(data.supplementAmount)}',
+          defaultText: '+¥ ${formatMoney(data.supplementAmount)}',
           defaultFontSize: 14,
         ),
         if (data.supplementPricingEnabled) ...[
@@ -520,7 +520,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
           _ReceiptEditableSpec(
             id: 'supplementPriced.value',
             name: '补款加价后内容',
-            defaultText: '+¥ ${_money(data.pricedSupplementAmount)}',
+            defaultText: '+¥ ${formatMoney(data.pricedSupplementAmount)}',
             defaultFontSize: 14,
           ),
         ],
@@ -535,7 +535,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
         _ReceiptEditableSpec(
           id: 'deduction.value',
           name: '减款内容',
-          defaultText: '-¥ ${_money(data.deductionAmount)}',
+          defaultText: '-¥ ${formatMoney(data.deductionAmount)}',
           defaultFontSize: 14,
         ),
       ],
@@ -548,7 +548,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
       _ReceiptEditableSpec(
         id: 'total.value',
         name: '合计内容',
-        defaultText: '¥ ${_money(data.total)}',
+        defaultText: '¥ ${formatMoney(data.total)}',
         defaultFontSize: 22,
       ),
       const _ReceiptEditableSpec(
@@ -1293,7 +1293,7 @@ class _AnnualReceiptPaper extends StatelessWidget {
               Text(
                 content.text(
                   'annual.total.value',
-                  '¥ ${_money(data.total)}',
+                  '¥ ${formatMoney(data.total)}',
                 ),
                 style: TextStyle(
                   color: fontColor,
@@ -1368,7 +1368,7 @@ class _AnnualReceiptEntryRow extends StatelessWidget {
               Text(
                 content.text(
                   '$prefix.amount',
-                  '¥ ${_money(entry.amount)}',
+                  '¥ ${formatMoney(entry.amount)}',
                 ),
                 style: TextStyle(
                   fontSize: content.fontSize('$prefix.amount', 14),
@@ -1447,7 +1447,7 @@ class _ReceiptPaper extends StatelessWidget {
             labelId: 'base.label',
             label: '基础价格',
             valueId: 'base.value',
-            value: '¥ ${_money(data.basePrice)}',
+            value: '¥ ${formatMoney(data.basePrice)}',
           ),
           for (var index = 0; index < data.pricingAdjustments.length; index++)
             pair(
@@ -1461,21 +1461,21 @@ class _ReceiptPaper extends StatelessWidget {
               labelId: 'priced.label',
               label: '加价后',
               valueId: 'priced.value',
-              value: '¥ ${_money(pricedBase)}',
+              value: '¥ ${formatMoney(pricedBase)}',
             ),
           if (data.supplementAmount != 0) ...[
             pair(
               labelId: 'supplement.label',
               label: data.supplementPricingEnabled ? '补款原额' : '补款',
               valueId: 'supplement.value',
-              value: '+¥ ${_money(data.supplementAmount)}',
+              value: '+¥ ${formatMoney(data.supplementAmount)}',
             ),
             if (data.supplementPricingEnabled)
               pair(
                 labelId: 'supplementPriced.label',
                 label: '补款加价后',
                 valueId: 'supplementPriced.value',
-                value: '+¥ ${_money(data.pricedSupplementAmount)}',
+                value: '+¥ ${formatMoney(data.pricedSupplementAmount)}',
               ),
           ],
           if (data.deductionAmount != 0)
@@ -1483,7 +1483,7 @@ class _ReceiptPaper extends StatelessWidget {
               labelId: 'deduction.label',
               label: '减款',
               valueId: 'deduction.value',
-              value: '-¥ ${_money(data.deductionAmount)}',
+              value: '-¥ ${formatMoney(data.deductionAmount)}',
             ),
           const SizedBox(height: 14),
           _DashedDivider(color: fontColor),
@@ -1502,7 +1502,7 @@ class _ReceiptPaper extends StatelessWidget {
               Text(
                 content.text(
                   'total.value',
-                  '¥ ${_money(data.total)}',
+                  '¥ ${formatMoney(data.total)}',
                 ),
                 style: TextStyle(
                   fontSize: content.fontSize('total.value', 22),
@@ -1593,9 +1593,4 @@ class _DashedDividerPainter extends CustomPainter {
   @override
   bool shouldRepaint(_DashedDividerPainter oldDelegate) =>
       oldDelegate.color != color;
-}
-
-String _money(double value) {
-  if (value == value.roundToDouble()) return value.toStringAsFixed(0);
-  return value.toStringAsFixed(2);
 }

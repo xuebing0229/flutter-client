@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../shared/presentation/money.dart';
 
 import '../../shared/presentation/summary_card_widgets.dart';
 import '../domain/finished_product.dart';
@@ -203,7 +204,7 @@ class ProductSummaryCard extends StatelessWidget {
                 icon: Icons.payments_outlined,
                 label: product.price == 0
                     ? '未定价'
-                    : '实收 ¥ ${formatProductPrice(product.realIncome)}',
+                    : '实收 ¥ ${formatMoney(product.realIncome)}',
                 compact: compact,
               ),
               if (onMarkSold != null) ...[
@@ -223,11 +224,6 @@ class ProductSummaryCard extends StatelessWidget {
   }
 }
 
-String formatProductPrice(double value) {
-  return value == value.roundToDouble()
-      ? value.toStringAsFixed(0)
-      : value.toStringAsFixed(2);
-}
 
 String _formatSaleTime(DateTime value) {
   String two(int number) => number.toString().padLeft(2, '0');

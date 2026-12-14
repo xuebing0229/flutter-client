@@ -9,7 +9,7 @@ import '../../shared/presentation/layout_spacing.dart';
 
 import '../../orders/domain/queue_order.dart';
 import '../../orders/state/order_store.dart';
-import '../../products/domain/finished_product.dart';
+import '../domain/income_summary.dart';
 import '../../products/state/product_store.dart';
 
 class StatisticsPage extends StatefulWidget {
@@ -36,79 +36,6 @@ class _StatisticsPageState extends State<StatisticsPage> {
     _selectedMonth = DateTime(now.year, now.month);
   }
 
-  List<QueueOrder> _incomeOrdersFor(DateTime month) {
-    return widget.store.orders.where((order) {
-      final incomeAt = _incomeDate(order);
-      return order.isArchived &&
-          incomeAt != null &&
-          incomeAt.year == month.year &&
-          incomeAt.month == month.month;
-    }).toList();
-  }
-
-  List<FinishedProduct> _productSalesFor(DateTime month) {
-    final sales = <FinishedProduct>[];
-    for (final product in widget.productStore.products) {
-      for (final soldAt in product.saleRecords) {
-        if (_sameMonth(soldAt, month)) sales.add(product);
-      }
-    }
-    return sales;
-  }
-
-  List<QueueOrder> _pendingOrdersFor(DateTime month) {
-    return widget.store.orders.where((order) {
-      final deadline = order.deadline;
-      return !order.isArchived &&
-          !order.isCompleted &&
-          deadline != null &&
-          deadline.year == month.year &&
-          deadline.month == month.month;
-    }).toList();
-  }
-
-  double _yearTotal(int year) {
-    var total = widget.store.orders.where((order) {
-      final incomeAt = _incomeDate(order);
-      return order.isArchived && incomeAt != null && incomeAt.year == year;
-    }).fold<double>(0, (sum, order) => sum + order.settlementIncome);
-
-    for (final product in widget.productStore.products) {
-      final count =
-          product.saleRecords.where((soldAt) => soldAt.year == year).length;
-      total += product.realIncome * count;
-    }
-    return total;
-  }
-
-  double _totalFor(DateTime month) {
-    final orderIncome = _incomeOrdersFor(month).fold<double>(
-      0,
-      (sum, order) => sum + order.settlementIncome,
-    );
-    final productIncome = _productSalesFor(month).fold<double>(
-      0,
-      (sum, product) => sum + product.realIncome,
-    );
-    return orderIncome + productIncome;
-  }
-
-  Map<CommissionPlatform, double> _platformTotals(DateTime month) {
-    final result = <CommissionPlatform, double>{};
-
-    for (final order in _incomeOrdersFor(month)) {
-      final platform = _statisticsPlatform(order.platform);
-      result[platform] = (result[platform] ?? 0) + order.settlementIncome;
-    }
-
-    for (final product in _productSalesFor(month)) {
-      final platform = _statisticsPlatform(product.platform);
-      result[platform] = (result[platform] ?? 0) + product.realIncome;
-    }
-
-    return result;
-  }
-
   Future<void> _pickMonth() async {
     var year = _selectedMonth.year;
     var month = _selectedMonth.month;
@@ -118,6 +45,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
       builder: (context) {
         return AlertDialog(
           title: const Text('选择月份'),
+          scrollable: true,
           content: StatefulBuilder(
             builder: (context, setDialogState) {
               return SizedBox(
@@ -137,9 +65,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                           child: Text(
                             '$year 年',
                             textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                            ),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
                         IconButton(
@@ -151,28 +77,34 @@ class _StatisticsPageState extends State<StatisticsPage> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: 12,
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 3,
-                        childAspectRatio: 2.15,
-                        crossAxisSpacing: 8,
-                        mainAxisSpacing: 8,
+                    for (var row = 0; row < 4; row++)
+                      Row(
+                        children: [
+                          for (
+                            var value = row * 3 + 1;
+                            value <= row * 3 + 3;
+                            value++
+                          )
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.all(2),
+                                child: ChoiceChip(
+                                  showCheckmark: false,
+                                  labelPadding: EdgeInsets.zero,
+                                  label: Center(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text('$value 月'),
+                                    ),
+                                  ),
+                                  selected: month == value,
+                                  onSelected: (_) =>
+                                      setDialogState(() => month = value),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-                      itemBuilder: (context, index) {
-                        final value = index + 1;
-                        return ChoiceChip(
-                          label: Text('$value 月'),
-                          selected: month == value,
-                          onSelected: (_) {
-                            setDialogState(() => month = value);
-                          },
-                        );
-                      },
-                    ),
                   ],
                 ),
               );
@@ -202,69 +134,84 @@ class _StatisticsPageState extends State<StatisticsPage> {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: Listenable.merge([
-        widget.store,
-        widget.productStore,
-      ]),
+      animation: Listenable.merge([widget.store, widget.productStore]),
       builder: (context, _) {
-        final monthOrders = _incomeOrdersFor(_selectedMonth);
-        final monthSales = _productSalesFor(_selectedMonth);
-        final total = _totalFor(_selectedMonth);
-        final platformTotals = _platformTotals(_selectedMonth);
-        final pendingOrders = _pendingOrdersFor(_selectedMonth);
-        final pendingThisMonth = pendingOrders.fold<double>(
-          0,
-          (sum, order) => sum + order.realIncome,
+        final summary = IncomeSummary(
+          _selectedMonth,
+          widget.store.orders,
+          widget.productStore.products,
         );
-        final yearTotal = _yearTotal(_selectedMonth.year);
-
-        return ListView(
-          padding: AppLayoutSpacing.tabScrollPadding(
-            left: 14,
-            top: 12,
-            right: 14,
-          ),
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                onPressed: _pickMonth,
-                icon: const Icon(Icons.calendar_month_outlined, size: 18),
-                label: Text(
-                  '${_selectedMonth.year}年${_selectedMonth.month}月',
-                ),
+        final year = _PeriodOverviewCard(
+          yearIncome: summary.yearTotal,
+          year: _selectedMonth.year,
+        );
+        final month = _SummaryCard(
+          month: _selectedMonth,
+          incomeCount: summary.incomeCount,
+          incomeTotal: summary.total,
+          pendingCount: summary.pendingCount,
+          pendingTotal: summary.pendingTotal,
+        );
+        final platforms = _PlatformCategoryCard(
+          totals: summary.byPlatform,
+          total: summary.total,
+        );
+        final distribution = _DistributionCard(
+          totals: summary.byPlatform,
+          total: summary.total,
+        );
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final wide =
+                constraints.maxWidth >= 840 &&
+                MediaQuery.textScalerOf(context).scale(16) <= 20;
+            return ListView(
+              padding: AppLayoutSpacing.tabScrollPadding(
+                left: 14,
+                top: 12,
+                right: 14,
               ),
-            ),
-            const SizedBox(height: 10),
-            _PeriodOverviewCard(
-              yearIncome: yearTotal,
-              year: _selectedMonth.year,
-            ),
-            const SizedBox(height: 12),
-            _SummaryCard(
-              month: _selectedMonth,
-              incomeCount: monthOrders.length + monthSales.length,
-              incomeTotal: total,
-              pendingCount: pendingOrders.length,
-              pendingTotal: pendingThisMonth,
-            ),
-            const SizedBox(height: 12),
-            _PlatformCategoryCard(
-              totals: platformTotals,
-              total: total,
-            ),
-            const SizedBox(height: 12),
-            _DistributionCard(
-              totals: platformTotals,
-              total: total,
-            ),
-            const SizedBox(height: 12),
-            _MonthlyChangeCard(
-              selectedMonth: _selectedMonth,
-              store: widget.store,
-              productStore: widget.productStore,
-            ),
-          ],
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: _pickMonth,
+                    icon: const Icon(Icons.calendar_month_outlined, size: 18),
+                    label: Text(
+                      '${_selectedMonth.year}年${_selectedMonth.month}月',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (wide)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          children: [year, const SizedBox(height: 12), month],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(child: distribution),
+                    ],
+                  )
+                else ...[
+                  year,
+                  const SizedBox(height: 12),
+                  month,
+                ],
+                const SizedBox(height: 12),
+                platforms,
+                if (!wide) ...[const SizedBox(height: 12), distribution],
+                const SizedBox(height: 12),
+                _MonthlyChangeCard(
+                  selectedMonth: _selectedMonth,
+                  values: summary.trend,
+                ),
+              ],
+            );
+          },
         );
       },
     );
@@ -272,10 +219,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
 }
 
 class _PeriodOverviewCard extends StatelessWidget {
-  const _PeriodOverviewCard({
-    required this.yearIncome,
-    required this.year,
-  });
+  const _PeriodOverviewCard({required this.yearIncome, required this.year});
 
   final double yearIncome;
   final int year;
@@ -313,9 +257,9 @@ class _PeriodMetric extends StatelessWidget {
             Flexible(
               child: Text(
                 label,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
               ),
             ),
             const SizedBox(width: 4),
@@ -328,9 +272,9 @@ class _PeriodMetric extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: Text(
             '¥ ${_money(value)}',
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w900,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900),
           ),
         ),
       ],
@@ -385,10 +329,16 @@ class _SummaryCard extends StatelessWidget {
               ],
             ),
           ),
-          Text(
-            '¥ ${_money(amount)}',
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w900,
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(
+                '¥ ${_money(amount)}',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
             ),
           ),
         ],
@@ -406,16 +356,9 @@ class _SummaryCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          metricRow(
-            label: '已收入',
-            count: incomeCount,
-            amount: incomeTotal,
-          ),
+          metricRow(label: '已收入', count: incomeCount, amount: incomeTotal),
           const SizedBox(height: 12),
-          Divider(
-            height: 1,
-            color: theme.colorScheme.outlineVariant,
-          ),
+          Divider(height: 1, color: theme.colorScheme.outlineVariant),
           const SizedBox(height: 12),
           metricRow(
             label: '待收入',
@@ -430,10 +373,7 @@ class _SummaryCard extends StatelessWidget {
 }
 
 class _PlatformCategoryCard extends StatelessWidget {
-  const _PlatformCategoryCard({
-    required this.totals,
-    required this.total,
-  });
+  const _PlatformCategoryCard({required this.totals, required this.total});
 
   final Map<CommissionPlatform, double> totals;
   final double total;
@@ -446,9 +386,9 @@ class _PlatformCategoryCard extends StatelessWidget {
         children: [
           Text(
             '收入分类',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 14),
           if (totals.isEmpty)
@@ -506,11 +446,7 @@ class _PlatformIncomeRow extends StatelessWidget {
         CircleAvatar(
           radius: 18,
           backgroundColor: color.withValues(alpha: 0.12),
-          child: Icon(
-            Icons.sell_outlined,
-            size: 18,
-            color: color,
-          ),
+          child: Icon(Icons.sell_outlined, size: 18, color: color),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -537,8 +473,9 @@ class _PlatformIncomeRow extends StatelessWidget {
                   value: ratio,
                   minHeight: 5,
                   color: color,
-                  backgroundColor:
-                      Theme.of(context).colorScheme.surfaceContainerHighest,
+                  backgroundColor: Theme.of(
+                    context,
+                  ).colorScheme.surfaceContainerHighest,
                 ),
               ),
             ],
@@ -550,10 +487,7 @@ class _PlatformIncomeRow extends StatelessWidget {
 }
 
 class _DistributionCard extends StatelessWidget {
-  const _DistributionCard({
-    required this.totals,
-    required this.total,
-  });
+  const _DistributionCard({required this.totals, required this.total});
 
   final Map<CommissionPlatform, double> totals;
   final double total;
@@ -582,9 +516,9 @@ class _DistributionCard extends StatelessWidget {
         children: [
           Text(
             '收入分布',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 18),
           Center(
@@ -595,15 +529,14 @@ class _DistributionCard extends StatelessWidget {
                 painter: _DonutPainter(
                   items: active,
                   total: total,
-                  emptyColor:
-                      Theme.of(context).colorScheme.surfaceContainerHighest,
+                  emptyColor: Theme.of(
+                    context,
+                  ).colorScheme.surfaceContainerHighest,
                 ),
                 child: Center(
                   child: Text(
                     total <= 0 ? '暂无收入' : '¥${_money(total)}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                    ),
+                    style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
               ),
@@ -619,8 +552,7 @@ class _DistributionCard extends StatelessWidget {
             )
           else
             ...active.map((item) {
-              final percent =
-                  total <= 0 ? 0.0 : item.amount / total * 100;
+              final percent = total <= 0 ? 0.0 : item.amount / total * 100;
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(
@@ -655,45 +587,19 @@ class _DistributionCard extends StatelessWidget {
 }
 
 class _MonthlyChangeCard extends StatelessWidget {
-  const _MonthlyChangeCard({
-    required this.selectedMonth,
-    required this.store,
-    required this.productStore,
-  });
-
+  const _MonthlyChangeCard({required this.selectedMonth, required this.values});
   final DateTime selectedMonth;
-  final OrderStore store;
-  final ProductStore productStore;
+  final List<double> values;
 
   @override
   Widget build(BuildContext context) {
     final months = List.generate(
-      5,
-      (index) => DateTime(
+      values.length,
+      (i) => DateTime(
         selectedMonth.year,
-        selectedMonth.month - 4 + index,
+        selectedMonth.month - values.length + 1 + i,
       ),
     );
-
-    final values = months.map((month) {
-      final orderIncome = store.orders.where((order) {
-        final incomeAt = _incomeDate(order);
-        return order.isArchived &&
-            incomeAt != null &&
-            _sameMonth(incomeAt, month);
-      }).fold<double>(0, (sum, order) => sum + order.settlementIncome);
-
-      var productIncome = 0.0;
-      for (final product in productStore.products) {
-        final saleCount = product.saleRecords
-            .where((soldAt) => _sameMonth(soldAt, month))
-            .length;
-        productIncome += product.realIncome * saleCount;
-      }
-
-      return orderIncome + productIncome;
-    }).toList();
-
     final maxValue = values.fold<double>(
       0,
       (max, value) => value > max ? value : max,
@@ -705,9 +611,9 @@ class _MonthlyChangeCard extends StatelessWidget {
         children: [
           Text(
             '收入月度变化',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 20),
           SizedBox(
@@ -767,15 +673,19 @@ class _MonthBar extends StatelessWidget {
           height: math.max(4, barHeight),
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.primary,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(6),
-            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
           ),
         ),
         const SizedBox(height: 8),
-        Text(
-          '${month.year}.${month.month}',
-          style: Theme.of(context).textTheme.labelSmall,
+        SizedBox(
+          height: 28,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '${month.year}.${month.month}',
+              style: Theme.of(context).textTheme.labelSmall,
+            ),
+          ),
         ),
       ],
     );
@@ -817,13 +727,7 @@ class _DonutPainter extends CustomPainter {
 
     if (total <= 0 || items.isEmpty) {
       basePaint.color = emptyColor;
-      canvas.drawArc(
-        arcRect,
-        -math.pi / 2,
-        math.pi * 2,
-        false,
-        basePaint,
-      );
+      canvas.drawArc(arcRect, -math.pi / 2, math.pi * 2, false, basePaint);
       return;
     }
 
@@ -831,13 +735,7 @@ class _DonutPainter extends CustomPainter {
     for (final item in items) {
       final sweep = item.amount / total * math.pi * 2;
       basePaint.color = item.color;
-      canvas.drawArc(
-        arcRect,
-        start,
-        sweep,
-        false,
-        basePaint,
-      );
+      canvas.drawArc(arcRect, start, sweep, false, basePaint);
       start += sweep;
     }
   }
@@ -872,20 +770,4 @@ String _compactMoney(double value) {
     return value.toStringAsFixed(0);
   }
   return value.toStringAsFixed(1);
-}
-
-
-DateTime? _incomeDate(QueueOrder order) {
-  return order.settledAt ?? order.completedAt;
-}
-
-bool _sameMonth(DateTime value, DateTime month) {
-  return value.year == month.year && value.month == month.month;
-}
-
-
-CommissionPlatform _statisticsPlatform(CommissionPlatform platform) {
-  return platform == CommissionPlatform.archivedOffline
-      ? CommissionPlatform.offline
-      : platform;
 }

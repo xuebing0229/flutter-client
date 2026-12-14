@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../shared/presentation/money.dart';
 import '../../../core/portability/storage_byte_format.dart';
 
 import '../../../core/features/app_feature_store.dart';
@@ -88,8 +89,8 @@ class _ArchivePageState extends State<ArchivePage> {
     if (outcome == OrderArchiveOutcome.terminated) {
       final refund = order.customRefundAmount;
       if (refund != null) {
-        return '中止合作 · 自定义退款 ¥${_money(refund)}'
-            ' · 最终收入 ¥${_money(order.settlementIncome)}\n'
+        return '中止合作 · 自定义退款 ¥${formatMoney(refund)}'
+            ' · 最终收入 ¥${formatMoney(order.settlementIncome)}\n'
             '关闭后恢复到正常订单列表';
       }
 
@@ -97,41 +98,18 @@ class _ArchivePageState extends State<ArchivePage> {
       final nodeText = node == null
           ? ''
           : ' · ${node.name} ${node.progressPercent}%';
-      return '中止合作$nodeText · 最终收入 ¥${_money(order.settlementIncome)}\n'
+      return '中止合作$nodeText · 最终收入 ¥${formatMoney(order.settlementIncome)}\n'
           '关闭后恢复到正常订单列表';
     }
 
     if (outcome == OrderArchiveOutcome.successful) {
-      return '顺利结算 · 最终收入 ¥${_money(order.settlementIncome)}\n'
+      return '顺利结算 · 最终收入 ¥${formatMoney(order.settlementIncome)}\n'
           '关闭后恢复到正常订单列表';
     }
 
     return '关闭后恢复到正常订单列表';
   }
 
-  String _money(double value) {
-    return value == value.roundToDouble()
-        ? value.toStringAsFixed(0)
-        : value.toStringAsFixed(2);
-  }
-
-  DateTime? _orderArchiveTime(QueueOrder order) {
-    return order.settledAt ?? order.completedAt;
-  }
-
-  bool _insideRange(DateTime value, DateTimeRange range) {
-    final start = DateTime(
-      range.start.year,
-      range.start.month,
-      range.start.day,
-    );
-    final endExclusive = DateTime(
-      range.end.year,
-      range.end.month,
-      range.end.day,
-    ).add(const Duration(days: 1));
-    return !value.isBefore(start) && value.isBefore(endExclusive);
-  }
 
   String _formatDate(DateTime date) {
     String two(int value) => value.toString().padLeft(2, '0');
@@ -160,25 +138,26 @@ class _ArchivePageState extends State<ArchivePage> {
     );
     if (range == null || !mounted) return;
 
+    final start = DateUtils.dateOnly(range.start);
+    final endExclusive = DateUtils.addDaysToDate(range.end, 1);
+    bool inRange(DateTime? date) =>
+        date != null && !date.isBefore(start) && date.isBefore(endExclusive);
+
     final orders = <QueueOrder>[
       for (final order in widget.orderStore.orders)
-        if (order.isArchived &&
-            _orderArchiveTime(order) != null &&
-            _insideRange(_orderArchiveTime(order)!, range))
+        if (inRange(order.incomeDate))
           order,
     ];
     final products = <FinishedProduct>[
       for (final product in widget.productStore.products)
-        if (product.isArchived &&
-            product.archivedAt != null &&
-            _insideRange(product.archivedAt!, range))
+        if (product.isArchived && inRange(product.archivedAt))
           product,
     ];
     final undatedLegacyOrders = widget.orderStore.orders
         .where(
           (order) =>
               order.isArchived &&
-              _orderArchiveTime(order) == null,
+              order.incomeDate == null,
         )
         .length;
     final undatedLegacyProducts = widget.productStore.products
@@ -247,8 +226,8 @@ class _ArchivePageState extends State<ArchivePage> {
         for (final snapshot in orders)
           if (widget.orderStore.contains(snapshot.id))
             if (widget.orderStore.byId(snapshot.id).isArchived &&
-                _orderArchiveTime(widget.orderStore.byId(snapshot.id)) ==
-                    _orderArchiveTime(snapshot))
+                widget.orderStore.byId(snapshot.id).incomeDate ==
+                    snapshot.incomeDate)
               snapshot.id,
       };
       final currentProductIds = <String>{

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../shared/presentation/money.dart';
 
 import '../../shared/presentation/summary_card_widgets.dart';
 import '../../shared/presentation/spotlight_guide.dart';
@@ -294,7 +295,7 @@ class OrderSummaryCard extends StatelessWidget {
               SizedBox(height: compact ? 7 : 9),
               SummaryMetaItem(
                 icon: Icons.payments_outlined,
-                label: '实收 ¥ ${_formatMoney(order.realIncome)}',
+                label: '实收 ¥ ${formatMoney(order.realIncome)}',
                 compact: compact,
               ),
               if (showNodeProgress) ...[
@@ -745,11 +746,6 @@ class _OrderDeadlineStatusBadgeState extends State<OrderDeadlineStatusBadge> {
   }
 }
 
-String _formatMoney(double value) {
-  return value == value.roundToDouble()
-      ? value.toStringAsFixed(0)
-      : value.toStringAsFixed(2);
-}
 
 Widget _buildCompactOrderHeader(
   BuildContext context,

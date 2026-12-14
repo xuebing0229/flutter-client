@@ -93,7 +93,7 @@ class _CollectionSearchFieldState extends State<CollectionSearchField> {
                             ? const Icon(Icons.check_rounded, size: 19)
                             : null,
                       ),
-                      Text(option.label),
+                      Flexible(child: Text(option.label)),
                     ],
                   ),
                 ),
@@ -112,80 +112,6 @@ class _CollectionSearchFieldState extends State<CollectionSearchField> {
         builder: (context) {
           final style = GuildStyleTheme.of(context);
           final colors = Theme.of(context).colorScheme;
-          final suffix = _buildSuffix();
-
-          InputDecoration decoration({
-            required BorderRadius radius,
-            required bool minimal,
-          }) {
-            if (minimal) {
-              return InputDecoration(
-                hintText: widget.hintText,
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: suffix,
-                filled: false,
-                border: UnderlineInputBorder(
-                  borderSide: BorderSide(
-                    color: style.borderColor,
-                    width: 1,
-                  ),
-                ),
-                enabledBorder: UnderlineInputBorder(
-                  borderSide: BorderSide(
-                    color: style.borderColor,
-                    width: 1,
-                  ),
-                ),
-                focusedBorder: UnderlineInputBorder(
-                  borderSide: BorderSide(
-                    color: colors.primary,
-                    width: 1.4,
-                  ),
-                ),
-              );
-            }
-
-            if (!style.isClassic) {
-              // Non-classic search fields are a single styled surface.
-              // Do not paint a second TextField box inside the outer shell.
-              return InputDecoration(
-                hintText: widget.hintText,
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: suffix,
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-              );
-            }
-
-            return InputDecoration(
-              hintText: widget.hintText,
-              prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: suffix,
-              filled: true,
-              fillColor: colors.surfaceContainerLow,
-              border: OutlineInputBorder(
-                borderRadius: radius,
-                borderSide: BorderSide.none,
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: radius,
-                borderSide: BorderSide(
-                  color: colors.outlineVariant.withValues(alpha: 0.48),
-                  width: 0.7,
-                ),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: radius,
-                borderSide: BorderSide(
-                  color: colors.primary,
-                  width: 1.2,
-                ),
-              ),
-            );
-          }
-
           final minimal = style.style == AppUiStyle.minimal;
           final imageCoverSurface =
               style.style == AppUiStyle.relief && style.background.a == 0;
@@ -212,13 +138,45 @@ class _CollectionSearchFieldState extends State<CollectionSearchField> {
             AppUiStyle.clay => style.background,
             AppUiStyle.glass => style.surface,
           };
+          final InputBorder border = minimal
+              ? UnderlineInputBorder(borderSide: BorderSide(color: style.borderColor))
+              : style.isClassic
+                  ? OutlineInputBorder(
+                      borderRadius: radius,
+                      borderSide: BorderSide(
+                        color: colors.outlineVariant.withValues(alpha: 0.48),
+                        width: 0.7,
+                      ),
+                    )
+                  : InputBorder.none;
+          final filter = widget.filters
+              .where((option) => option.id == widget.selectedFilter)
+              .firstOrNull;
+          final hasScope = filter != null && filter.id != 'all';
           final field = TextField(
             controller: widget.controller,
             focusNode: _focusNode,
             onChanged: widget.onChanged,
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => _focusNode.unfocus(),
-            decoration: decoration(radius: radius, minimal: minimal),
+            decoration: InputDecoration(
+              hintText: hasScope ? '搜索${filter.label}' : widget.hintText,
+              hintMaxLines: 1,
+              prefixIcon: Icon(
+                hasScope ? Icons.filter_alt_outlined : Icons.search_rounded,
+                color: hasScope ? colors.primary : null,
+              ),
+              suffixIcon: _buildSuffix(),
+              filled: style.isClassic,
+              fillColor: style.isClassic ? colors.surfaceContainerLow : null,
+              border: border,
+              enabledBorder: border,
+              focusedBorder: minimal || style.isClassic
+                  ? border.copyWith(borderSide: BorderSide(
+                      color: colors.primary, width: minimal ? 1.4 : 1.2,
+                    ))
+                  : InputBorder.none,
+            ),
           );
 
           if (minimal) return field;

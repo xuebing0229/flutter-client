@@ -262,8 +262,8 @@ class AppMenuTile extends StatelessWidget {
             )
           : colors.primary,
       leading: Icon(selected ? (selectedIcon ?? icon) : icon),
-      title: Text(title),
-      subtitle: subtitle == null ? null : Text(subtitle!),
+      title: Text(title, style: TextStyle(fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+      subtitle: subtitle == null ? null : Text(subtitle!, maxLines: 2, overflow: TextOverflow.ellipsis),
       trailing: showTrailing ? const Icon(Icons.chevron_right_rounded) : null,
       onTap: onTap,
     );

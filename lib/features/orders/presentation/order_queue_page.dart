@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../shared/presentation/money.dart';
 
 import '../../shared/domain/receipt_style_store.dart';
 import '../../shared/presentation/layout_spacing.dart';
@@ -787,7 +788,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                   leading: const Icon(Icons.check_circle_outline_rounded),
                   title: const Text('顺利结算'),
                   subtitle: Text(
-                    '按完整真实收入 ¥${_formatMoney(order.realIncome)} 结算',
+                    '按完整真实收入 ¥${formatMoney(order.realIncome)} 结算',
                   ),
                   onTap: () {
                     Navigator.of(
@@ -906,7 +907,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
     double? initialRefund,
   }) async {
     final controller = TextEditingController(
-      text: initialRefund == null ? '' : _formatMoney(initialRefund),
+      text: initialRefund == null ? '' : formatMoney(initialRefund),
     );
     String? errorText;
     var previewRefund = initialRefund ?? 0.0;
@@ -952,7 +953,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      '当前真实收入 ¥ ${_formatMoney(order.realIncome)}',
+                      '当前真实收入 ¥ ${formatMoney(order.realIncome)}',
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
@@ -964,7 +965,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '¥ ${_formatMoney(finalIncome)}',
+                      '¥ ${formatMoney(finalIncome)}',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
@@ -1060,7 +1061,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                     Text('最终收入', style: Theme.of(context).textTheme.labelLarge),
                     const SizedBox(height: 4),
                     Text(
-                      '¥ ${_formatMoney(finalIncome)}',
+                      '¥ ${formatMoney(finalIncome)}',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
@@ -1093,11 +1094,6 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
     );
   }
 
-  String _formatMoney(double value) {
-    return value == value.roundToDouble()
-        ? value.toStringAsFixed(0)
-        : value.toStringAsFixed(2);
-  }
 
   Future<void> _confirmDelete(QueueOrder order) async {
     final confirmed = await confirmLocalDelete(
@@ -1259,7 +1255,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                   title: '排单',
                 count: orders.length,
                 summaryText:
-                    '待收入 ¥${_formatMoney(orders.fold<double>(0, (sum, order) => sum + order.realIncome))}',
+                    '待收入 ¥${formatMoney(orders.fold<double>(0, (sum, order) => sum + order.realIncome))}',
                 helpMessage: '长按卡片，可快速进行置顶、归档、删除操作',
                 sortControl: widget.featureStore.sorting
                     ? collectionSortMenu<_OrderSortMode>(
@@ -1414,4 +1410,3 @@ class _TerminationDraft {
   final String? settlementNodeId;
   final double? refundAmount;
 }
-

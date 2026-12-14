@@ -341,6 +341,9 @@ class QueueOrder with CommissionIncome {
 
   int get progressPercent => currentNode.progressPercent;
 
+  /// Only archived orders contribute income. Older records use delivery time.
+  DateTime? get incomeDate => isArchived ? settledAt ?? completedAt : null;
+
   double get settlementIncome => settledIncome ?? realIncome;
 
   NodeDefinition? get settlementNode {

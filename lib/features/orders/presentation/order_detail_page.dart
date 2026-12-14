@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../shared/presentation/money.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/finance/pricing_adjustments.dart';
@@ -82,7 +83,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
     _draftBaseline = order;
     draftTitleController.text = order.title;
     _clientController.text = order.clientName;
-    draftPriceController.text = order.price == 0 ? '' : _formatPrice(order.price);
+    draftPriceController.text = order.price == 0 ? '' : formatMoney(order.price);
     draftDescriptionController.text = order.description;
     _tags..clear()..addAll(order.tags);
     loadDraftReferenceImages(order.referenceImages);
@@ -476,7 +477,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                   label: '原始稿价',
                   value: order.price == 0
                       ? '未填写'
-                      : '¥ ${_formatPrice(order.price)}',
+                      : '¥ ${formatMoney(order.price)}',
                 ),
                 if (order.pricingAdjustments.isNotEmpty)
                   ReadOnlyDetailRow(
@@ -488,12 +489,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                   ),
                 ReadOnlyDetailRow(
                   label: '计价合计',
-                  value: '¥ ${_formatPrice(order.originalTotal)}',
+                  value: '¥ ${formatMoney(order.originalTotal)}',
                 ),
                 ReadOnlyDetailRow(
                   label: '手续费',
                   value: order.feeEnabled
-                      ? '开启 · ¥ ${_formatPrice(order.serviceFeeAmount)}'
+                      ? '开启 · ¥ ${formatMoney(order.serviceFeeAmount)}'
                       : '关闭',
                 ),
                 if (order.platform == CommissionPlatform.huajia &&
@@ -529,7 +530,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                 ),
                 ReadOnlyDetailRow(
                   label: '真实收入',
-                  value: '¥ ${_formatPrice(order.realIncome)}',
+                  value: '¥ ${formatMoney(order.realIncome)}',
                 ),
                 if (order.archiveOutcome != null) ...[
                   ReadOnlyDetailRow(
@@ -549,11 +550,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                     ReadOnlyDetailRow(
                       label: '退款金额',
                       value:
-                          '¥ ${_formatPrice(order.customRefundAmount!)} · 自定义退款',
+                          '¥ ${formatMoney(order.customRefundAmount!)} · 自定义退款',
                     ),
                   ReadOnlyDetailRow(
                     label: '最终收入',
-                    value: '¥ ${_formatPrice(order.settlementIncome)}',
+                    value: '¥ ${formatMoney(order.settlementIncome)}',
                   ),
                   if (order.completedAt != null)
                     ReadOnlyDetailRow(
@@ -696,9 +697,4 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
     );
   }
 
-  String _formatPrice(double value) {
-    return value == value.roundToDouble()
-        ? value.toStringAsFixed(0)
-        : value.toStringAsFixed(2);
-  }
 }

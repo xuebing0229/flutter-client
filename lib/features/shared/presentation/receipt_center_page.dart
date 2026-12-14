@@ -1,5 +1,6 @@
 import 'spotlight_guide.dart';
 import 'package:flutter/material.dart';
+import 'money.dart';
 
 import '../../orders/domain/queue_order.dart';
 import '../../orders/state/order_store.dart';
@@ -211,8 +212,7 @@ class _ReceiptCenterPageState extends State<ReceiptCenterPage> {
     }
 
     for (final order in widget.orderStore.orders) {
-      if (!order.isArchived) continue;
-      final date = order.settledAt ?? order.completedAt;
+      final date = order.incomeDate;
       if (date == null) continue;
       add(order.clientName, date.year);
     }
@@ -469,7 +469,7 @@ class _ReceiptCenterPageState extends State<ReceiptCenterPage> {
                           ].join(' · '),
                         ),
                         trailing: Text(
-                          '¥${_money(item.amount)}',
+                          '¥${formatMoney(item.amount)}',
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                         onTap: () => _openSingle(item),
@@ -579,7 +579,7 @@ class _ReceiptCenterPageState extends State<ReceiptCenterPage> {
                           '${data.entries.length} 单 · $selectedYear 年',
                         ),
                         trailing: Text(
-                          '¥${_money(data.total)}',
+                          '¥${formatMoney(data.total)}',
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                         onTap: () => _openAnnual(client, selectedYear),
@@ -646,10 +646,4 @@ class _SingleReceiptItem {
 String _date(DateTime value) {
   return '${value.year}-${value.month.toString().padLeft(2, '0')}-'
       '${value.day.toString().padLeft(2, '0')}';
-}
-
-String _money(double value) {
-  return value == value.roundToDouble()
-      ? value.toStringAsFixed(0)
-      : value.toStringAsFixed(2);
 }

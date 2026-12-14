@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'money.dart';
 import 'help_tooltip.dart';
 
 class AdjustmentDialogResult {
@@ -66,7 +67,7 @@ class AdjustmentDetailRow extends StatelessWidget {
         : [
             sign,
             '¥',
-            formatAdjustmentMoney(amount),
+            formatMoney(amount),
             if (feeEnabled) '· 计手续费',
             if (pricingEnabled) '· 参与加价',
           ].join(' ');
@@ -112,7 +113,7 @@ Future<AdjustmentDialogResult?> showAdjustmentDialog({
   bool allowPricingParticipation = false,
 }) {
   final controller = TextEditingController(
-    text: amount == 0 ? '' : formatAdjustmentMoney(amount),
+    text: amount == 0 ? '' : formatMoney(amount),
   );
   var nextFeeEnabled = feeEnabled;
   var nextPricingEnabled = pricingEnabled;
@@ -215,10 +216,4 @@ Future<AdjustmentDialogResult?> showAdjustmentDialog({
       );
     },
   ).whenComplete(controller.dispose);
-}
-
-String formatAdjustmentMoney(double value) {
-  return value == value.roundToDouble()
-      ? value.toStringAsFixed(0)
-      : value.toStringAsFixed(2);
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../shared/presentation/money.dart';
 
 import '../../../core/finance/pricing_adjustments.dart';
 import '../../../core/finance/pricing_preset_store.dart';
@@ -15,7 +16,6 @@ import '../../orders/presentation/order_reference_image_widgets.dart';
 import '../domain/finished_product.dart';
 import '../state/product_store.dart';
 import 'product_sale_history_page.dart';
-import 'product_summary_card.dart';
 
 class ProductDetailPage extends StatefulWidget {
   const ProductDetailPage({
@@ -76,7 +76,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
     draftTitleController.text = product.title;
     draftPriceController.text = product.price == 0
         ? ''
-        : formatProductPrice(product.price);
+        : formatMoney(product.price);
     draftDescriptionController.text = product.description;
     loadDraftReferenceImages(product.referenceImages);
     loadDraftPricingAdjustments(product.pricingAdjustments);
@@ -478,7 +478,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
                   label: '原始稿价',
                   value: product.price == 0
                       ? '未填写'
-                      : '¥ ${formatProductPrice(product.price)}',
+                      : '¥ ${formatMoney(product.price)}',
                 ),
                 if (product.pricingAdjustments.isNotEmpty)
                   ReadOnlyDetailRow(
@@ -490,12 +490,12 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
                   ),
                 ReadOnlyDetailRow(
                   label: '计价合计',
-                  value: '¥ ${formatProductPrice(product.originalTotal)}',
+                  value: '¥ ${formatMoney(product.originalTotal)}',
                 ),
                 ReadOnlyDetailRow(
                   label: '手续费',
                   value: product.feeEnabled
-                      ? '开启 · ¥ ${formatProductPrice(product.serviceFeeAmount)}'
+                      ? '开启 · ¥ ${formatMoney(product.serviceFeeAmount)}'
                       : '关闭',
                 ),
                 if (product.platform == CommissionPlatform.huajia &&
@@ -531,7 +531,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
                 ),
                 ReadOnlyDetailRow(
                   label: '真实收入',
-                  value: '¥ ${formatProductPrice(product.realIncome)}',
+                  value: '¥ ${formatMoney(product.realIncome)}',
                 ),
                 ReadOnlyDetailRow(
                   label: '售出状态',
