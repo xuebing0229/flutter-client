@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../shared/presentation/summary_card_widgets.dart';
@@ -7,6 +5,7 @@ import '../domain/order_dashboard.dart';
 import '../domain/order_deadline_status.dart';
 import '../domain/queue_order.dart';
 import '../state/order_store.dart';
+import 'order_deadline_ticks.dart';
 
 class OrderDashboardPanel extends StatefulWidget {
   const OrderDashboardPanel({
@@ -27,24 +26,27 @@ class OrderDashboardPanel extends StatefulWidget {
 }
 
 class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
-  Timer? _timer;
+  final _pages = PageController(keepPage: false);
   int? _localHours;
-  int _deadlinePage = 0;
   int get _hours => widget.onRangeChanged == null
       ? _localHours ?? widget.rangeHours
       : widget.rangeHours;
 
   @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted) setState(() {});
-    });
+  void didUpdateWidget(OrderDashboardPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.rangeHours != widget.rangeHours || oldWidget.store != widget.store) {
+      _resetPages();
+    }
+  }
+
+  void _resetPages() {
+    if (_pages.hasClients) _pages.jumpToPage(0);
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _pages.dispose();
     super.dispose();
   }
 
@@ -105,6 +107,7 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
     if (callback != null) {
       callback(next);
     } else {
+      _resetPages();
       setState(() => _localHours = next);
     }
   }
@@ -147,7 +150,12 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => StreamBuilder<void>(
+    stream: widget.store.orders.isEmpty ? null : orderDeadlineTicks,
+    builder: (context, _) => _buildPanel(context),
+  );
+
+  Widget _buildPanel(BuildContext context) {
     final now = DateTime.now();
     final data = OrderDashboard(widget.store.orders, now, rangeHours: _hours);
     final theme = Theme.of(context);
@@ -222,9 +230,14 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
                     style: headingStyle),
                 ),
                 if (deadlinePages > 1)
-                  Text(
-                    '${_deadlinePage.clamp(0, deadlinePages - 1) + 1}/$deadlinePages',
-                    style: controlStyle,
+                  ListenableBuilder(
+                    listenable: _pages,
+                    builder: (context, _) {
+                      final index = _pages.hasClients && _pages.position.hasContentDimensions
+                          ? (_pages.page ?? 0).round().clamp(0, deadlinePages - 1)
+                          : 0;
+                      return Text('${index + 1}/$deadlinePages', style: controlStyle);
+                    },
                   ),
                 PopupMenuButton<int>(
                   tooltip: '设置截稿统计范围',
@@ -272,9 +285,8 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
               SizedBox(
                 height: rowHeight * 2,
                 child: PageView.builder(
+                  controller: _pages,
                   itemCount: deadlinePages,
-                  onPageChanged: (page) =>
-                      setState(() => _deadlinePage = page),
                   itemBuilder: (context, page) => Column(
                     children: [
                       for (final order in data.upcoming.skip(page * 2).take(2))

@@ -9,7 +9,7 @@ import '../../shared/presentation/layout_spacing.dart';
 
 import '../../orders/domain/queue_order.dart';
 import '../../orders/state/order_store.dart';
-import '../../products/domain/finished_product.dart';
+import '../domain/income_summary.dart';
 import '../../products/state/product_store.dart';
 
 class StatisticsPage extends StatefulWidget {
@@ -36,79 +36,6 @@ class _StatisticsPageState extends State<StatisticsPage> {
     _selectedMonth = DateTime(now.year, now.month);
   }
 
-  List<QueueOrder> _incomeOrdersFor(DateTime month) {
-    return widget.store.orders.where((order) {
-      final incomeAt = _incomeDate(order);
-      return order.isArchived &&
-          incomeAt != null &&
-          incomeAt.year == month.year &&
-          incomeAt.month == month.month;
-    }).toList();
-  }
-
-  List<FinishedProduct> _productSalesFor(DateTime month) {
-    final sales = <FinishedProduct>[];
-    for (final product in widget.productStore.products) {
-      for (final soldAt in product.saleRecords) {
-        if (_sameMonth(soldAt, month)) sales.add(product);
-      }
-    }
-    return sales;
-  }
-
-  List<QueueOrder> _pendingOrdersFor(DateTime month) {
-    return widget.store.orders.where((order) {
-      final deadline = order.deadline;
-      return !order.isArchived &&
-          !order.isCompleted &&
-          deadline != null &&
-          deadline.year == month.year &&
-          deadline.month == month.month;
-    }).toList();
-  }
-
-  double _yearTotal(int year) {
-    var total = widget.store.orders.where((order) {
-      final incomeAt = _incomeDate(order);
-      return order.isArchived && incomeAt != null && incomeAt.year == year;
-    }).fold<double>(0, (sum, order) => sum + order.settlementIncome);
-
-    for (final product in widget.productStore.products) {
-      final count =
-          product.saleRecords.where((soldAt) => soldAt.year == year).length;
-      total += product.realIncome * count;
-    }
-    return total;
-  }
-
-  double _totalFor(DateTime month) {
-    final orderIncome = _incomeOrdersFor(month).fold<double>(
-      0,
-      (sum, order) => sum + order.settlementIncome,
-    );
-    final productIncome = _productSalesFor(month).fold<double>(
-      0,
-      (sum, product) => sum + product.realIncome,
-    );
-    return orderIncome + productIncome;
-  }
-
-  Map<CommissionPlatform, double> _platformTotals(DateTime month) {
-    final result = <CommissionPlatform, double>{};
-
-    for (final order in _incomeOrdersFor(month)) {
-      final platform = _statisticsPlatform(order.platform);
-      result[platform] = (result[platform] ?? 0) + order.settlementIncome;
-    }
-
-    for (final product in _productSalesFor(month)) {
-      final platform = _statisticsPlatform(product.platform);
-      result[platform] = (result[platform] ?? 0) + product.realIncome;
-    }
-
-    return result;
-  }
-
   Future<void> _pickMonth() async {
     var year = _selectedMonth.year;
     var month = _selectedMonth.month;
@@ -118,6 +45,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
       builder: (context) {
         return AlertDialog(
           title: const Text('选择月份'),
+          scrollable: true,
           content: StatefulBuilder(
             builder: (context, setDialogState) {
               return SizedBox(
@@ -151,7 +79,9 @@ class _StatisticsPageState extends State<StatisticsPage> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    GridView.builder(
+                    SizedBox(
+                      width: 300,
+                      child: GridView.builder(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       itemCount: 12,
@@ -172,6 +102,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                           },
                         );
                       },
+                    ),
                     ),
                   ],
                 ),
@@ -207,16 +138,14 @@ class _StatisticsPageState extends State<StatisticsPage> {
         widget.productStore,
       ]),
       builder: (context, _) {
-        final monthOrders = _incomeOrdersFor(_selectedMonth);
-        final monthSales = _productSalesFor(_selectedMonth);
-        final total = _totalFor(_selectedMonth);
-        final platformTotals = _platformTotals(_selectedMonth);
-        final pendingOrders = _pendingOrdersFor(_selectedMonth);
-        final pendingThisMonth = pendingOrders.fold<double>(
-          0,
-          (sum, order) => sum + order.realIncome,
+        final summary = IncomeSummary(
+          _selectedMonth, widget.store.orders, widget.productStore.products,
         );
-        final yearTotal = _yearTotal(_selectedMonth.year);
+        final total = summary.total;
+        final platformTotals = summary.byPlatform;
+        final positiveTotal = platformTotals.values
+            .where((amount) => amount > 0)
+            .fold<double>(0, (sum, amount) => sum + amount);
 
         return ListView(
           padding: AppLayoutSpacing.tabScrollPadding(
@@ -237,32 +166,31 @@ class _StatisticsPageState extends State<StatisticsPage> {
             ),
             const SizedBox(height: 10),
             _PeriodOverviewCard(
-              yearIncome: yearTotal,
+              yearIncome: summary.yearTotal,
               year: _selectedMonth.year,
             ),
             const SizedBox(height: 12),
             _SummaryCard(
               month: _selectedMonth,
-              incomeCount: monthOrders.length + monthSales.length,
+              incomeCount: summary.incomeCount,
               incomeTotal: total,
-              pendingCount: pendingOrders.length,
-              pendingTotal: pendingThisMonth,
+              pendingCount: summary.pendingCount,
+              pendingTotal: summary.pendingTotal,
             ),
             const SizedBox(height: 12),
             _PlatformCategoryCard(
               totals: platformTotals,
-              total: total,
+              total: positiveTotal,
             ),
             const SizedBox(height: 12),
             _DistributionCard(
               totals: platformTotals,
-              total: total,
+              total: positiveTotal,
             ),
             const SizedBox(height: 12),
             _MonthlyChangeCard(
               selectedMonth: _selectedMonth,
-              store: widget.store,
-              productStore: widget.productStore,
+              values: summary.trend,
             ),
           ],
         );
@@ -581,7 +509,8 @@ class _DistributionCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '收入分布',
+            totals.values.any((value) => value < 0)
+                ? '收入分布（仅正收入平台）' : '收入分布',
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),
@@ -657,13 +586,11 @@ class _DistributionCard extends StatelessWidget {
 class _MonthlyChangeCard extends StatelessWidget {
   const _MonthlyChangeCard({
     required this.selectedMonth,
-    required this.store,
-    required this.productStore,
+    required this.values,
   });
 
   final DateTime selectedMonth;
-  final OrderStore store;
-  final ProductStore productStore;
+  final List<double> values;
 
   @override
   Widget build(BuildContext context) {
@@ -675,29 +602,15 @@ class _MonthlyChangeCard extends StatelessWidget {
       ),
     );
 
-    final values = months.map((month) {
-      final orderIncome = store.orders.where((order) {
-        final incomeAt = _incomeDate(order);
-        return order.isArchived &&
-            incomeAt != null &&
-            _sameMonth(incomeAt, month);
-      }).fold<double>(0, (sum, order) => sum + order.settlementIncome);
-
-      var productIncome = 0.0;
-      for (final product in productStore.products) {
-        final saleCount = product.saleRecords
-            .where((soldAt) => _sameMonth(soldAt, month))
-            .length;
-        productIncome += product.realIncome * saleCount;
-      }
-
-      return orderIncome + productIncome;
-    }).toList();
-
     final maxValue = values.fold<double>(
       0,
       (max, value) => value > max ? value : max,
     );
+
+    final hasLoss = values.any((value) => value < 0);
+    final low = values.fold<double>(0, math.min);
+    final scale = maxValue == low ? 0.0 : 136.0 / (maxValue - low);
+    final zero = 24.0 + maxValue * scale;
 
     return WorkspaceStatsCard(
       child: Column(
@@ -711,13 +624,15 @@ class _MonthlyChangeCard extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           SizedBox(
-            height: 210,
+            height: hasLoss ? 220 : 210,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 for (var i = 0; i < months.length; i++)
                   Expanded(
-                    child: _MonthBar(
+                    child: hasLoss ? _SignedMonthBar(
+                      month: months[i], value: values[i], scale: scale, zero: zero,
+                    ) : _MonthBar(
                       month: months[i],
                       value: values[i],
                       maxValue: maxValue,
@@ -776,6 +691,92 @@ class _MonthBar extends StatelessWidget {
         Text(
           '${month.year}.${month.month}',
           style: Theme.of(context).textTheme.labelSmall,
+        ),
+      ],
+    );
+  }
+}
+
+class _SignedMonthBar extends StatelessWidget {
+  const _SignedMonthBar({
+    required this.month,
+    required this.value,
+    required this.zero,
+    required this.scale,
+  });
+
+  final DateTime month;
+  final double value;
+  final double zero;
+  final double scale;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final negative = value < 0;
+    final height = value.abs() * scale;
+    final top = negative ? zero : zero - height;
+    const radius = Radius.circular(6);
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        SizedBox(
+          height: 184,
+          child: Stack(
+            alignment: Alignment.topCenter,
+            children: [
+              Positioned(
+                left: 0,
+                right: 0,
+                top: zero,
+                child: Divider(
+                  height: 1,
+                  color: theme.colorScheme.outlineVariant,
+                ),
+              ),
+              if (value != 0) ...[
+                Positioned(
+                  top: top,
+                  child: Container(
+                    width: 24,
+                    height: height,
+                    decoration: BoxDecoration(
+                      color: negative
+                          ? theme.colorScheme.error
+                          : theme.colorScheme.primary,
+                      borderRadius: negative
+                          ? const BorderRadius.vertical(bottom: radius)
+                          : const BorderRadius.vertical(top: radius),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: negative ? top + height : top - 24,
+                  left: 2,
+                  right: 2,
+                  height: 24,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '¥${_compactMoney(value)}',
+                      style: theme.textTheme.labelSmall,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 28,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '${month.year}.${month.month}',
+              style: Theme.of(context).textTheme.labelSmall,
+            ),
+          ),
         ),
       ],
     );
@@ -872,20 +873,4 @@ String _compactMoney(double value) {
     return value.toStringAsFixed(0);
   }
   return value.toStringAsFixed(1);
-}
-
-
-DateTime? _incomeDate(QueueOrder order) {
-  return order.settledAt ?? order.completedAt;
-}
-
-bool _sameMonth(DateTime value, DateTime month) {
-  return value.year == month.year && value.month == month.month;
-}
-
-
-CommissionPlatform _statisticsPlatform(CommissionPlatform platform) {
-  return platform == CommissionPlatform.archivedOffline
-      ? CommissionPlatform.offline
-      : platform;
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../shared/presentation/money.dart';
 
 import '../../shared/presentation/layout_spacing.dart';
 import '../../shared/presentation/calendar_month_grid.dart';
@@ -46,44 +47,6 @@ class _SchedulePageState extends State<SchedulePage> {
     _selectedDate = DateTime(now.year, now.month, now.day);
   }
 
-  List<QueueOrder> _pendingOn(DateTime date) {
-    return widget.store.orders.where((order) {
-      final deadline = order.deadline;
-      return !order.isArchived &&
-          !order.isCompleted &&
-          deadline != null &&
-          DateUtils.isSameDay(deadline, date);
-    }).toList();
-  }
-
-  List<QueueOrder> _completedOn(DateTime date) {
-    return widget.store.orders.where((order) {
-      final completedAt = order.completedAt;
-      return completedAt != null &&
-          order.archiveOutcome != OrderArchiveOutcome.terminated &&
-          DateUtils.isSameDay(completedAt, date);
-    }).toList();
-  }
-
-  List<_ProductSaleOccurrence> _productSalesOn(DateTime date) {
-    if (!widget.featureStore.products) {
-      return const <_ProductSaleOccurrence>[];
-    }
-
-    final result = <_ProductSaleOccurrence>[];
-
-    for (final product in widget.productStore.products) {
-      for (final soldAt in product.saleRecords) {
-        if (DateUtils.isSameDay(soldAt, date)) {
-          result.add(_ProductSaleOccurrence(product: product, soldAt: soldAt));
-        }
-      }
-    }
-
-    result.sort((left, right) => left.soldAt.compareTo(right.soldAt));
-    return result;
-  }
-
   void _changeMonth(int delta) {
     setState(() {
       _visibleMonth = DateTime(_visibleMonth.year, _visibleMonth.month + delta);
@@ -93,24 +56,6 @@ class _SchedulePageState extends State<SchedulePage> {
 
   void _selectDate(DateTime date) {
     setState(() => _selectedDate = date);
-  }
-
-  double _dailyIncomeOn(DateTime date) {
-    var total = 0.0;
-
-    for (final order in widget.store.orders) {
-      if (!order.isArchived) continue;
-      final incomeAt = order.settledAt ?? order.completedAt;
-      if (incomeAt != null && DateUtils.isSameDay(incomeAt, date)) {
-        total += order.settlementIncome;
-      }
-    }
-
-    for (final sale in _productSalesOn(date)) {
-      total += sale.product.realIncome;
-    }
-
-    return total;
   }
 
   void _openOrder(QueueOrder order) {
@@ -150,11 +95,48 @@ class _SchedulePageState extends State<SchedulePage> {
         widget.nodePresetStore,
       ]),
       builder: (context, _) {
-        final pendingSelected = _pendingOn(_selectedDate);
-        final completedSelected = _completedOn(_selectedDate);
-        final productSalesSelected = _productSalesOn(_selectedDate);
-
-        final dailyIncome = _dailyIncomeOn(_selectedDate);
+        final days = <int, _ScheduleDay>{};
+        _ScheduleDay day(DateTime date) =>
+            days.putIfAbsent(date.day, _ScheduleDay.new);
+        for (final order in widget.store.orders) {
+          final deadline = order.deadline;
+          if (!order.isArchived &&
+              !order.isCompleted &&
+              deadline != null &&
+              DateUtils.isSameMonth(deadline, _visibleMonth)) {
+            day(deadline).pending.add(order);
+          }
+          final completed = order.completedAt;
+          if (completed != null &&
+              order.archiveOutcome != OrderArchiveOutcome.terminated &&
+              DateUtils.isSameMonth(completed, _visibleMonth)) {
+            day(completed).completed.add(order);
+          }
+          final incomeAt = order.incomeDate;
+          if (incomeAt != null &&
+              DateUtils.isSameDay(incomeAt, _selectedDate)) {
+            day(incomeAt).income += order.settlementIncome;
+          }
+        }
+        if (widget.featureStore.products) {
+          for (final product in widget.productStore.products) {
+            for (final soldAt in product.saleRecords) {
+              if (!DateUtils.isSameMonth(soldAt, _visibleMonth)) continue;
+              day(soldAt).sales.add(
+                _ProductSaleOccurrence(product: product, soldAt: soldAt),
+              );
+            }
+          }
+        }
+        final selected = day(_selectedDate);
+        final pendingSelected = selected.pending;
+        final completedSelected = selected.completed;
+        final productSalesSelected = selected.sales
+          ..sort((a, b) => a.soldAt.compareTo(b.soldAt));
+        final dailyIncome = productSalesSelected.fold<double>(
+          selected.income,
+          (sum, sale) => sum + sale.product.realIncome,
+        );
 
         return ListView(
           padding: AppLayoutSpacing.tabScrollPadding(left: 0, top: 0, right: 0),
@@ -170,9 +152,7 @@ class _SchedulePageState extends State<SchedulePage> {
               child: _MonthGrid(
                 month: _visibleMonth,
                 selectedDate: _selectedDate,
-                pendingCount: (date) => _pendingOn(date).length,
-                completedCount: (date) => _completedOn(date).length,
-                saleCount: (date) => _productSalesOn(date).length,
+                days: days,
                 onSelect: _selectDate,
               ),
             ),
@@ -192,7 +172,7 @@ class _SchedulePageState extends State<SchedulePage> {
                         ),
                       ),
                       Text(
-                        '当日收入 ¥${_money(dailyIncome)}',
+                        '当日收入 ¥${formatMoney(dailyIncome)}',
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w800,
                           color: Theme.of(context).colorScheme.primary,
@@ -366,21 +346,24 @@ class _WeekdayHeader extends StatelessWidget {
   }
 }
 
+class _ScheduleDay {
+  final pending = <QueueOrder>[];
+  final completed = <QueueOrder>[];
+  final sales = <_ProductSaleOccurrence>[];
+  double income = 0;
+}
+
 class _MonthGrid extends StatelessWidget {
   const _MonthGrid({
     required this.month,
     required this.selectedDate,
-    required this.pendingCount,
-    required this.completedCount,
-    required this.saleCount,
+    required this.days,
     required this.onSelect,
   });
 
   final DateTime month;
   final DateTime selectedDate;
-  final int Function(DateTime date) pendingCount;
-  final int Function(DateTime date) completedCount;
-  final int Function(DateTime date) saleCount;
+  final Map<int, _ScheduleDay> days;
   final ValueChanged<DateTime> onSelect;
 
   @override
@@ -394,21 +377,20 @@ class _MonthGrid extends StatelessWidget {
             ? (constraints.maxWidth / 7 * 0.45).clamp(64.0, 74.0).toDouble()
             : (constraints.maxWidth / 7 * 1.05).clamp(56.0, 96.0).toDouble();
 
+        final now = DateTime.now();
         return buildCalendarMonthGrid(
           month: month,
           cellHeight: cellHeight,
           dayBuilder: (date) {
-            final pending = pendingCount(date);
-            final completed = completedCount(date);
-            final sold = saleCount(date);
+            final day = days[date.day];
             final selected = DateUtils.isSameDay(date, selectedDate);
-            final today = DateUtils.isSameDay(date, DateTime.now());
+            final today = DateUtils.isSameDay(date, now);
 
             return _CalendarCell(
               date: date,
-              pending: pending,
-              completed: completed,
-              sold: sold,
+              pending: day?.pending.length ?? 0,
+              completed: day?.completed.length ?? 0,
+              sold: day?.sales.length ?? 0,
               selected: selected,
               today: today,
               desktop: desktop,
@@ -632,12 +614,4 @@ class _EmptySection extends StatelessWidget {
       ),
     );
   }
-}
-
-
-
-String _money(double value) {
-  return value == value.roundToDouble()
-      ? value.toStringAsFixed(0)
-      : value.toStringAsFixed(2);
 }

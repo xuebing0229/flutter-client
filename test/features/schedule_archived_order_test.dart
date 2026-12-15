@@ -45,6 +45,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.byIcon(Icons.auto_awesome_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.auto_awesome_outlined), findsOneWidget);
     expect(find.text('待交稿 0'), findsOneWidget);
     expect(find.text('已中止订单'), findsNothing);
   });
