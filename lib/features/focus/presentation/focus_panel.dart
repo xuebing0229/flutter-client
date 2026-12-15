@@ -35,7 +35,6 @@ class FocusPanel extends StatefulWidget {
 }
 
 class _FocusPanelState extends State<FocusPanel> {
-  Timer? _ticker;
   _FocusListMode _mode = _FocusListMode.sessions;
   _FocusScope _scope = _FocusScope.all;
   _FocusSessionSortField _sessionSortField = _FocusSessionSortField.startedAt;
@@ -44,22 +43,6 @@ class _FocusPanelState extends State<FocusPanel> {
   bool _groupSortDescending = true;
   DateTime? _filterStart;
   DateTime? _filterEnd;
-
-  @override
-  void initState() {
-    super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && widget.focusStore.activeSession != null) {
-        setState(() {});
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _ticker?.cancel();
-    super.dispose();
-  }
 
   QueueOrder? _orderById(String? id) {
     if (id == null || !widget.orderStore.contains(id)) return null;
@@ -70,11 +53,12 @@ class _FocusPanelState extends State<FocusPanel> {
       .where((order) => !order.isArchived && !order.isCompleted)
       .toList(growable: false);
 
-  String _targetLabel(FocusSession session) {
+  String _targetLabel(FocusSession session, [Map<String, String>? titles]) {
     if (session.isFreeFocus) return '自由专注';
-    return _orderById(session.orderId)?.title ??
-        session.orderTitleSnapshot ??
-        '已删除排单';
+    final title = titles == null
+        ? _orderById(session.orderId)?.title
+        : titles[session.orderId];
+    return title ?? session.orderTitleSnapshot ?? '已删除排单';
   }
 
   String _formatDuration(Duration value) {
@@ -116,7 +100,7 @@ class _FocusPanelState extends State<FocusPanel> {
       context: context,
       initialTime: initialTime,
     );
-    if (time == null) return null;
+    if (time == null || !mounted) return null;
     return DateTime(
       date.year,
       date.month,
@@ -124,6 +108,7 @@ class _FocusPanelState extends State<FocusPanel> {
       time.hour,
       time.minute,
       isEnd ? 59 : 0,
+      isEnd ? 999 : 0,
       isEnd ? 999 : 0,
     );
   }
@@ -253,7 +238,7 @@ class _FocusPanelState extends State<FocusPanel> {
         ],
       ),
     );
-    if (confirmed == true) {
+    if (mounted && confirmed == true) {
       final stopped = widget.focusStore.stopSessionAt(
         active.id,
         DateTime.now(),
@@ -277,7 +262,7 @@ class _FocusPanelState extends State<FocusPanel> {
           '时长 ${_formatDuration(session.durationAt())}\n'
           '删除后无法恢复。',
     );
-    if (confirmed) {
+    if (mounted && confirmed) {
       widget.focusStore.removeById(session.id);
     }
   }
@@ -297,6 +282,7 @@ class _FocusPanelState extends State<FocusPanel> {
       return true;
     }).toList();
 
+    if (_mode == _FocusListMode.orders) return result;
     result.sort((a, b) {
       final comparison = switch (_sessionSortField) {
         _FocusSessionSortField.startedAt =>
@@ -312,31 +298,24 @@ class _FocusPanelState extends State<FocusPanel> {
     return result;
   }
 
-  List<_FocusGroup> get _groups {
-    final map = <String, List<FocusSession>>{};
-    for (final session in _filteredSessions) {
-      final key = session.orderId ?? '__free__';
-      map.putIfAbsent(key, () => <FocusSession>[]).add(session);
+  List<_FocusGroup> _groups(List<FocusSession> sessions, Map<String, String> titles) {
+    final map = <String?, _FocusGroup>{};
+    for (final session in sessions) {
+      final group = map.putIfAbsent(session.orderId, () => _FocusGroup(session));
+      group.count++;
+      group.totalDuration += session.durationAt();
+      if (session.startedAt.isAfter(group.latest.startedAt)) group.latest = session;
     }
-
-    final groups = <_FocusGroup>[
-      for (final entry in map.entries)
-        _FocusGroup(
-          orderId: entry.key == '__free__' ? null : entry.key,
-          label: entry.key == '__free__'
-              ? '自由专注'
-              : (_orderById(entry.key)?.title ??
-                  entry.value.first.orderTitleSnapshot ??
-                  '已删除排单'),
-          sessions: entry.value,
-        ),
-    ];
+    final groups = map.values.toList();
+    for (final group in groups) {
+      group.label = _targetLabel(group.latest, titles);
+    }
     groups.sort((a, b) {
       final comparison = switch (_groupSortField) {
         _FocusGroupSortField.totalDuration =>
           a.totalDuration.compareTo(b.totalDuration),
         _FocusGroupSortField.sessionCount =>
-          a.sessions.length.compareTo(b.sessions.length),
+          a.count.compareTo(b.count),
         _FocusGroupSortField.recentFocus =>
           a.mostRecentStartedAt.compareTo(b.mostRecentStartedAt),
       };
@@ -401,14 +380,12 @@ class _FocusPanelState extends State<FocusPanel> {
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) {
-          final count = widget.focusStore.countStartedInRange(
-            start: start,
-            end: end,
-          );
           final rangeComplete = start != null && end != null;
-          final rangeValid =
-              rangeComplete && !start!.isAfter(end!);
-          final canClean = rangeValid;
+          final rangeValid = rangeComplete && !start!.isAfter(end!);
+          final reviewedIds = rangeValid
+              ? widget.focusStore.finishedIdsInRange(start: start!, end: end!)
+              : const <String>{};
+          final count = reviewedIds.length;
           return AlertDialog(
             title: const Text('清理专注记录'),
             content: SizedBox(
@@ -426,7 +403,7 @@ class _FocusPanelState extends State<FocusPanel> {
                     value: start,
                     onTap: () async {
                       final picked = await _pickDateTime(start, isEnd: false);
-                      if (picked != null) {
+                      if (picked != null && dialogContext.mounted) {
                         setDialogState(() => start = picked);
                       }
                     },
@@ -440,7 +417,7 @@ class _FocusPanelState extends State<FocusPanel> {
                     value: end,
                     onTap: () async {
                       final picked = await _pickDateTime(end, isEnd: true);
-                      if (picked != null) {
+                      if (picked != null && dialogContext.mounted) {
                         setDialogState(() => end = picked);
                       }
                     },
@@ -450,7 +427,7 @@ class _FocusPanelState extends State<FocusPanel> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    canClean
+                    rangeValid
                         ? '当前范围匹配 $count 条历史记录。'
                         : rangeComplete
                             ? '起始时间不能晚于结束时间。'
@@ -468,7 +445,7 @@ class _FocusPanelState extends State<FocusPanel> {
                 child: const Text('取消'),
               ),
               FilledButton.tonal(
-                onPressed: !canClean || count == 0
+                onPressed: count == 0
                     ? null
                     : () async {
                         final confirmed = await showDialog<bool>(
@@ -490,8 +467,9 @@ class _FocusPanelState extends State<FocusPanel> {
                             ],
                           ),
                         );
-                        if (confirmed != true) return;
+                        if (confirmed != true || !mounted || !dialogContext.mounted) return;
                         widget.focusStore.removeStartedInRange(
+                          reviewedIds: reviewedIds,
                           start: start,
                           end: end,
                         );
@@ -568,11 +546,14 @@ class _FocusPanelState extends State<FocusPanel> {
                 label: const Text('开始专注'),
               ),
             ] else ...[
-              Text(
-                _formatDuration(active.durationAt()),
-                style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+              StreamBuilder<int>(
+                stream: Stream.periodic(const Duration(seconds: 1), (tick) => tick),
+                builder: (context, _) => Text(
+                  _formatDuration(active.durationAt()),
+                  style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
               const SizedBox(height: 4),
               Text(
@@ -602,7 +583,10 @@ class _FocusPanelState extends State<FocusPanel> {
   Widget _buildHistory(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final sessions = _filteredSessions;
-    final groups = _groups;
+    // The order store is list-backed. Resolve titles once per history build.
+    late final titles = {
+      for (final order in widget.orderStore.orders) order.id: order.title,
+    };
 
     return GuildContentPanel(
       child: Padding(
@@ -825,8 +809,7 @@ class _FocusPanelState extends State<FocusPanel> {
               ],
             ),
             const SizedBox(height: 12),
-            if ((_mode == _FocusListMode.sessions && sessions.isEmpty) ||
-                (_mode == _FocusListMode.orders && groups.isEmpty))
+            if (sessions.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 22),
                 child: Center(
@@ -840,7 +823,7 @@ class _FocusPanelState extends State<FocusPanel> {
               for (final session in sessions)
                 _SessionTile(
                   session: session,
-                  targetLabel: _targetLabel(session),
+                  targetLabel: _targetLabel(session, titles),
                   startText: _formatDateTime(session.startedAt),
                   endText: _formatDateTime(session.endedAt!),
                   durationText: _formatDuration(session.durationAt()),
@@ -853,7 +836,7 @@ class _FocusPanelState extends State<FocusPanel> {
                   onLongPress: () => _confirmDeleteSession(session),
                 )
             else
-              for (final group in groups)
+              for (final group in _groups(sessions, titles))
                 _GroupTile(
                   group: group,
                   durationText: _formatDuration(group.totalDuration),
@@ -951,24 +934,14 @@ class _FocusTarget {
 }
 
 class _FocusGroup {
-  const _FocusGroup({
-    required this.orderId,
-    required this.label,
-    required this.sessions,
-  });
+  _FocusGroup(this.latest);
 
-  final String? orderId;
-  final String label;
-  final List<FocusSession> sessions;
-
-  Duration get totalDuration => sessions.fold(
-        Duration.zero,
-        (total, session) => total + session.durationAt(),
-      );
-
-  DateTime get mostRecentStartedAt => sessions
-      .map((session) => session.startedAt)
-      .reduce((left, right) => left.isAfter(right) ? left : right);
+  FocusSession latest;
+  String? get orderId => latest.orderId;
+  DateTime get mostRecentStartedAt => latest.startedAt;
+  late final String label;
+  int count = 0;
+  Duration totalDuration = Duration.zero;
 }
 
 class _RangeButton extends StatelessWidget {
@@ -1114,7 +1087,7 @@ class _GroupTile extends StatelessWidget {
         ),
         title: Text(group.label),
         subtitle: Text(
-          '${group.sessions.length} 次专注 · 最近 $recentText',
+          '${group.count} 次专注 · 最近 $recentText',
           maxLines: 1,
         ),
         trailing: Row(

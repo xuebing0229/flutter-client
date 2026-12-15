@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../shared/presentation/money.dart';
 
 import '../../shared/domain/receipt_style_store.dart';
 import '../../shared/presentation/layout_spacing.dart';
@@ -104,8 +105,8 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
   String _query = '';
   String _searchField = 'all';
   final Set<String> _selectedTags = <String>{};
-  final Map<String, _TerminationDraft> _bulkTerminationDrafts =
-      <String, _TerminationDraft>{};
+  final Map<String, OrderTermination> _bulkTerminationDrafts =
+      <String, OrderTermination>{};
   final Set<String> _nodeConfirmationsInFlight = <String>{};
 
   _OrderSortMode get _sortMode => _OrderSortMode.values.firstWhere(
@@ -143,7 +144,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
   }
 
   Future<void> _showTagFilterDialog(List<String> tags) async {
-    final draft = <String>{..._selectedTags};
+    final draft = _activeTags(tags);
     final next = await showDialog<Set<String>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -159,12 +160,12 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                   for (final tag in tags)
                     CheckboxListTile(
                       title: Text(tag),
-                      value: draft.contains(tag),
+                      value: draft.contains(tag.toLowerCase()),
                       onChanged: (checked) => refreshDialog(() {
                         if (checked == true) {
-                          draft.add(tag);
+                          draft.add(tag.toLowerCase());
                         } else {
-                          draft.remove(tag);
+                          draft.remove(tag.toLowerCase());
                         }
                       }),
                     ),
@@ -189,79 +190,65 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
     setState(() => _selectedTags..clear()..addAll(next));
   }
 
-  List<QueueOrder> _visibleOrders() {
+  List<String> _availableTags() => widget.featureStore.customTags
+      ? (normalizeOrderTags(
+          widget.store.orders
+              .where((order) => !order.isArchived)
+              .expand((order) => order.tags),
+        ).toList()..sort())
+      : const [];
+
+  Set<String> _activeTags(List<String> available) => {
+    if (_selectedTags.isNotEmpty)
+      for (final label in available)
+        if (_selectedTags.contains(label.toLowerCase())) label.toLowerCase(),
+  };
+
+  String get _effectiveSearchField =>
+      _searchField == 'client' && !widget.featureStore.clientInfo
+          ? 'all'
+          : _searchField;
+
+  List<QueueOrder> _visibleOrders([Set<String>? activeTags]) {
     final query = widget.featureStore.search ? _query.trim().toLowerCase() : '';
-
-    final effectiveSearchField =
-        _searchField == 'client' && !widget.featureStore.clientInfo
-        ? 'all'
-        : _searchField;
-
-    // The filter does not remain active after its last order disappears.
-    final activeTagFilters = widget.featureStore.customTags
-        ? _selectedTags.intersection(widget.store.orders
-            .where((order) => !order.isArchived)
-            .expand((order) => order.tags)
-            .toSet())
-        : <String>{};
-
+    final field = _effectiveSearchField;
+    final tags = activeTags ?? _activeTags(_availableTags());
     final filtered = widget.store.orders.where((order) {
-      if (order.isArchived) {
-        return false;
-      }
-
-      if (activeTagFilters.isNotEmpty &&
-          !order.tags.any(activeTagFilters.contains)) {
+      if (order.isArchived) return false;
+      if (tags.isNotEmpty &&
+          !order.tags.any((tag) => tags.contains(tag.trim().toLowerCase()))) {
         return false;
       }
       if (query.isEmpty) return true;
-
-      final currentNode = order.currentNode;
-      final titleMatches = order.title.toLowerCase().contains(query);
-      final clientMatches =
-          widget.featureStore.clientInfo &&
-          order.clientName.toLowerCase().contains(query);
-      final platformMatches = order.platform.label.toLowerCase().contains(
-        query,
-      );
-      final nodeMatches = currentNode.name.toLowerCase().contains(query);
-
-      return switch (effectiveSearchField) {
-        'title' => titleMatches,
-        'client' => clientMatches,
-        'platform' => platformMatches,
-        'node' => nodeMatches,
-        _ => titleMatches || clientMatches || platformMatches || nodeMatches,
+      bool matches(String value) => value.toLowerCase().contains(query);
+      return switch (field) {
+        'title' => matches(order.title),
+        'client' => matches(order.clientName),
+        'platform' => matches(order.platform.label),
+        'node' => matches(order.currentNode.name),
+        _ => matches(order.title) ||
+            (widget.featureStore.clientInfo && matches(order.clientName)) ||
+            matches(order.platform.label) ||
+            matches(order.currentNode.name),
       };
-    }).toList();
+    });
 
-    final pinned = filtered.where((order) => order.isPinned).toList();
-    final regular = filtered.where((order) => !order.isPinned).toList();
-
-    _sortGroup(pinned);
-    _sortGroup(regular);
-
-    return [...pinned, ...regular];
-  }
-
-  void _sortGroup(List<QueueOrder> orders) {
-    if (!widget.featureStore.sorting) return;
-    switch (_sortMode) {
-      case _OrderSortMode.defaultOrder:
-        return;
-      case _OrderSortMode.income:
-        orders.sort((left, right) {
-          final byPrice = right.realIncome.compareTo(left.realIncome);
-          if (byPrice != 0) return byPrice;
-          return _compareDeadline(left.deadline, right.deadline);
-        });
-      case _OrderSortMode.deadline:
-        orders.sort((left, right) {
-          final byDeadline = _compareDeadline(left.deadline, right.deadline);
-          if (byDeadline != 0) return byDeadline;
-          return right.realIncome.compareTo(left.realIncome);
-        });
-    }
+    final mode = widget.featureStore.sorting ? _sortMode : _OrderSortMode.defaultOrder;
+    return pinnedFirst<QueueOrder>(
+      filtered,
+      isPinned: (order) => order.isPinned,
+      compare: switch (mode) {
+        _OrderSortMode.defaultOrder => null,
+        _OrderSortMode.income => (left, right) {
+          final income = right.realIncome.compareTo(left.realIncome);
+          return income != 0 ? income : _compareDeadline(left.deadline, right.deadline);
+        },
+        _OrderSortMode.deadline => (left, right) {
+          final deadline = _compareDeadline(left.deadline, right.deadline);
+          return deadline != 0 ? deadline : right.realIncome.compareTo(left.realIncome);
+        },
+      },
+    );
   }
 
   OrderSummaryCardCompactLayout _compactRowLayout({
@@ -537,14 +524,22 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
     }
   }
 
-  bool _archiveSnapshotIsCurrent(QueueOrder snapshot) {
-    if (!widget.store.contains(snapshot.id)) return false;
-    final current = widget.store.byId(snapshot.id);
-    return !current.isArchived &&
-        current.isCompleted == snapshot.isCompleted &&
-        current.currentNodeId == snapshot.currentNodeId &&
-        current.nodePresetId == snapshot.nodePresetId &&
-        current.realIncome == snapshot.realIncome;
+  bool _archiveSnapshotsAreCurrent(List<QueueOrder> snapshots) {
+    final pending = {for (final order in snapshots) order.id: order};
+    for (final current in widget.store.orders) {
+      final snapshot = pending.remove(current.id);
+      if (snapshot == null) continue;
+      if (current.isArchived ||
+          current.isCompleted != snapshot.isCompleted ||
+          current.currentNodeId != snapshot.currentNodeId ||
+          current.nodePresetId != snapshot.nodePresetId ||
+          !sameNodePresetSnapshot(current.nodePresetSnapshot, snapshot.nodePresetSnapshot) ||
+          current.realIncome != snapshot.realIncome) {
+        return false;
+      }
+      if (pending.isEmpty) return true;
+    }
+    return false;
   }
 
   void _showStaleArchiveMessage() {
@@ -620,7 +615,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
       destructive: true,
     );
 
-    if (confirmed) {
+    if (mounted && confirmed) {
       widget.store.deleteOrders(ids);
     }
   }
@@ -633,6 +628,13 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
     );
     if (!mounted || ids == null || ids.isEmpty) return;
 
+    final selectedOrders = _visibleOrders()
+        .where((order) => ids.contains(order.id))
+        .toList();
+    if (selectedOrders.length != ids.length) {
+      _showStaleArchiveMessage();
+      return;
+    }
     final mode = await showModalBottomSheet<_BulkOrderArchiveMode>(
       context: context,
       showDragHandle: true,
@@ -675,6 +677,10 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
 
     if (!mounted || mode == null) return;
 
+    if (!_archiveSnapshotsAreCurrent(selectedOrders)) {
+      _showStaleArchiveMessage();
+      return;
+    }
     switch (mode) {
       case _BulkOrderArchiveMode.successful:
         for (final id in ids) {
@@ -682,15 +688,14 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
         }
         widget.store.archiveManyAsSettled(ids);
       case _BulkOrderArchiveMode.terminatedIndividually:
-        await _bulkArchiveAsTerminated(ids);
+        await _bulkArchiveAsTerminated(ids, selectedOrders);
     }
   }
 
-  Future<void> _bulkArchiveAsTerminated(Set<String> ids) async {
-    final selectedOrders = _visibleOrders()
-        .where((order) => ids.contains(order.id))
-        .toList();
-
+  Future<void> _bulkArchiveAsTerminated(
+    Set<String> ids,
+    List<QueueOrder> selectedOrders,
+  ) async {
     // Configuration is transactional: no order is archived until every
     // selected order has a settlement. Keep completed drafts if the user
     // leaves midway so reopening the batch flow does not wipe earlier input.
@@ -706,7 +711,11 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
 
       final mode = await _pickTerminationSettlementMode(
         title: stepLabel,
-        savedMode: existing?.mode,
+        savedMode: existing == null
+            ? null
+            : existing.refundAmount == null
+                ? _TerminationSettlementMode.node
+                : _TerminationSettlementMode.customRefund,
       );
       if (!mounted || mode == null) return;
 
@@ -714,26 +723,20 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
         final settlementNodeId = await _pickTerminationNode(
           order,
           title: stepLabel,
-          initialNodeId:
-              existing?.mode == _TerminationSettlementMode.node
-                  ? existing?.settlementNodeId
-                  : null,
+          initialNodeId: existing?.settlementNodeId,
         );
         if (!mounted || settlementNodeId == null) return;
-        _bulkTerminationDrafts[order.id] = _TerminationDraft.node(
+        _bulkTerminationDrafts[order.id] = OrderTermination.node(
           settlementNodeId,
         );
       } else {
         final refundAmount = await _pickCustomRefund(
           order,
           title: stepLabel,
-          initialRefund:
-              existing?.mode == _TerminationSettlementMode.customRefund
-                  ? existing?.refundAmount
-                  : null,
+          initialRefund: existing?.refundAmount,
         );
         if (!mounted || refundAmount == null) return;
-        _bulkTerminationDrafts[order.id] = _TerminationDraft.customRefund(
+        _bulkTerminationDrafts[order.id] = OrderTermination.customRefund(
           refundAmount,
         );
       }
@@ -742,28 +745,16 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
     // All entries are configured. Only now mutate the actual order store.
     // If sync changed any settlement-relevant field while the dialogs were
     // open, keep the drafts and ask the user to review the new current state.
-    if (selectedOrders.any((order) => !_archiveSnapshotIsCurrent(order))) {
+    if (!_archiveSnapshotsAreCurrent(selectedOrders)) {
       _showStaleArchiveMessage();
       return;
     }
 
-    for (final order in selectedOrders) {
-      final draft = _bulkTerminationDrafts[order.id];
-      if (draft == null) return;
-      if (draft.mode == _TerminationSettlementMode.node) {
-        final nodeId = draft.settlementNodeId;
-        if (nodeId == null) return;
-        widget.store.archiveAsTerminated(order.id, nodeId);
-      } else {
-        final refund = draft.refundAmount;
-        if (refund == null) return;
-        widget.store.archiveAsTerminatedWithCustomRefund(order.id, refund);
-      }
+    if (!widget.store.archiveTerminations(_bulkTerminationDrafts)) {
+      _showStaleArchiveMessage();
+      return;
     }
-
-    for (final order in selectedOrders) {
-      _bulkTerminationDrafts.remove(order.id);
-    }
+    _bulkTerminationDrafts.clear();
   }
 
   Future<void> _showArchiveOptions(QueueOrder order) async {
@@ -787,7 +778,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                   leading: const Icon(Icons.check_circle_outline_rounded),
                   title: const Text('顺利结算'),
                   subtitle: Text(
-                    '按完整真实收入 ¥${_formatMoney(order.realIncome)} 结算',
+                    '按完整真实收入 ¥${formatMoney(order.realIncome)} 结算',
                   ),
                   onTap: () {
                     Navigator.of(
@@ -816,7 +807,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
     if (!mounted || outcome == null) return;
 
     if (outcome == OrderArchiveOutcome.successful) {
-      if (!_archiveSnapshotIsCurrent(order)) {
+      if (!_archiveSnapshotsAreCurrent([order])) {
         _showStaleArchiveMessage();
         return;
       }
@@ -830,7 +821,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
     if (mode == _TerminationSettlementMode.node) {
       final settlementNodeId = await _pickTerminationNode(order);
       if (!mounted || settlementNodeId == null) return;
-      if (!_archiveSnapshotIsCurrent(order)) {
+      if (!_archiveSnapshotsAreCurrent([order])) {
         _showStaleArchiveMessage();
         return;
       }
@@ -840,7 +831,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
 
     final refundAmount = await _pickCustomRefund(order);
     if (!mounted || refundAmount == null) return;
-    if (!_archiveSnapshotIsCurrent(order)) {
+    if (!_archiveSnapshotsAreCurrent([order])) {
       _showStaleArchiveMessage();
       return;
     }
@@ -905,13 +896,11 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
     String? title,
     double? initialRefund,
   }) async {
-    final controller = TextEditingController(
-      text: initialRefund == null ? '' : _formatMoney(initialRefund),
-    );
+    var input = initialRefund == null ? '' : formatMoney(initialRefund);
     String? errorText;
     var previewRefund = initialRefund ?? 0.0;
 
-    final result = await showDialog<double>(
+    return showDialog<double>(
       context: context,
       builder: (dialogContext) {
         return StatefulBuilder(
@@ -919,6 +908,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
             final finalIncome = order.realIncome - previewRefund;
 
             return AlertDialog(
+              scrollable: true,
               title: Text(title ?? '自定义退款'),
               content: SizedBox(
                 width: 320,
@@ -926,8 +916,8 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    TextField(
-                      controller: controller,
+                    TextFormField(
+                      initialValue: input,
                       autofocus: true,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
@@ -939,6 +929,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                         errorText: errorText,
                       ),
                       onChanged: (value) {
+                        input = value;
                         final parsed = double.tryParse(value.trim());
                         setDialogState(() {
                           errorText = null;
@@ -952,7 +943,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      '当前真实收入 ¥ ${_formatMoney(order.realIncome)}',
+                      '当前真实收入 ¥ ${formatMoney(order.realIncome)}',
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
@@ -964,7 +955,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '¥ ${_formatMoney(finalIncome)}',
+                      '¥ ${formatMoney(finalIncome)}',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
@@ -979,7 +970,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                 ),
                 FilledButton(
                   onPressed: () {
-                    final raw = controller.text.trim();
+                    final raw = input.trim();
                     final parsed = double.tryParse(raw);
                     if (parsed == null || !parsed.isFinite || parsed < 0) {
                       setDialogState(() {
@@ -998,8 +989,6 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
       },
     );
 
-    controller.dispose();
-    return result;
   }
 
   Future<String?> _pickTerminationNode(
@@ -1060,7 +1049,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                     Text('最终收入', style: Theme.of(context).textTheme.labelLarge),
                     const SizedBox(height: 4),
                     Text(
-                      '¥ ${_formatMoney(finalIncome)}',
+                      '¥ ${formatMoney(finalIncome)}',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
@@ -1093,11 +1082,6 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
     );
   }
 
-  String _formatMoney(double value) {
-    return value == value.roundToDouble()
-        ? value.toStringAsFixed(0)
-        : value.toStringAsFixed(2);
-  }
 
   Future<void> _confirmDelete(QueueOrder order) async {
     final confirmed = await confirmLocalDelete(
@@ -1105,7 +1089,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
       noun: '订单',
       title: order.title,
     );
-    if (confirmed) {
+    if (mounted && confirmed) {
       widget.store.deleteOrder(order.id);
     }
   }
@@ -1167,13 +1151,9 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
         widget.syncCoordinator,
       ]),
       builder: (context, _) {
-        final orders = _visibleOrders();
-        final availableTags = normalizeOrderTags(
-          widget.store.orders
-              .where((order) => !order.isArchived)
-              .expand((order) => order.tags),
-        ).toList()
-          ..sort();
+        final availableTags = _availableTags();
+        final activeTags = _activeTags(availableTags);
+        final orders = _visibleOrders(activeTags);
         final useOverviewView =
             widget.featureStore.viewSwitch && widget.overviewView;
         final useCardView =
@@ -1203,7 +1183,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                   const SearchFilterOption(id: 'platform', label: '平台'),
                   const SearchFilterOption(id: 'node', label: '节点'),
                 ],
-                selectedFilter: _searchField,
+                selectedFilter: _effectiveSearchField,
                 onFilterChanged: (value) {
                   setState(() => _searchField = value);
                 },
@@ -1226,7 +1206,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                     Center(
                       child: FilterChip(
                         label: const Text('全部'),
-                        selected: _selectedTags.isEmpty,
+                        selected: activeTags.isEmpty,
                         onSelected: (_) => setState(_selectedTags.clear),
                       ),
                     ),
@@ -1240,11 +1220,11 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                       Center(
                         child: FilterChip(
                           label: Text(tag),
-                          selected: _selectedTags.contains(tag),
+                          selected: activeTags.contains(tag.toLowerCase()),
                           onSelected: (_) => setState(() {
-                            if (!_selectedTags.remove(tag)) {
-                              _selectedTags.add(tag);
-                            }
+                            final key = tag.toLowerCase();
+                            _selectedTags..clear()..addAll(activeTags);
+                            if (!_selectedTags.remove(key)) _selectedTags.add(key);
                           }),
                         ),
                       ),
@@ -1259,7 +1239,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                   title: '排单',
                 count: orders.length,
                 summaryText:
-                    '待收入 ¥${_formatMoney(orders.fold<double>(0, (sum, order) => sum + order.realIncome))}',
+                    '待收入 ¥${formatMoney(orders.fold<double>(0, (sum, order) => sum + order.realIncome))}',
                 helpMessage: '长按卡片，可快速进行置顶、归档、删除操作',
                 sortControl: widget.featureStore.sorting
                     ? collectionSortMenu<_OrderSortMode>(
@@ -1302,7 +1282,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                         hasScrollBody: false,
                         child: Center(child: Text(
                         (widget.featureStore.search && _query.trim().isNotEmpty) ||
-                                (widget.featureStore.customTags && _selectedTags.isNotEmpty)
+                                activeTags.isNotEmpty
                             ? '没有找到匹配的排单'
                             : '还没有排单，点右下角「新增排单」开始记录',
                         )),
@@ -1390,28 +1370,3 @@ int _compareDeadline(DateTime? left, DateTime? right) {
   if (right == null) return -1;
   return left.compareTo(right);
 }
-
-class _TerminationDraft {
-  const _TerminationDraft._({
-    required this.mode,
-    this.settlementNodeId,
-    this.refundAmount,
-  });
-
-  const _TerminationDraft.node(String settlementNodeId)
-      : this._(
-          mode: _TerminationSettlementMode.node,
-          settlementNodeId: settlementNodeId,
-        );
-
-  const _TerminationDraft.customRefund(double refundAmount)
-      : this._(
-          mode: _TerminationSettlementMode.customRefund,
-          refundAmount: refundAmount,
-        );
-
-  final _TerminationSettlementMode mode;
-  final String? settlementNodeId;
-  final double? refundAmount;
-}
-

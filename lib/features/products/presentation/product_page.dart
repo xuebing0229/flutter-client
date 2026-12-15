@@ -110,50 +110,35 @@ class _ProductPageState extends State<ProductPage> {
       if (product.isArchived) return false;
       if (query.isEmpty) return true;
 
-      final titleMatches = product.title.toLowerCase().contains(query);
-      final platformMatches =
-          product.platform.label.toLowerCase().contains(query);
-      final saleTypeMatches =
-          product.saleType.label.toLowerCase().contains(query);
-      final statusMatches =
-          product.saleStatusLabel.toLowerCase().contains(query);
-
+      bool matches(String value) => value.toLowerCase().contains(query);
       return switch (_searchField) {
-        'title' => titleMatches,
-        'platform' => platformMatches,
-        'saleType' => saleTypeMatches,
-        'status' => statusMatches,
-        _ => titleMatches || platformMatches || saleTypeMatches || statusMatches,
+        'title' => matches(product.title),
+        'platform' => matches(product.platform.label),
+        'saleType' => matches(product.saleType.label),
+        'status' => matches(product.saleStatusLabel),
+        _ => matches(product.title) ||
+            matches(product.platform.label) ||
+            matches(product.saleType.label) ||
+            matches(product.saleStatusLabel),
       };
-    }).toList();
+    });
 
-    final pinned = filtered.where((product) => product.isPinned).toList();
-    final regular = filtered.where((product) => !product.isPinned).toList();
-
-    _sortGroup(pinned);
-    _sortGroup(regular);
-
-    return [...pinned, ...regular];
-  }
-
-  void _sortGroup(List<FinishedProduct> products) {
-    if (!widget.featureStore.sorting) return;
-    switch (_sortMode) {
-      case _ProductSortMode.defaultOrder:
-        return;
-      case _ProductSortMode.income:
-        products.sort((left, right) {
-          final byIncome = right.realIncome.compareTo(left.realIncome);
-          if (byIncome != 0) return byIncome;
-          return right.soldCount.compareTo(left.soldCount);
-        });
-      case _ProductSortMode.soldCount:
-        products.sort((left, right) {
-          final byCount = right.soldCount.compareTo(left.soldCount);
-          if (byCount != 0) return byCount;
-          return right.realIncome.compareTo(left.realIncome);
-        });
-    }
+    final mode = widget.featureStore.sorting ? _sortMode : _ProductSortMode.defaultOrder;
+    return pinnedFirst<FinishedProduct>(
+      filtered,
+      isPinned: (product) => product.isPinned,
+      compare: switch (mode) {
+        _ProductSortMode.defaultOrder => null,
+        _ProductSortMode.income => (left, right) {
+          final income = right.realIncome.compareTo(left.realIncome);
+          return income != 0 ? income : right.soldCount.compareTo(left.soldCount);
+        },
+        _ProductSortMode.soldCount => (left, right) {
+          final count = right.soldCount.compareTo(left.soldCount);
+          return count != 0 ? count : right.realIncome.compareTo(left.realIncome);
+        },
+      },
+    );
   }
 
   void _openProduct(FinishedProduct product) {
@@ -248,7 +233,7 @@ class _ProductPageState extends State<ProductPage> {
       ),
     );
 
-    if (confirmed == true) {
+    if (mounted && confirmed == true) {
       widget.store.setArchivedMany(ids, true);
     }
   }
@@ -270,7 +255,7 @@ class _ProductPageState extends State<ProductPage> {
       destructive: true,
     );
 
-    if (confirmed) {
+    if (mounted && confirmed) {
       widget.store.deleteProducts(ids);
     }
   }
@@ -284,11 +269,12 @@ class _ProductPageState extends State<ProductPage> {
     try {
       FocusManager.instance.primaryFocus?.unfocus();
       final isMultiple = product.saleType == ProductSaleType.multiple;
-      final clientController = TextEditingController();
+      var client = '';
       final clientName = await showDialog<String>(
         context: context,
         builder: (dialogContext) {
           return AlertDialog(
+            scrollable: true,
             title: const Text('确认售出'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
@@ -303,7 +289,7 @@ class _ProductPageState extends State<ProductPage> {
                 ),
                 const SizedBox(height: 16),
                 TextField(
-                  controller: clientController,
+                  onChanged: (value) => client = value,
                   decoration: const InputDecoration(
                     labelText: '单主（可选）',
                     suffixIcon: Center(
@@ -323,7 +309,7 @@ class _ProductPageState extends State<ProductPage> {
               ),
               FilledButton(
                 onPressed: () => Navigator.of(dialogContext).pop(
-                  clientController.text.trim(),
+                  client.trim(),
                 ),
                 child: const Text('确认售出'),
               ),
@@ -331,7 +317,6 @@ class _ProductPageState extends State<ProductPage> {
           );
         },
       );
-      clientController.dispose();
 
       if (clientName == null || !mounted) return;
 
@@ -345,7 +330,10 @@ class _ProductPageState extends State<ProductPage> {
         return;
       }
       final current = widget.store.byId(product.id);
-      if (current.isArchived || current.saleType != product.saleType) {
+      if (current.isArchived ||
+          current.saleType != product.saleType ||
+          current.soldCount != product.soldCount ||
+          current.realIncome != product.realIncome) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('成品状态已在另一处更新，请按当前状态重新确认售出。'),
@@ -382,7 +370,7 @@ class _ProductPageState extends State<ProductPage> {
       noun: '成品',
       title: product.title,
     );
-    if (confirmed) {
+    if (mounted && confirmed) {
       widget.store.deleteProduct(product.id);
     }
   }

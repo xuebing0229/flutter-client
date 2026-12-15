@@ -1,9 +1,28 @@
+import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_ui_style.dart';
 import '../../../core/theme/guild_visual_theme.dart';
 import 'help_tooltip.dart';
 import 'layout_spacing.dart';
+
+/// Input follows the store's default order. Keep that order for equal keys.
+List<T> pinnedFirst<T>(
+  Iterable<T> items, {
+  required bool Function(T) isPinned,
+  Comparator<T>? compare,
+}) {
+  final pinned = <T>[];
+  final regular = <T>[];
+  for (final item in items) {
+    (isPinned(item) ? pinned : regular).add(item);
+  }
+  if (compare != null) {
+    mergeSort(pinned, compare: compare);
+    mergeSort(regular, compare: compare);
+  }
+  return pinned..addAll(regular);
+}
 
 class CollectionBulkItem {
   const CollectionBulkItem({
@@ -788,22 +807,28 @@ Future<String?> showNameInputDialog({
   int? maxLength,
   String confirmLabel = '保存',
   bool submitOnDone = false,
-}) async {
-  final controller = TextEditingController(text: initialValue);
-  try {
-    return await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
+  bool requireNonEmpty = false,
+}) {
+  var input = initialValue;
+  return showDialog<String>(
+    context: context,
+    builder: (dialogContext) {
+      void submit(String value) {
+        if (requireNonEmpty && value.trim().isEmpty) return;
+        Navigator.of(dialogContext).pop(requireNonEmpty ? value.trim() : value);
+      }
+
+      return AlertDialog(
+        scrollable: true,
         title: Text(title),
-        content: TextField(
-          controller: controller,
+        content: TextFormField(
+          initialValue: initialValue,
+          onChanged: (value) => input = value,
           autofocus: true,
           maxLength: maxLength,
           decoration: decoration,
           textInputAction: submitOnDone ? TextInputAction.done : null,
-          onSubmitted: submitOnDone
-              ? (value) => Navigator.of(dialogContext).pop(value)
-              : null,
+          onFieldSubmitted: submitOnDone ? submit : null,
         ),
         actions: [
           TextButton(
@@ -811,13 +836,11 @@ Future<String?> showNameInputDialog({
             child: const Text('取消'),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+            onPressed: () => submit(input),
             child: Text(confirmLabel),
           ),
         ],
-      ),
-    );
-  } finally {
-    controller.dispose();
-  }
+      );
+    },
+  );
 }

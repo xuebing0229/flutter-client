@@ -390,10 +390,9 @@ class _AccountLoginViewState extends State<AccountLoginView> {
         accountName: _accountName.text,
         password: _password.text,
       );
-      if (!mounted) return;
-      setState(() {
-        if (!ok) _error = '账号名或密码不正确。';
-      });
+      if (mounted && !ok) setState(() => _error = '账号名或密码不正确。');
+    } catch (error) {
+      if (mounted) setState(() => _error = userErrorMessage(error, action: '登录失败'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

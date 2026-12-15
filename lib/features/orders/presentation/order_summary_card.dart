@@ -1,11 +1,11 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
+import '../../shared/presentation/money.dart';
 
 import '../../shared/presentation/summary_card_widgets.dart';
 import '../../shared/presentation/spotlight_guide.dart';
 import '../domain/queue_order.dart';
 import '../domain/order_deadline_status.dart';
+import 'order_deadline_ticks.dart';
 
 class OrderSummaryCardCompactLayout {
   const OrderSummaryCardCompactLayout({
@@ -294,7 +294,7 @@ class OrderSummaryCard extends StatelessWidget {
               SizedBox(height: compact ? 7 : 9),
               SummaryMetaItem(
                 icon: Icons.payments_outlined,
-                label: '实收 ¥ ${_formatMoney(order.realIncome)}',
+                label: '实收 ¥ ${formatMoney(order.realIncome)}',
                 compact: compact,
               ),
               if (showNodeProgress) ...[
@@ -653,7 +653,7 @@ String _formatDateTime(DateTime value) {
       '${two(value.hour)}:${two(value.minute)}';
 }
 
-class OrderDeadlineStatusBadge extends StatefulWidget {
+class OrderDeadlineStatusBadge extends StatelessWidget {
   const OrderDeadlineStatusBadge({
     required this.order,
     this.compact = false,
@@ -666,41 +666,25 @@ class OrderDeadlineStatusBadge extends StatefulWidget {
   final bool neverEllipsize;
 
   @override
-  State<OrderDeadlineStatusBadge> createState() => _OrderDeadlineStatusBadgeState();
-}
-
-class _OrderDeadlineStatusBadgeState extends State<OrderDeadlineStatusBadge> {
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(
-      const Duration(minutes: 1),
-      (_) {
-        if (mounted) setState(() {});
-      },
+  Widget build(BuildContext context) {
+    if (order.isCompleted || order.deadline == null) return _badge(context);
+    return StreamBuilder<void>(
+      stream: orderDeadlineTicks,
+      builder: (context, _) => _badge(context),
     );
   }
 
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _badge(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final status = orderDeadlineStatus(widget.order, DateTime.now());
+    final status = orderDeadlineStatus(order, DateTime.now());
 
     final Color background;
     final Color foreground;
 
     final urgent =
-        !widget.order.isCompleted && hasUrgentOrderTag(widget.order.tags);
+        !order.isCompleted && hasUrgentOrderTag(order.tags);
 
-    if (widget.order.isCompleted) {
+    if (order.isCompleted) {
       background = colors.primaryContainer;
       foreground = colors.onPrimaryContainer;
     } else if (urgent || status.overdue) {
@@ -722,17 +706,17 @@ class _OrderDeadlineStatusBadgeState extends State<OrderDeadlineStatusBadge> {
       ),
       child: Padding(
         padding: EdgeInsets.symmetric(
-          horizontal: widget.compact ? 7 : 9,
-          vertical: widget.compact ? 4 : 5,
+          horizontal: compact ? 7 : 9,
+          vertical: compact ? 4 : 5,
         ),
         child: Text(
           urgent ? '$urgentOrderTag ${status.label}' : status.label,
           maxLines: 1,
-          overflow: widget.neverEllipsize
+          overflow: neverEllipsize
               ? TextOverflow.visible
               : TextOverflow.ellipsis,
           softWrap: false,
-          style: (widget.compact
+          style: (compact
                   ? Theme.of(context).textTheme.labelSmall
                   : Theme.of(context).textTheme.labelMedium)
               ?.copyWith(
@@ -743,12 +727,6 @@ class _OrderDeadlineStatusBadgeState extends State<OrderDeadlineStatusBadge> {
       ),
     );
   }
-}
-
-String _formatMoney(double value) {
-  return value == value.roundToDouble()
-      ? value.toStringAsFixed(0)
-      : value.toStringAsFixed(2);
 }
 
 Widget _buildCompactOrderHeader(
