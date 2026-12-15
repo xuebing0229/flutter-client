@@ -126,6 +126,7 @@ class GuildSettingsAppearanceCard extends StatelessWidget {
       child: AnimatedBuilder(
         animation: Listenable.merge([themeStore, featureStore]),
         builder: (context, _) {
+          final special = featureStore.abstractMode && themeStore.edition != null;
           final imageTheme =
               themeStore.appearanceMode == AppAppearanceMode.image;
           return Column(
@@ -167,7 +168,17 @@ class GuildSettingsAppearanceCard extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               const Divider(height: 24),
-              if (!imageTheme) ...[
+              if (special)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.wallpaper_outlined),
+                  title: const Text('页眉画稿'),
+                  subtitle: Text(imageTheme && themeStore.hasImageBackground
+                      ? '使用图片主题中的背景图'
+                      : '可在图片主题中导入自己的画稿'),
+                  onTap: openImageTheme,
+                )
+              else if (!imageTheme) ...[
                 const Row(
                   children: [
                     Text('夜间模式'),
@@ -275,16 +286,6 @@ class GuildSettingsAppearanceCard extends StatelessWidget {
                       ),
                   ],
                 ),
-                if (themeStore.edition != null)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.wallpaper_outlined),
-                    title: const Text('页眉画稿'),
-                    subtitle: Text(imageTheme && themeStore.hasImageBackground
-                        ? '使用图片主题中的背景图'
-                        : '可在图片主题中导入自己的画稿'),
-                    onTap: openImageTheme,
-                  ),
               ],
             ],
           );

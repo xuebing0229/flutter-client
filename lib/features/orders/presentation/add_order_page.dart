@@ -12,7 +12,7 @@ import '../data/node_presets.dart';
 import '../domain/queue_order.dart';
 import '../state/order_store.dart';
 import 'reference_image_draft.dart';
-import 'order_tags_editor.dart';
+import 'order_draft_fields.dart';
 
 class AddOrderPage extends StatefulWidget {
   const AddOrderPage({
@@ -22,6 +22,7 @@ class AddOrderPage extends StatefulWidget {
     required this.featureStore,
     this.pricingPresetStore,
     this.guideTargets,
+    this.onCreated,
     super.key,
   });
 
@@ -31,12 +32,16 @@ class AddOrderPage extends StatefulWidget {
   final PricingPresetStore? pricingPresetStore;
   final AppFeatureStore featureStore;
   final QuickStartGuideTargets? guideTargets;
+  final ValueChanged<String>? onCreated;
 
   @override
   State<AddOrderPage> createState() => _AddOrderPageState();
 }
 
-class _AddOrderPageState extends State<AddOrderPage> with CommissionDraftFields<AddOrderPage>, ReferenceImageDraft<AddOrderPage> {
+class _AddOrderPageState extends State<AddOrderPage>
+    with CommissionDraftFields<AddOrderPage>,
+        ReferenceImageDraft<AddOrderPage>,
+        OrderDraftFields<AddOrderPage> {
   @override
   PricingPresetStore? get suppliedDraftPricingPresetStore => widget.pricingPresetStore;
 
@@ -46,13 +51,9 @@ class _AddOrderPageState extends State<AddOrderPage> with CommissionDraftFields<
   @override
   String get draftReferenceEntityId => _draftOrderId;
 
-  final _tags = <String>[];
-
   final _clientController = TextEditingController();
 
   String _presetId = defaultNodePreset.id;
-  late String _currentNodeId;
-  bool _nodeTouched = false;
   DateTime? _deadline;
   late final String _draftOrderId;
 
@@ -61,7 +62,7 @@ class _AddOrderPageState extends State<AddOrderPage> with CommissionDraftFields<
     super.initState();
     _draftOrderId = 'order-${DateTime.now().microsecondsSinceEpoch}';
     final preset = widget.nodePresetStore.byId(_presetId);
-    _currentNodeId = preset.nodes.first.id;
+    draftNodeId = preset.nodes.first.id;
     if (widget.guideTargets != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_showGuide());
@@ -155,8 +156,8 @@ class _AddOrderPageState extends State<AddOrderPage> with CommissionDraftFields<
     if (price == null) return;
 
     final preset = widget.nodePresetStore.byId(_presetId).snapshot();
-    final currentNodeId = preset.nodes.any((node) => node.id == _currentNodeId)
-        ? _currentNodeId
+    final currentNodeId = preset.nodes.any((node) => node.id == draftNodeId)
+        ? draftNodeId
         : preset.nodes.first.id;
 
     final order = QueueOrder(
@@ -168,7 +169,7 @@ class _AddOrderPageState extends State<AddOrderPage> with CommissionDraftFields<
       nodePresetId: _presetId,
       nodePresetSnapshot: preset,
       currentNodeId: currentNodeId,
-      workStarted: _nodeTouched,
+      workStarted: draftNodeTouched,
       price: price,
       feeEnabled: commissionFeeEnabled,
       huajiaLoveLevel: commissionLoveLevel,
@@ -179,7 +180,7 @@ class _AddOrderPageState extends State<AddOrderPage> with CommissionDraftFields<
       ),
       deductionFeeEnabled: commissionPlatform.defaultAdjustmentFeeEnabled,
       description: draftDescriptionController.text.trim(),
-      tags: normalizeOrderTags(_tags),
+      tags: normalizeOrderTags(draftTags),
       defaultOrder: DateTime.now().microsecondsSinceEpoch,
       referenceImages: List<OrderReferenceImage>.unmodifiable(
         draftReferenceImages,
@@ -188,6 +189,7 @@ class _AddOrderPageState extends State<AddOrderPage> with CommissionDraftFields<
 
     commitDraftReferenceImages();
     widget.store.addOrder(order);
+    widget.onCreated?.call(order.id);
     Navigator.of(context).pop();
   }
 
@@ -281,43 +283,18 @@ class _AddOrderPageState extends State<AddOrderPage> with CommissionDraftFields<
                 final selectedPreset = widget.nodePresetStore.byId(value);
                 setState(() {
                   _presetId = value;
-                  _currentNodeId = selectedPreset.nodes.first.id;
+                  draftNodeId = selectedPreset.nodes.first.id;
                 });
               }
             },
           ),
           const SizedBox(height: 14),
-          const FormFieldLabel('当前节点'),
-          OrderNodeChoices(
+          ...buildOrderDraftFields(
             preset: preset,
-            currentNodeId: _currentNodeId,
-            onChanged: (nodeId) {
-              setState(() {
-                _currentNodeId = nodeId;
-                _nodeTouched = true;
-              });
-            },
-          ),
-          if (widget.featureStore.referenceImages) ...[
-            const SizedBox(height: 14),
-            buildDraftReferenceImagesSection(),
-          ],
-          if (widget.featureStore.customTags) ...[
-            const SizedBox(height: 14),
-            OrderTagsEditor(
-              selectedTags: _tags,
-              availableTags: widget.store.orders.expand((order) => order.tags),
-              onChanged: (tags) => setState(() {
-                _tags..clear()..addAll(tags);
-              }),
-            ),
-          ],
-          const SizedBox(height: 14),
-          buildDraftDescription('订单内容、要求或备注'),
-          const SizedBox(height: 20),
-          buildDraftSaveButton(
-            label: '保存',
-            onPressed: pickingDraftReferenceImages ? null : _save,
+            features: widget.featureStore,
+            orders: widget.store.orders,
+            saveLabel: '保存',
+            onSave: _save,
           ),
         ],
       ),

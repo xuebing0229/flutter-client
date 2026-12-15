@@ -410,16 +410,13 @@ class _HomePageState extends State<HomePage>
 
   Future<String?> _createFirstOrderForGuide() => createFirstWorkspaceGuideOrder(
     context: context,
+    accountId: widget.accountId,
     orderStore: _orderStore,
+    nodePresetStore: _nodePresetStore,
+    pricingPresetStore: _pricingPresetStore,
+    featureStore: widget.featureStore,
+    guideTargets: _quickStartGuideTargets,
     openOrders: () => _goToGuideDestination(QuickStartGuideDestination.orders),
-    buildOrderPage: () => buildQuickStartAddOrderPage(
-      accountId: widget.accountId,
-      orderStore: _orderStore,
-      nodePresetStore: _nodePresetStore,
-      pricingPresetStore: _pricingPresetStore,
-      featureStore: widget.featureStore,
-      guideTargets: _quickStartGuideTargets,
-    ),
     pushOrderEditor: pushWorkspaceOrderEditor,
     onCreated: (id) => setState(() => _guidedOrderId = id),
   );

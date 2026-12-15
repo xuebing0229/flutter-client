@@ -195,7 +195,7 @@ void main() {
       }
       expect(
         source('lib/features/home/presentation/quick_start_guide_helpers.dart'),
-        contains('final createdId = findNewGuideOrderId(beforeIds, orderStore);'),
+        contains('onCreated: (id) => createdId = id,'),
       );
       for (final token in ['buildGuildWorkspaceTabs(', 'buildGuildWorkspaceTabStack(', 'GuildWorkspaceMenus(', 'buildGuildWorkspaceAddAction(']) {
         expect(web, contains(token));
@@ -267,7 +267,16 @@ void main() {
         expect(form, contains('readCommissionPrice('));
         expect(form, contains('ReferenceImageDraft<'));
         expect(form, contains('buildDraftPricingSelector()'));
-        expect(form, contains('buildDraftReferenceImagesSection()'));
+        if (path.contains('/orders/')) {
+          expect(form, contains('OrderDraftFields<'));
+          expect(form, contains('...buildOrderDraftFields('));
+          expect(
+            source('lib/features/orders/presentation/order_draft_fields.dart'),
+            contains('buildDraftReferenceImagesSection()'),
+          );
+        } else {
+          expect(form, contains('buildDraftReferenceImagesSection()'));
+        }
         expect(form, isNot(contains('pickDraftReferenceImages(')));
         expect(form, isNot(contains('PricingPresetSelector(')));
         expect(form, isNot(contains('CommissionSettingsEditor(')));

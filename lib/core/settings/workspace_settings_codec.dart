@@ -6,6 +6,7 @@ import '../theme/app_theme_palette.dart';
 import '../theme/app_theme_background.dart';
 import '../theme/app_theme_store.dart';
 import '../theme/app_ui_style.dart';
+import '../theme/guild_edition.dart';
 import '../../features/shared/domain/collection_view_preferences.dart';
 import '../../features/shared/domain/receipt_style_store.dart';
 
@@ -47,6 +48,8 @@ class WorkspaceSettingsCodec {
       'themePaletteId': themeStore.paletteId,
       'customThemePalettes': themeStore.exportCustomPalettes(),
       'uiStyle': themeStore.style.id,
+      // An explicit reset must replace a retained selection on other devices.
+      'guildEdition': themeStore.edition?.name ?? 'original',
       if (imageTheme != null)
         'imageTheme': imageTheme,
       ...themeStore.workspaceScopedBackgrounds,
@@ -97,6 +100,11 @@ class WorkspaceSettingsCodec {
       );
     } else if (paletteId != null) {
       await themeStore.setPaletteId(AppThemePalettes.guildOriginal.id);
+    }
+
+    final edition = settings['guildEdition'];
+    if (edition is String) {
+      await themeStore.setEdition(GuildEdition.values.asNameMap()[edition]);
     }
 
     final styleId = settings['uiStyle'];

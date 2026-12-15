@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flutter_app/app/app_shell.dart';
+import 'package:flutter_app/core/features/app_feature_store.dart';
+import 'package:flutter_app/features/home/presentation/settings_common.dart';
 import 'package:flutter_app/app/app_theme.dart';
 import 'package:flutter_app/core/theme/app_theme_background.dart';
 import 'package:flutter_app/core/theme/app_theme_palette.dart';
@@ -31,7 +33,94 @@ class _MemoryThemeStore extends AppThemeStore {
   }
 }
 
+class _MemoryFeatures extends AppFeatureStore {
+  @override
+  Future<void> persistJson(Map<String, dynamic> value) async {}
+}
+
 void main() {
+  testWidgets('edition controls follow abstract mode without closing settings', (tester) async {
+    final store = _MemoryThemeStore();
+    final features = _MemoryFeatures();
+    addTearDown(store.dispose);
+    addTearDown(features.dispose);
+    await tester.pumpWidget(ListenableBuilder(
+      listenable: Listenable.merge([features, store]),
+      builder: (context, _) => GuildMaterialApp(
+        themeStore: store,
+        abstractMode: features.abstractMode,
+        home: const Scaffold(body: Text('home')),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.text('home'))).push(MaterialPageRoute<void>(
+      builder: (_) => Scaffold(
+        body: SingleChildScrollView(
+          child: GuildSettingsAppearanceCard(
+            themeStore: store,
+            featureStore: features,
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    Future<void> tap(String label) async {
+      final target = find.text(label);
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.text('特别风格'), findsNothing);
+    await tap('抽象版');
+    for (final item in GuildEdition.values) {
+      await tap(item.label);
+      expect(store.edition, item);
+      expect(find.text('UI主题色'), findsNothing);
+    }
+    await tap('抽象版');
+    expect(find.text('特别风格'), findsNothing);
+    expect(find.text('UI主题色'), findsOneWidget);
+    await tap('抽象版');
+    expect(store.edition, GuildEdition.night);
+    await tap('原有外观');
+    expect(store.edition, isNull);
+  });
+
+  testWidgets('one image provider survives rebuilds and edition changes', (tester) async {
+    final store = _MemoryThemeStore();
+    addTearDown(store.dispose);
+    await store.setImageBackground(
+      base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      name: 'art.png',
+    );
+    await store.setAppearanceMode(AppAppearanceMode.image);
+    await store.setEdition(GuildEdition.press);
+
+    Future<void> show(bool enabled) async {
+      await tester.pumpWidget(GuildMaterialApp(
+        themeStore: store,
+        abstractMode: enabled,
+        home: const Scaffold(body: Text('workspace')),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    await show(false);
+    final original = tester.widget<Image>(find.byType(Image)).image;
+    await show(false);
+    expect(tester.widget<Image>(find.byType(Image)).image, same(original));
+    await show(true);
+    final scope = GuildEditionScope.maybeOf(tester.element(find.text('workspace')));
+    expect((scope!.artwork as Image).image, same(original));
+    await show(false);
+    expect(tester.widget<Image>(find.byType(Image)).image, same(original));
+    await store.clearImageBackground();
+    await show(true);
+    expect(GuildEditionScope.maybeOf(tester.element(find.text('workspace')))!.artwork, isNull);
+  });
+
   testWidgets('special editions are gated and preserve the ordinary theme', (tester) async {
     final store = _MemoryThemeStore();
     addTearDown(store.dispose);

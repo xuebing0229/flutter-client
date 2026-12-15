@@ -15,6 +15,7 @@ import 'package:flutter_app/core/settings/workspace_settings_codec.dart';
 import 'package:flutter_app/core/theme/app_theme_background.dart';
 import 'package:flutter_app/core/portability/workspace_image_asset.dart';
 import 'package:flutter_app/core/theme/app_theme_store.dart';
+import 'package:flutter_app/core/theme/guild_edition.dart';
 import 'package:flutter_app/features/orders/data/order_reference_image_store.dart';
 import 'package:flutter_app/features/shared/domain/collection_view_preferences.dart';
 import 'package:flutter_app/features/shared/domain/receipt_style_store.dart';
@@ -68,6 +69,40 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const account = 'account-image-test';
   const image = 'aW1hZ2U=';
+
+  test('edition selection and reset survive workspace sync independently of the gate', () async {
+    final source = _MemoryTheme(_MemoryAssets());
+    final target = _MemoryTheme(_MemoryAssets());
+    final features = _MemoryFeatures();
+    final pricing = PricingPresetStore();
+    final receipt = ReceiptStyleStore();
+    for (final store in [source, target, features, pricing, receipt]) {
+      addTearDown(store.dispose);
+    }
+    Future<void> transfer() async {
+      final settings = WorkspaceSettingsCodec.capture(
+        themeStore: source, featureStore: features,
+        pricingPresetStore: pricing, receiptStyleStore: receipt,
+        collectionViews: const CollectionViewPreferences(),
+        desktopNavigationOpen: true,
+        retainedSettings: {'guildEdition': 'press'},
+      );
+      await WorkspaceSettingsCodec.apply(
+        settings: settings, themeStore: target, featureStore: features,
+        pricingPresetStore: pricing, receiptStyleStore: receipt,
+        collectionViews: const CollectionViewPreferences(),
+        desktopNavigationOpen: true,
+      );
+    }
+
+    await source.setEdition(GuildEdition.night);
+    await transfer();
+    expect(target.edition, GuildEdition.night);
+    expect(features.abstractMode, isFalse);
+    await source.setEdition(null);
+    await transfer();
+    expect(target.edition, isNull);
+  });
 
   test('legacy background migrates once and remote metadata waits for bytes',
       () async {

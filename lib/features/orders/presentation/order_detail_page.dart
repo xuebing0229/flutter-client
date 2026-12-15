@@ -16,7 +16,7 @@ import '../domain/queue_order.dart';
 import '../state/order_store.dart';
 import 'order_reference_image_widgets.dart';
 import 'reference_image_draft.dart';
-import 'order_tags_editor.dart';
+import 'order_draft_fields.dart';
 
 class OrderDetailPage extends StatefulWidget {
   const OrderDetailPage({
@@ -42,7 +42,10 @@ class OrderDetailPage extends StatefulWidget {
   State<OrderDetailPage> createState() => _OrderDetailPageState();
 }
 
-class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftFields<OrderDetailPage>, ReferenceImageDraft<OrderDetailPage> {
+class _OrderDetailPageState extends State<OrderDetailPage>
+    with CommissionDraftFields<OrderDetailPage>,
+        ReferenceImageDraft<OrderDetailPage>,
+        OrderDraftFields<OrderDetailPage> {
   @override
   PricingPresetStore? get suppliedDraftPricingPresetStore => widget.pricingPresetStore;
 
@@ -52,14 +55,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
   @override
   String get draftReferenceEntityId => widget.orderId;
 
-  final _tags = <String>[];
-
   late final TextEditingController _clientController;
 
   late String _presetId;
   late NodePreset _presetSnapshot;
-  late String _currentNodeId;
-  bool _nodeTouched = false;
   DateTime? _deadline;
   late QueueOrder _draftBaseline;
 
@@ -85,12 +84,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
     _clientController.text = order.clientName;
     draftPriceController.text = order.price == 0 ? '' : formatMoney(order.price);
     draftDescriptionController.text = order.description;
-    _tags..clear()..addAll(order.tags);
+    loadOrderDraftFields(order);
     loadDraftReferenceImages(order.referenceImages);
     loadDraftPricingAdjustments(order.pricingAdjustments);
     _presetId = order.nodePresetId;
     _presetSnapshot = order.nodePresetSnapshot.snapshot();
-    _currentNodeId = order.currentNodeId;
     _deadline = order.deadline;
     loadCommissionFields(
       platform: order.platform,
@@ -140,11 +138,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
     final deadlineChanged = _deadline != _draftBaseline.deadline;
     final presetChanged = _presetId != _draftBaseline.nodePresetId;
     final nodeChanged =
-        _currentNodeId != _draftBaseline.currentNodeId || presetChanged;
+        draftNodeId != _draftBaseline.currentNodeId || presetChanged;
     final descriptionChanged =
         draftDescriptionController.text.trim() != _draftBaseline.description;
     final tagsChanged = widget.featureStore.customTags &&
-        !listEquals(_tags, _draftBaseline.tags);
+        !listEquals(draftTags, _draftBaseline.tags);
     final priceChanged = price != _draftBaseline.price;
     final feeChanged = commissionFeeEnabled != _draftBaseline.feeEnabled;
     final loveLevelChanged = commissionLoveLevel != _draftBaseline.huajiaLoveLevel;
@@ -196,7 +194,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
       }
       if (tagsChanged &&
           !listEquals(latest.tags, _draftBaseline.tags) &&
-          !listEquals(normalizeOrderTags(_tags), latest.tags)) {
+          !listEquals(normalizeOrderTags(draftTags), latest.tags)) {
         fields.add('自定义标签');
       }
 
@@ -214,7 +212,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
           latest.completedAt != _draftBaseline.completedAt;
       final localNodeMatchesCurrent =
           _presetId == latest.nodePresetId &&
-          _currentNodeId == latest.currentNodeId &&
+          draftNodeId == latest.currentNodeId &&
           (!presetChanged ||
               sameNodePresetSnapshot(
                 _presetSnapshot,
@@ -293,9 +291,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
               ? _presetSnapshot.snapshot()
               : currentForSave.nodePresetSnapshot,
           workStarted: currentForSave.hasStarted ||
-              (_nodeTouched && !useSyncedConflictFields.contains('节点或交稿状态')),
+              (draftNodeTouched && !useSyncedConflictFields.contains('节点或交稿状态')),
           currentNodeId: applyNode
-              ? _currentNodeId
+              ? draftNodeId
               : currentForSave.currentNodeId,
           currentNodeProgress: applyNode
               ? 0
@@ -319,7 +317,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
               ? draftDescriptionController.text.trim()
               : currentForSave.description,
           tags: applyTags
-              ? normalizeOrderTags(_tags)
+              ? normalizeOrderTags(draftTags)
               : currentForSave.tags,
           referenceImages: referenceImagesChanged
               ? mergeReferenceImageEdits(
@@ -590,50 +588,25 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                         .byId(value)
                         .snapshot();
                     final currentNodeStillExists = selected.nodes.any(
-                      (node) => node.id == _currentNodeId,
+                      (node) => node.id == draftNodeId,
                     );
 
                     setState(() {
                       _presetId = value;
                       _presetSnapshot = selected;
-                      _currentNodeId = !presetChanged && currentNodeStillExists
-                          ? _currentNodeId
+                      draftNodeId = !presetChanged && currentNodeStillExists
+                          ? draftNodeId
                           : selected.nodes.first.id;
                     });
                   },
                 ),
                 const SizedBox(height: 14),
-                const FormFieldLabel('当前节点'),
-                OrderNodeChoices(
+                ...buildOrderDraftFields(
                   preset: _presetSnapshot,
-                  currentNodeId: _currentNodeId,
-                  onChanged: (nodeId) {
-                    setState(() {
-                      _currentNodeId = nodeId;
-                      _nodeTouched = true;
-                    });
-                  },
-                ),
-                if (widget.featureStore.referenceImages) ...[
-                  const SizedBox(height: 14),
-                  buildDraftReferenceImagesSection(),
-                ],
-                if (widget.featureStore.customTags) ...[
-                  const SizedBox(height: 14),
-                  OrderTagsEditor(
-                    selectedTags: _tags,
-                    availableTags: widget.store.orders.expand((order) => order.tags),
-                    onChanged: (tags) => setState(() {
-                      _tags..clear()..addAll(tags);
-                    }),
-                  ),
-                ],
-                const SizedBox(height: 14),
-                buildDraftDescription('订单内容、要求或备注'),
-                const SizedBox(height: 20),
-                buildDraftSaveButton(
-                  label: '确认',
-                  onPressed: pickingDraftReferenceImages ? null : _save,
+                  features: widget.featureStore,
+                  orders: widget.store.orders,
+                  saveLabel: '确认',
+                  onSave: _save,
                 ),
               ],
             ],

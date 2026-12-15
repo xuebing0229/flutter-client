@@ -953,16 +953,13 @@ class _WebWorkspaceState extends State<_WebWorkspace>
 
   Future<String?> _createFirstOrderForGuide() => createFirstWorkspaceGuideOrder(
     context: context,
+    accountId: _accountId,
     orderStore: _orderStore,
+    nodePresetStore: _nodePresetStore,
+    pricingPresetStore: _pricingPresetStore,
+    featureStore: widget.featureStore,
+    guideTargets: _quickStartGuideTargets,
     openOrders: () => _goToGuideDestination(QuickStartGuideDestination.orders),
-    buildOrderPage: () => buildQuickStartAddOrderPage(
-      accountId: _accountId,
-      orderStore: _orderStore,
-      nodePresetStore: _nodePresetStore,
-      pricingPresetStore: _pricingPresetStore,
-      featureStore: widget.featureStore,
-      guideTargets: _quickStartGuideTargets,
-    ),
     pushOrderEditor: pushWorkspaceOrderEditor,
     onCreated: (id) => setState(() => _guidedOrderId = id),
   );

@@ -11,7 +11,7 @@ import '../core/theme/app_theme_store.dart';
 import '../core/theme/guild_edition.dart';
 import 'app_theme.dart';
 
-class GuildMaterialApp extends StatelessWidget {
+class GuildMaterialApp extends StatefulWidget {
   const GuildMaterialApp({
     required this.themeStore,
     required this.home,
@@ -26,16 +26,38 @@ class GuildMaterialApp extends StatelessWidget {
   final GlobalKey<NavigatorState>? navigatorKey;
 
   @override
+  State<GuildMaterialApp> createState() => _GuildMaterialAppState();
+}
+
+class _GuildMaterialAppState extends State<GuildMaterialApp> {
+  // MemoryImage uses byte identity as its image-cache key. Keep only the
+  // active crop while rebuilding the app or switching to a masthead.
+  String? _source;
+  MemoryImage? _image;
+
+  MemoryImage? _background(String? source) {
+    if (_source == source) return _image;
+    _source = source;
+    try {
+      _image = source == null || source.isEmpty
+          ? null
+          : MemoryImage(base64Decode(source));
+    } on FormatException {
+      _image = null;
+    }
+    return _image;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final themeStore = widget.themeStore;
     final target = AppBackgroundTarget.forWindow(MediaQuery.maybeSizeOf(context));
-    final encoded = themeStore.imageBackgroundFor(target);
-    final edition = abstractMode ? themeStore.edition : null;
+    final image = _background(themeStore.appearanceMode == AppAppearanceMode.image
+        ? themeStore.imageBackgroundFor(target)
+        : null);
+    final edition = widget.abstractMode ? themeStore.edition : null;
     final special = edition?.theme();
-    final hasImage =
-        themeStore.appearanceMode == AppAppearanceMode.image &&
-        encoded != null &&
-        encoded.isNotEmpty;
-    final imageSystemUiActive = hasImage && edition == null;
+    final imageSystemUiActive = image != null && edition == null;
     // Android's default stretching overscroll can temporarily suppress a
     // BackdropFilter while a list is pulled past its edge (Flutter #138940).
     // MaterialScrollBehavior also uses it in Android browsers. Apply the
@@ -46,23 +68,18 @@ class GuildMaterialApp extends StatelessWidget {
         themeStore.imageBackgroundMode == AppImageBackgroundMode.glass &&
         defaultTargetPlatform == TargetPlatform.android;
 
-    Widget? artwork;
-    if (edition != null && hasImage) {
-      try {
-        artwork = Image.memory(
-          base64Decode(encoded),
-          fit: BoxFit.cover,
-          excludeFromSemantics: true,
-          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-        );
-      } on FormatException {
-        // Invalid background data leaves the plain masthead intact.
-      }
-    }
+    final artwork = edition == null || image == null
+        ? null
+        : Image(
+            image: image,
+            fit: BoxFit.cover,
+            excludeFromSemantics: true,
+            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+          );
     final app = _ImageThemeSystemUiScope(
       active: imageSystemUiActive,
       child: MaterialApp(
-        navigatorKey: navigatorKey,
+        navigatorKey: widget.navigatorKey,
         title: '冒险者公会',
         debugShowCheckedModeBanner: false,
         scrollBehavior: disableImageGlassStretch
@@ -87,39 +104,29 @@ class GuildMaterialApp extends StatelessWidget {
             return child ?? const SizedBox.shrink();
           }
 
-          Widget content;
-          try {
-            final bytes = base64Decode(encoded);
-            content = Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned.fill(
-                  child: RepaintBoundary(
-                    child: ColoredBox(
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? const Color(0xFF121212)
-                          : const Color(0xFFF4F4F4),
-                      child: Image.memory(
-                        bytes,
-                        fit: switch (themeStore.imageFitMode) {
-                          AppImageFitMode.fit => BoxFit.contain,
-                          AppImageFitMode.fill => BoxFit.cover,
-                        },
-                        alignment: Alignment.center,
-                        gaplessPlayback: true,
-                        filterQuality: FilterQuality.medium,
-                      ),
-                    ),
+          final content = Stack(
+            fit: StackFit.expand,
+            children: [
+              RepaintBoundary(
+                child: ColoredBox(
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? const Color(0xFF121212)
+                      : const Color(0xFFF4F4F4),
+                  child: Image(
+                    image: image,
+                    fit: switch (themeStore.imageFitMode) {
+                      AppImageFitMode.fit => BoxFit.contain,
+                      AppImageFitMode.fill => BoxFit.cover,
+                    },
+                    excludeFromSemantics: true,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    filterQuality: FilterQuality.medium,
                   ),
                 ),
-                Positioned.fill(
-                  child: child ?? const SizedBox.shrink(),
-                ),
-              ],
-            );
-          } catch (_) {
-            content = child ?? const SizedBox.shrink();
-          }
+              ),
+              child ?? const SizedBox.shrink(),
+            ],
+          );
 
           final font = themeStore.imageFontColor;
           final iconBrightness = font.computeLuminance() > 0.55
@@ -138,7 +145,7 @@ class GuildMaterialApp extends StatelessWidget {
             child: content,
           );
         },
-        home: home,
+        home: widget.home,
       ),
     );
     return GuildEditionScope(edition: edition, artwork: artwork, child: app);

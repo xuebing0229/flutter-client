@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app_theme_store_core.dart';
@@ -10,118 +11,89 @@ class AppThemeStore extends AppThemeStoreCore {
 
   Future<void> _persistTail = Future<void>.value();
 
-  Future<Directory> _dir() => getApplicationSupportDirectory();
-  Future<File> _modeFile() async => File('${(await _dir()).path}/theme-mode.txt');
-  Future<File> _paletteFile() async => File('${(await _dir()).path}/theme-palette.txt');
-  Future<File> _customPalettesFile() async =>
-      File('${(await _dir()).path}/theme-custom-palettes.json');
-  Future<File> _styleFile() async => File('${(await _dir()).path}/ui-style.txt');
-  Future<File> _imageThemeFile() async =>
-      File('${(await _dir()).path}/theme-image.json');
-  Future<File> _legacyTextureFile() async =>
-      File('${(await _dir()).path}/ui-texture.txt');
+  // Preserve the original standalone files. The remaining appearance fields
+  // share one JSON document so newly added settings round-trip automatically.
+  static const _standalone = {
+    'mode': 'theme-mode.txt',
+    'paletteId': 'theme-palette.txt',
+    'customPalettes': 'theme-custom-palettes.json',
+    'style': 'ui-style.txt',
+  };
+  static const _appearanceFile = 'theme-image.json';
+
+  Future<Directory?> _directory() async {
+    try {
+      return await getApplicationSupportDirectory();
+    } on MissingPlatformDirectoryException {
+      return null;
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
 
   @override
   Future<Map<String, dynamic>?> readPersistedTheme() async {
+    final directory = await _directory();
+    if (directory == null) return null;
+
+    // An unreadable file should not prevent other preferences from loading.
+    Future<Object?> read(String name) async {
+      final file = File('${directory.path}/$name');
+      try {
+        if (!await file.exists()) return null;
+        final text = await file.readAsString();
+        return name.endsWith('.json') ? jsonDecode(text) : text.trim();
+      } on FileSystemException {
+        return null;
+      } on FormatException {
+        return null;
+      }
+    }
+
     final result = <String, dynamic>{};
-    try {
-      final file = await _modeFile();
-      if (await file.exists()) result['mode'] = (await file.readAsString()).trim();
-    } catch (_) {}
-    try {
-      final file = await _customPalettesFile();
-      if (await file.exists()) {
-        final raw = jsonDecode(await file.readAsString());
-        if (raw is List) result['customPalettes'] = raw;
-      }
-    } catch (_) {}
-    try {
-      final file = await _paletteFile();
-      if (await file.exists()) {
-        result['paletteId'] = (await file.readAsString()).trim();
-      }
-    } catch (_) {}
-    try {
-      final file = await _styleFile();
-      if (await file.exists()) {
-        result['style'] = (await file.readAsString()).trim();
-      } else {
-        final legacy = await _legacyTextureFile();
-        if (await legacy.exists()) {
-          result['legacyTexture'] = (await legacy.readAsString()).trim();
+    for (final entry in _standalone.entries) {
+      final value = await read(entry.value);
+      if (value != null) result[entry.key] = value;
+    }
+    if (!result.containsKey('style')) {
+      final legacy = await read('ui-texture.txt');
+      if (legacy != null) result['legacyTexture'] = legacy;
+    }
+    final appearance = await read(_appearanceFile);
+    if (appearance is Map<String, dynamic>) {
+      for (final entry in appearance.entries) {
+        if (!_standalone.containsKey(entry.key) &&
+            entry.key != 'legacyTexture') {
+          result[entry.key] = entry.value;
         }
       }
-    } catch (_) {}
-    try {
-      final file = await _imageThemeFile();
-      if (await file.exists()) {
-        final raw = jsonDecode(await file.readAsString());
-        if (raw is Map) {
-          for (final key in const <String>[
-            'appearanceMode',
-            'imageBackgroundMode',
-            'imageFitMode',
-            'imageBackgroundBase64',
-            'imageBackgroundName',
-            'imageFontColorValue',
-            'imageThemeAccountId',
-            'workspaceImageThemeKnown',
-            'workspaceBackground',
-            'scopedBackgrounds',
-          ]) {
-            if (raw.containsKey(key)) result[key] = raw[key];
-          }
-        }
-      }
-    } catch (_) {}
+    }
     return result.isEmpty ? null : result;
   }
 
   @override
   Future<void> persistTheme(Map<String, dynamic> value) {
     final operation = _persistTail.then<void>((_) async {
+      final directory = await _directory();
+      if (directory == null) return;
+      final appearance = Map<String, dynamic>.of(value);
+      final files = <String, String>{};
+      for (final entry in _standalone.entries) {
+        final field = appearance.remove(entry.key);
+        files[entry.value] = field is String ? field : jsonEncode(field);
+      }
+      files[_appearanceFile] = jsonEncode(appearance);
       try {
-        final mode = await _modeFile();
-        final palette = await _paletteFile();
-        final custom = await _customPalettesFile();
-        final style = await _styleFile();
-        final imageTheme = await _imageThemeFile();
-        await mode.parent.create(recursive: true);
-        await Future.wait<void>([
-          mode.writeAsString(value['mode']?.toString() ?? 'system', flush: true),
-          palette.writeAsString(
-            value['paletteId']?.toString() ?? '',
-            flush: true,
-          ),
-          custom.writeAsString(
-            jsonEncode(value['customPalettes'] ?? const <Object>[]),
-            flush: true,
-          ),
-          style.writeAsString(
-            value['style']?.toString() ?? 'classic',
-            flush: true,
-          ),
-          imageTheme.writeAsString(
-            jsonEncode(<String, dynamic>{
-              'appearanceMode': value['appearanceMode']?.toString() ?? 'color',
-              'imageBackgroundMode':
-                  value['imageBackgroundMode']?.toString() ?? 'glass',
-              'imageFitMode': value['imageFitMode']?.toString() ?? 'fit',
-              if (value['imageBackgroundBase64'] != null)
-                'imageBackgroundBase64': value['imageBackgroundBase64'],
-              if (value['imageBackgroundName'] != null)
-                'imageBackgroundName': value['imageBackgroundName'],
-              'imageFontColorValue':
-                  value['imageFontColorValue'] ?? AppThemeStoreCore.defaultImageFontColorValue,
-              'imageThemeAccountId': value['imageThemeAccountId'],
-              'workspaceImageThemeKnown': value['workspaceImageThemeKnown'],
-              'workspaceBackground': value['workspaceBackground'],
-              'scopedBackgrounds': value['scopedBackgrounds'],
-            }),
-            flush: true,
-          ),
+        await directory.create(recursive: true);
+        await Future.wait([
+          for (final entry in files.entries)
+            File(
+              '${directory.path}/${entry.key}',
+            ).writeAsString(entry.value, flush: true),
         ]);
-      } catch (_) {
+      } on FileSystemException {
         // Appearance changes remain usable for the current session.
       }
     });

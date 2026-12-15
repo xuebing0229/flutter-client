@@ -81,6 +81,7 @@ String syncFieldLabel(String field) {
     'saleClientNames' => '售出单主',
     'archivedAt' => '归档时间',
     'themeMode' => '主题模式',
+    'guildEdition' => '特别风格',
     'themePaletteId' => '主题色',
     'customThemePalettes' => '自定义主题色方案',
     'imageTheme' => '自定义背景',

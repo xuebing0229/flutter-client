@@ -10,7 +10,7 @@ import 'package:flutter_app/features/products/state/product_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('order detail cannot save an empty required title', (tester) async {
+  Future<OrderStore> editUnstartedOrder(WidgetTester tester) async {
     final store = OrderStore();
     final presets = NodePresetStore();
     final features = AppFeatureStore();
@@ -45,6 +45,33 @@ void main() {
 
     await tester.tap(find.byTooltip('编辑'));
     await tester.pump();
+    return store;
+  }
+
+  testWidgets('cancelled node choice cannot mark a later title edit as started', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = await editUnstartedOrder(tester);
+    final lineArt = find.text('线稿 30%');
+    await tester.ensureVisible(lineArt);
+    await tester.pumpAndSettle();
+    await tester.tap(lineArt);
+    await tester.pump();
+    await tester.tap(find.byTooltip('取消编辑'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('编辑'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '新图名');
+    await tester.tap(find.byTooltip('保存'));
+    await tester.pumpAndSettle();
+    final saved = store.byId('required-order');
+    expect(saved.title, '新图名');
+    expect(saved.hasStarted, isFalse);
+  });
+
+  testWidgets('order detail cannot save an empty required title', (tester) async {
+    final store = await editUnstartedOrder(tester);
     await tester.enterText(find.byType(TextField).first, '   ');
     await tester.tap(find.byTooltip('保存'));
     await tester.pump();
