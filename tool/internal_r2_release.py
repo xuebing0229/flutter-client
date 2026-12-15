@@ -43,9 +43,10 @@ def s3(*args):
 def inventory():
     return s3("list-objects-v2", "--bucket", BUCKET).get("Contents", [])
 
-def put(key, path, content_type):
+def put(key, path, content_type, version=None):
+    metadata = ("--metadata", f"version={version}") if version else ()
     s3("put-object", "--bucket", BUCKET, "--key", key, "--body", str(path),
-       "--content-type", content_type, "--storage-class", "STANDARD")
+       "--content-type", content_type, "--storage-class", "STANDARD", *metadata)
 
 def get(key, dest):
     s3("get-object", "--bucket", BUCKET, "--key", key, str(dest))
@@ -91,7 +92,7 @@ def upload(manifest_path, directory, output):
         check = Path(tmp) / "verify"
         for key, path in local.items():
             if key not in existing:
-                put(key, path, "application/json" if key.endswith(".json") else "application/octet-stream")
+                put(key, path, "application/json" if key.endswith(".json") else "application/octet-stream", manifest["version"])
             get(key, check)
             if check.stat().st_size != path.stat().st_size or digest(check) != digest(path):
                 raise SystemExit(f"Object verification failed: {key}")
