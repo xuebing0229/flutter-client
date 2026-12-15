@@ -381,8 +381,13 @@ void main() {
     expect(tester.widget<ColoredBox>(backdrop).color, Colors.black);
     await tester.ensureVisible(find.text('白底'));
     await tester.tap(find.text('白底'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(store.imageBackgroundDarkBase, isFalse);
+    // The ListView lazily removes the preview when scrolled to the selector.
+    tester.state<ScrollableState>(find.byType(Scrollable).first)
+        .position.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(backdrop, findsOneWidget);
     expect(tester.widget<ColoredBox>(backdrop).color, Colors.white);
     expect(store.imageBackgroundOpacity, 0.6);
 

@@ -2,7 +2,7 @@ name: flutter_app
 description: Private local-first application.
 publish_to: "none"
 version: 0.0.1+279
-# beta-279: independent black or white image background base.
+# beta-279: verify background base color after scrolling back to preview.
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
