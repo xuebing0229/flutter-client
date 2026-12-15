@@ -128,6 +128,7 @@ void main() {
     expect(target.imageFontColorValue, 0xFFABCDEF);
 
     await source.setImageFontColorValue(0xFF123456);
+    await source.setImageBackgroundOpacity(0.4);
     await source.setAppearanceMode(AppAppearanceMode.color);
     await apply(capture(source));
     expect(sourceAssets.writes, 1);
@@ -135,16 +136,19 @@ void main() {
     expect(target.workspaceBackgroundPath, path);
     expect(target.imageBackgroundBase64, image);
     expect(target.appearanceMode, AppAppearanceMode.color);
+    expect(target.imageBackgroundOpacity, 0.4);
 
     final reopened = _MemoryTheme(sourceAssets, saved: source.saved);
     addTearDown(reopened.dispose);
     await reopened.load();
     await reopened.bindWorkspaceImageTheme(account, migrateLegacy: true);
     expect(reopened.imageBackgroundBase64, image);
+    expect(reopened.imageBackgroundOpacity, 0.4);
     expect(sourceAssets.writes, 1);
 
     await target.bindWorkspaceImageTheme('account-other', migrateLegacy: true);
     expect(target.workspaceImageTheme, isNull);
+    expect(target.imageBackgroundOpacity, 1.0);
     expect(target.hasImageBackground, isFalse);
     await target.bindWorkspaceImageTheme(account, migrateLegacy: true);
     await apply(capture(source));

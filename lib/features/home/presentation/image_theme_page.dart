@@ -29,6 +29,10 @@ class _ImageThemePageState extends State<ImageThemePage> {
   static const ReceiptStyleImageBridge _imageBridge =
       ReceiptStyleImageBridge();
 
+  double? _previewOpacity;
+  String? _previewSource;
+  MemoryImage? _previewImage;
+
   Future<void> _pickBackground() async {
     try {
       final picked = await _imageBridge.pickImage();
@@ -114,12 +118,15 @@ class _ImageThemePageState extends State<ImageThemePage> {
 
   MemoryImage? _imageProvider(AppBackgroundTarget target) {
     final raw = widget.store.imageBackgroundFor(target);
-    if (raw == null || raw.isEmpty) return null;
+    if (raw == _previewSource) return _previewImage;
+    _previewSource = raw;
     try {
-      return MemoryImage(base64Decode(raw));
+      _previewImage = raw == null || raw.isEmpty
+          ? null : MemoryImage(base64Decode(raw));
     } catch (_) {
-      return null;
+      _previewImage = null;
     }
+    return _previewImage;
   }
 
   @override
@@ -147,6 +154,8 @@ class _ImageThemePageState extends State<ImageThemePage> {
           final mode = widget.store.imageBackgroundMode;
           final fitMode = widget.store.imageFitMode;
           final font = widget.store.imageFontColor;
+          final opacity = _previewOpacity ?? widget.store.imageBackgroundOpacity;
+          final transparency = ((1.0 - opacity) * 100).round().toDouble();
           return ListView(
             padding: AppLayoutSpacing.pageScrollPadding(
               context,
@@ -160,6 +169,7 @@ class _ImageThemePageState extends State<ImageThemePage> {
                 mode: mode,
                 fitMode: fitMode,
                 fontColor: font,
+                opacity: opacity,
               ),
               const SizedBox(height: 14),
               FilledButton.tonalIcon(
@@ -177,6 +187,34 @@ class _ImageThemePageState extends State<ImageThemePage> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+              if (image != null) ...[
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '背景透明度',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    Text('${transparency.round()}%'),
+                  ],
+                ),
+                Slider(
+                  value: transparency,
+                  max: 100,
+                  divisions: 100,
+                  label: '${transparency.round()}%',
+                  onChanged: (value) =>
+                      setState(() => _previewOpacity = (100 - value) / 100),
+                  onChangeEnd: (value) {
+                    widget.store.setImageBackgroundOpacity((100 - value) / 100);
+                    setState(() => _previewOpacity = null);
+                  },
                 ),
               ],
               const SizedBox(height: 22),
@@ -286,12 +324,14 @@ class _ImageThemePreview extends StatelessWidget {
     required this.mode,
     required this.fitMode,
     required this.fontColor,
+    required this.opacity,
   });
 
   final MemoryImage? image;
   final AppImageBackgroundMode mode;
   final AppImageFitMode fitMode;
   final Color fontColor;
+  final double opacity;
 
   @override
   Widget build(BuildContext context) {
@@ -339,6 +379,7 @@ class _ImageThemePreview extends StatelessWidget {
                       : const Color(0xFFF4F4F4),
                   child: Image(
                     image: image,
+                    opacity: AlwaysStoppedAnimation(opacity),
                     fit: switch (fitMode) {
                       AppImageFitMode.fit => BoxFit.contain,
                       AppImageFitMode.fill => BoxFit.cover,

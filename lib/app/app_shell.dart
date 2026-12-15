@@ -82,6 +82,7 @@ class GuildMaterialApp extends StatelessWidget {
                           : const Color(0xFFF4F4F4),
                       child: Image.memory(
                         bytes,
+                        opacity: AlwaysStoppedAnimation(themeStore.imageBackgroundOpacity),
                         fit: switch (themeStore.imageFitMode) {
                           AppImageFitMode.fit => BoxFit.contain,
                           AppImageFitMode.fill => BoxFit.cover,

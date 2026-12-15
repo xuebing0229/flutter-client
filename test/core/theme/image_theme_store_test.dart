@@ -114,6 +114,7 @@ void main() {
     );
     await store.setImageBackgroundMode(AppImageBackgroundMode.cover);
     await store.setImageFitMode(AppImageFitMode.fill);
+    await store.setImageBackgroundOpacity(0.65);
     await store.setImageFontColorValue(0xFF123456);
     await store.setAppearanceMode(AppAppearanceMode.image);
 
@@ -124,6 +125,12 @@ void main() {
     expect(store.saved?['appearanceMode'], 'image');
     expect(store.saved?['imageBackgroundMode'], 'cover');
     expect(store.saved?['imageFitMode'], 'fill');
+    expect(store.imageBackgroundOpacity, 0.65);
+    expect(store.saved?['imageBackgroundOpacity'], 0.65);
+    final reopened = _MemoryThemeStore()..initial = store.saved;
+    addTearDown(reopened.dispose);
+    await reopened.load();
+    expect(reopened.imageBackgroundOpacity, 0.65);
 
     await store.setAppearanceMode(AppAppearanceMode.color);
 
@@ -151,6 +158,7 @@ void main() {
     await store.load();
 
     expect(store.imageFitMode, AppImageFitMode.fit);
+    expect(store.imageBackgroundOpacity, 1.0);
   });
 
   test('full-cover image theme keeps outlined controls without shadow wash', () async {
@@ -319,6 +327,45 @@ void main() {
       findsOneWidget,
       reason: '设置页示例必须复用实际控件表面，不能再手写一套假预览',
     );
+  });
+
+  testWidgets('background transparency previews continuously and saves on release', (
+    tester,
+  ) async {
+    final store = _MemoryThemeStore();
+    addTearDown(store.dispose);
+    await store.load();
+    await store.setImageBackground(
+      base64:
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      name: 'preview.png',
+    );
+    await store.setAppearanceMode(AppAppearanceMode.image);
+    await tester.pumpWidget(MaterialApp(
+      home: ImageThemePage(store: store),
+    ));
+    await tester.pump();
+    final slider = find.byType(Slider);
+    expect(tester.widget<Slider>(slider).value, 0);
+    tester.widget<Slider>(slider).onChanged!(40);
+    await tester.pump();
+    expect(tester.widget<Image>(find.byType(Image)).opacity!.value, 0.6);
+    expect(store.imageBackgroundOpacity, 1.0);
+    tester.widget<Slider>(slider).onChangeEnd!(40);
+    await tester.pump();
+    expect(store.imageBackgroundOpacity, 0.6);
+    expect(store.saved!['imageBackgroundOpacity'], 0.6);
+
+    for (final mode in AppImageBackgroundMode.values) {
+      await store.setImageBackgroundMode(mode);
+      await tester.pumpWidget(GuildMaterialApp(
+        themeStore: store,
+        home: const Scaffold(body: SizedBox.expand()),
+      ));
+      await tester.pump();
+      expect(tester.widget<Image>(find.byType(Image)).opacity!.value, 0.6);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('overlapping image-glass surfaces do not share a backdrop key', (
