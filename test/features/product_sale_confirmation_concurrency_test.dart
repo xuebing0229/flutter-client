@@ -86,7 +86,7 @@ void main() {
     },
   );
 
-  testWidgets('product search keeps the chosen scope after clearing', (
+  testWidgets('product search clears both query and scope as in Beta 275', (
     tester,
   ) async {
     await showProducts(tester, 'search');
@@ -94,13 +94,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('图名'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, '重复');
-    await tester.pump();
-    await tester.tap(find.byTooltip('清空'));
-    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, '米画师');
     await tester.pumpAndSettle();
     expect(find.text('没有找到匹配的成品'), findsOneWidget);
+    await tester.tap(find.byTooltip('清空'));
+    await tester.pumpAndSettle();
+    expect(find.text('重复售出测试'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, '米画师');
+    await tester.pumpAndSettle();
+    expect(find.text('重复售出测试'), findsOneWidget);
+    expect(find.text('没有找到匹配的成品'), findsNothing);
   });
 
   testWidgets(
