@@ -12,10 +12,14 @@ class TestSession extends AccountSessionController {
   Map<String, LocalAccountRecord> get records => Map.unmodifiable(accounts);
   int saves = 0;
   bool failSave = false;
+  Future<void>? pendingSave;
   Future<AccountSyncState>? login;
 
   @override
   Future<void> persistAccounts() async {
+    final pending = pendingSave;
+    pendingSave = null;
+    if (pending != null) await pending;
     if (failSave) throw StateError('save failed');
     saves++;
   }

@@ -8,6 +8,83 @@ import 'package:flutter_app/core/account/account_state_mutations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('failed adoption does not undo a later logout', () async {
+    final state = createActivatedAccountState(
+      accountId: 'account',
+      accountName: 'test',
+      password: 'password',
+      deviceId: 'existing-device-001',
+      deviceName: 'phone',
+      platform: 'android',
+    );
+    final session = TestSession({
+      'account': LocalAccountRecord(
+        syncState: state,
+        currentDeviceId: 'existing-device-001',
+        stayLoggedIn: true,
+      ),
+    }, 'account');
+    addTearDown(session.dispose);
+    final write = Completer<void>();
+    session.pendingSave = write.future;
+    final pending = session.adoptAccount(
+      state,
+      stayLoggedIn: true,
+      newDeviceId: () => 'new-device',
+      resolveDevice: (_, _) async => throw StateError('existing device'),
+    );
+    final failed = expectLater(pending, throwsStateError);
+    await session.returnToAccountChooser();
+    write.completeError(StateError('save failed'));
+    await failed;
+    expect(session.accountId, isNull);
+    expect(session.status, AccountStatus.unactivated);
+    expect(session.records['account']!.stayLoggedIn, isFalse);
+  });
+
+  test('delayed adoption cannot replace a newer session selection', () async {
+    final state = createActivatedAccountState(
+      accountId: 'account',
+      accountName: 'test',
+      password: 'password',
+      deviceId: 'existing-device-001',
+      deviceName: 'phone',
+      platform: 'android',
+    );
+    final session = TestSession({
+      'account': LocalAccountRecord(
+        syncState: state,
+        currentDeviceId: 'existing-device-001',
+        stayLoggedIn: true,
+      ),
+    }, 'account');
+    addTearDown(session.dispose);
+    final other = createActivatedAccountState(
+      accountId: 'other',
+      accountName: 'other',
+      password: 'password',
+      deviceId: 'other-device-001',
+      deviceName: 'other',
+      platform: 'android',
+    );
+    final identity = Completer<({String deviceName, String platform,
+      String? installationId, String? installationDeviceId,
+      String? rememberedDeviceId})>();
+    final pending = session.adoptAccount(
+      other,
+      newDeviceId: () => 'new-device',
+      resolveDevice: (_, _) => identity.future,
+    );
+    final failed = expectLater(pending, throwsFormatException);
+    await session.returnToAccountChooser();
+    identity.complete((deviceName: 'new', platform: 'android',
+      installationId: null, installationDeviceId: null,
+      rememberedDeviceId: null));
+    await failed;
+    expect(session.accountId, isNull);
+    expect(session.records.containsKey('other'), isFalse);
+  });
+
   test(
     'a failed sign-in write leaves the session locked and retryable',
     () async {

@@ -48,14 +48,25 @@ Future<void> saveAfterConflictReview<T extends Object>({
   required List<String> Function(T) concurrentFields,
   required void Function(T current, Set<String> useSynced) save,
 }) async {
-  final reviewed = <String>{};
+  // A choice to keep the local edit only authorizes overwriting the
+  // snapshot that was reviewed. A synced choice always keeps the latest value.
+  final keepLocal = <String, T>{};
   final useSynced = <String>{};
   while (context.mounted) {
     final current = readCurrent();
     if (current == null) return;
-    final fields = concurrentFields(
-      current,
-    ).where((field) => !reviewed.contains(field)).toList(growable: false);
+    final conflicts = concurrentFields(current);
+    // Archiving/restoring is a separate settlement operation, not a draft
+    // field. Neither choice in the field merge dialog can change it safely.
+    if (conflicts.contains('归档状态')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('归档状态已同步变更，请取消本次编辑后重新编辑。')),
+      );
+      return;
+    }
+    final fields = conflicts.where((field) =>
+        !useSynced.contains(field) &&
+        !identical(keepLocal[field], current)).toList(growable: false);
     if (fields.isEmpty) {
       save(current, useSynced);
       return;
@@ -66,7 +77,12 @@ Future<void> saveAfterConflictReview<T extends Object>({
       fields: fields,
     );
     if (choice == ConcurrentEditChoice.cancel) return;
-    if (choice == ConcurrentEditChoice.useSynced) useSynced.addAll(fields);
-    reviewed.addAll(fields);
+    if (choice == ConcurrentEditChoice.useSynced) {
+      useSynced.addAll(fields);
+    } else {
+      for (final field in fields) {
+        keepLocal[field] = current;
+      }
+    }
   }
 }

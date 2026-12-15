@@ -30,6 +30,56 @@ class _Settings extends DesktopPetSettings {
 }
 
 void main() {
+  testWidgets('a newer conflict requires a new local overwrite choice', (tester) async {
+    var latest = 1;
+    int? saved;
+    Set<String>? remote;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(
+        onPressed: () => saveAfterConflictReview<int>(
+          context: context,
+          subject: '排单',
+          readCurrent: () => latest,
+          concurrentFields: (_) => ['稿费'],
+          save: (value, fields) { saved = value; remote = fields; },
+        ),
+        child: const Text('保存'),
+      ),
+    ))));
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    latest = 2;
+    await tester.tap(find.text('保留本机修改'));
+    await tester.pumpAndSettle();
+    expect(saved, isNull);
+    expect(find.text('保留本机修改'), findsOneWidget);
+    await tester.tap(find.text('使用同步版本'));
+    await tester.pumpAndSettle();
+    expect(saved, 2);
+    expect(remote, {'稿费'});
+  });
+
+  testWidgets('a concurrent archive change blocks saving the draft', (tester) async {
+    var saved = false;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(
+        onPressed: () => saveAfterConflictReview<int>(
+          context: context,
+          subject: '排单',
+          readCurrent: () => 1,
+          concurrentFields: (_) => ['归档状态'],
+          save: (_, _) => saved = true,
+        ),
+        child: const Text('保存'),
+      ),
+    ))));
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(saved, isFalse);
+    expect(find.text('归档状态已同步变更，请取消本次编辑后重新编辑。'), findsOneWidget);
+    expect(find.text('保留本机修改'), findsNothing);
+  });
+
   testWidgets(
     'merged history uses the latest title and keeps free focus separate',
     (tester) async {

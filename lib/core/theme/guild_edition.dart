@@ -5,21 +5,21 @@ import 'app_ui_style.dart';
 import 'guild_visual_theme.dart';
 
 enum GuildEdition {
-  press('公会印务所', ['Songti SC', 'SimSun', 'Noto Serif CJK SC', 'serif'],
+  press('事务所', ['Songti SC', 'SimSun', 'Noto Serif CJK SC', 'serif'],
     AppThemeSemanticColors(
       primary: Color(0xffac3423), accent: Color(0xff80532c),
       background: Color(0xfff6efe1), surface: Color(0xfffffaf0),
       surfaceAlt: Color(0xffefe4ce), foreground: Color(0xff30271f),
       mutedForeground: Color(0xff715e4d), border: Color(0xffac957b),
     )),
-  cyanotype('蓝晒画室', ['KaiTi', 'Kaiti SC', 'STKaiti', 'serif'],
+  cyanotype('晴空', ['KaiTi', 'Kaiti SC', 'STKaiti', 'serif'],
     AppThemeSemanticColors(
       primary: Color(0xff1549b7), accent: Color(0xffb44310),
       background: Color(0xffedf6ff), surface: Color(0xfffcfeff),
       surfaceAlt: Color(0xffdfedff), foreground: Color(0xff10326e),
       mutedForeground: Color(0xff47628b), border: Color(0xff80a6d9),
     )),
-  night('夜间编辑部', ['Microsoft YaHei', 'sans-serif'],
+  night('霓虹', ['Microsoft YaHei', 'sans-serif'],
     AppThemeSemanticColors(
       primary: Color(0xffc3fa59), accent: Color(0xffc4abff),
       background: Color(0xff191720), surface: Color(0xff25222f),

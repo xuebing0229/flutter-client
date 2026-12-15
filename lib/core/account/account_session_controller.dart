@@ -133,6 +133,7 @@ abstract class AccountSessionController extends ChangeNotifier {
     final existing = accounts[incoming.accountId];
     final previousSelected = selectedId;
     final previousStatus = status;
+    final previousRecord = selectedRecord;
     final merged = existing == null
         ? incoming
         : existing.syncState.merge(incoming);
@@ -145,6 +146,12 @@ abstract class AccountSessionController extends ChangeNotifier {
       );
     } else {
       final identity = await resolveDevice(merged, existing);
+      if (!identical(accounts[incoming.accountId], existing) ||
+          selectedId != previousSelected ||
+          status != previousStatus ||
+          !identical(selectedRecord, previousRecord)) {
+        throw const FormatException('账号状态已变化，请重新加入。');
+      }
       final deviceId = selectAccountAdoptionDeviceId(
         state: merged,
         preferredDeviceId: preferredDeviceId,
@@ -171,16 +178,30 @@ abstract class AccountSessionController extends ChangeNotifier {
     if (selectedId == incoming.accountId) {
       status = accountStatusForRecord(adopted);
     }
+    final adoptedSelection = selectedId;
+    final adoptedStatus = status;
     try {
       await persistAccounts();
     } catch (_) {
-      if (existing == null) {
-        accounts.remove(incoming.accountId);
-      } else {
-        accounts[incoming.accountId] = existing;
+      // Roll back only our own write, never a later logout, merge or removal.
+      if (identical(accounts[incoming.accountId], adopted)) {
+        final restoreSelection =
+            selectedId == adoptedSelection && status == adoptedStatus &&
+            (adoptedSelection == incoming.accountId ||
+                identical(selectedRecord, previousRecord));
+        if (existing == null) {
+          accounts.remove(incoming.accountId);
+        } else {
+          accounts[incoming.accountId] = existing;
+        }
+        if (restoreSelection) {
+          selectedId = previousSelected;
+          status = identical(selectedRecord, previousRecord)
+              ? previousStatus
+              : accountStatusForRecord(selectedRecord);
+        }
+        notifyListeners();
       }
-      selectedId = previousSelected;
-      status = previousStatus;
       rethrow;
     }
     notifyListeners();
