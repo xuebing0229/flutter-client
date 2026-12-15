@@ -4,6 +4,7 @@ import '../../../core/features/app_feature_store.dart';
 import '../../../core/theme/app_theme_background.dart';
 import '../../../core/theme/app_theme_store.dart';
 import '../../../core/theme/app_ui_style.dart';
+import '../../../core/theme/guild_edition.dart';
 import '../../../core/theme/guild_visual_theme.dart';
 import '../../shared/presentation/layout_spacing.dart';
 import '../../shared/presentation/workspace_stats_card.dart';
@@ -123,7 +124,7 @@ class GuildSettingsAppearanceCard extends StatelessWidget {
       title: '外观',
       icon: Icons.brightness_6_outlined,
       child: AnimatedBuilder(
-        animation: themeStore,
+        animation: Listenable.merge([themeStore, featureStore]),
         builder: (context, _) {
           final imageTheme =
               themeStore.appearanceMode == AppAppearanceMode.image;
@@ -249,24 +250,42 @@ class GuildSettingsAppearanceCard extends StatelessWidget {
                 const SizedBox(height: 8),
               ],
               const Divider(height: 24),
-              AnimatedBuilder(
-                animation: featureStore,
-                builder: (context, _) {
-                  return SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    secondary: const Icon(Icons.auto_awesome_outlined),
-                    title: const Text('抽象版'),
-                    subtitle: const Text('切换普通版与抽象版；首次进入抽象版会自动打开一次教程。'),
-                    value: featureStore.abstractMode,
-                    onChanged: (value) {
-                      featureStore.setEnabled(
-                        AppFeature.abstractMode,
-                        value,
-                      );
-                    },
-                  );
-                },
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.auto_awesome_outlined),
+                title: const Text('抽象版'),
+                subtitle: const Text('首次进入抽象版会自动打开一次教程。'),
+                value: featureStore.abstractMode,
+                onChanged: (value) =>
+                    featureStore.setEnabled(AppFeature.abstractMode, value),
               ),
+              if (featureStore.abstractMode) ...[
+                const SizedBox(height: 12),
+                const Text('特别风格'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final item in <GuildEdition?>[null, ...GuildEdition.values])
+                      _EditionChoice(
+                        edition: item,
+                        selected: themeStore.edition == item,
+                        onTap: () => themeStore.setEdition(item),
+                      ),
+                  ],
+                ),
+                if (themeStore.edition != null)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.wallpaper_outlined),
+                    title: const Text('页眉画稿'),
+                    subtitle: Text(imageTheme && themeStore.hasImageBackground
+                        ? '使用图片主题中的背景图'
+                        : '可在图片主题中导入自己的画稿'),
+                    onTap: openImageTheme,
+                  ),
+              ],
             ],
           );
         },
@@ -546,6 +565,62 @@ class _ThemeModeButton extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EditionChoice extends StatelessWidget {
+  const _EditionChoice({
+    required this.edition,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final GuildEdition? edition;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = edition;
+    final colors = Theme.of(context).colorScheme;
+    final ink = item?.colors.foreground ?? colors.onSurface;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: item?.colors.background ?? colors.surface,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(
+            color: selected ? colors.primary : colors.outlineVariant,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: CustomPaint(
+            painter: item == null ? null : EditionMarks(item),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(selected ? Icons.check_circle : Icons.circle_outlined,
+                      color: ink, size: 16),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      item?.label ?? '原有外观',
+                      style: item?.heading.copyWith(fontSize: 16, letterSpacing: 1)
+                          ?? TextStyle(color: ink),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),

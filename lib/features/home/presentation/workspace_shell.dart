@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/settings/workspace_navigation_model.dart';
 
+import '../../../core/theme/guild_edition.dart';
 import '../../../core/theme/guild_visual_theme.dart';
 import '../../shared/presentation/spotlight_guide.dart';
 import 'app_drawer.dart';
@@ -106,6 +107,8 @@ class GuildWorkspaceShell extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
     final useDesktopLayout = width >= 900;
     final uiStyle = GuildStyleTheme.of(context);
+    final scope = GuildEditionScope.maybeOf(context);
+    final edition = scope?.edition;
     final imageThemeActive = uiStyle.background.a == 0;
 
     return Scaffold(
@@ -113,6 +116,28 @@ class GuildWorkspaceShell extends StatelessWidget {
       drawer: ready && contentAvailable ? drawer : null,
       appBar: showAppBar
           ? AppBar(
+              toolbarHeight: edition == null ? null : 72,
+              flexibleSpace: edition == null
+                  ? null
+                  : CustomPaint(
+                      foregroundPainter: EditionMarks(edition),
+                      child: scope?.artwork == null
+                          ? const SizedBox.expand()
+                          : Align(
+                              alignment: Alignment.centerRight,
+                              child: FractionallySizedBox(
+                                widthFactor: .48,
+                                heightFactor: 1,
+                                child: ShaderMask(
+                                  blendMode: BlendMode.dstIn,
+                                  shaderCallback: (bounds) => const LinearGradient(
+                                    colors: [Colors.transparent, Colors.black],
+                                  ).createShader(bounds),
+                                  child: scope!.artwork,
+                                ),
+                              ),
+                            ),
+                    ),
               leading: useDesktopLayout
                   ? IconButton(
                       key: guideTargets?.menuKey,
@@ -136,7 +161,7 @@ class GuildWorkspaceShell extends StatelessWidget {
                     ),
               title: Text(
                 title,
-                style: const TextStyle(fontWeight: FontWeight.w700),
+                style: edition?.heading ?? const TextStyle(fontWeight: FontWeight.w700),
               ),
             )
           : null,

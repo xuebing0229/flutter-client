@@ -8,6 +8,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../core/theme/app_theme_background.dart';
 import '../core/theme/app_theme_store.dart';
+import '../core/theme/guild_edition.dart';
 import 'app_theme.dart';
 
 class GuildMaterialApp extends StatelessWidget {
@@ -15,10 +16,12 @@ class GuildMaterialApp extends StatelessWidget {
     required this.themeStore,
     required this.home,
     this.navigatorKey,
+    this.abstractMode = false,
     super.key,
   });
 
   final AppThemeStore themeStore;
+  final bool abstractMode;
   final Widget home;
   final GlobalKey<NavigatorState>? navigatorKey;
 
@@ -26,10 +29,13 @@ class GuildMaterialApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final target = AppBackgroundTarget.forWindow(MediaQuery.maybeSizeOf(context));
     final encoded = themeStore.imageBackgroundFor(target);
-    final imageSystemUiActive =
+    final edition = abstractMode ? themeStore.edition : null;
+    final special = edition?.theme();
+    final hasImage =
         themeStore.appearanceMode == AppAppearanceMode.image &&
         encoded != null &&
         encoded.isNotEmpty;
+    final imageSystemUiActive = hasImage && edition == null;
     // Android's default stretching overscroll can temporarily suppress a
     // BackdropFilter while a list is pulled past its edge (Flutter #138940).
     // MaterialScrollBehavior also uses it in Android browsers. Apply the
@@ -40,7 +46,20 @@ class GuildMaterialApp extends StatelessWidget {
         themeStore.imageBackgroundMode == AppImageBackgroundMode.glass &&
         defaultTargetPlatform == TargetPlatform.android;
 
-    return _ImageThemeSystemUiScope(
+    Widget? artwork;
+    if (edition != null && hasImage) {
+      try {
+        artwork = Image.memory(
+          base64Decode(encoded),
+          fit: BoxFit.cover,
+          excludeFromSemantics: true,
+          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+        );
+      } on FormatException {
+        // Invalid background data leaves the plain masthead intact.
+      }
+    }
+    final app = _ImageThemeSystemUiScope(
       active: imageSystemUiActive,
       child: MaterialApp(
         navigatorKey: navigatorKey,
@@ -58,9 +77,9 @@ class GuildMaterialApp extends StatelessWidget {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        themeMode: themeStore.mode,
-        theme: GuildAppTheme.light(themeStore, imageActive: imageSystemUiActive),
-        darkTheme: GuildAppTheme.dark(themeStore, imageActive: imageSystemUiActive),
+        themeMode: special == null ? themeStore.mode : ThemeMode.light,
+        theme: special ?? GuildAppTheme.light(themeStore, imageActive: imageSystemUiActive),
+        darkTheme: special ?? GuildAppTheme.dark(themeStore, imageActive: imageSystemUiActive),
         builder: (context, child) {
           if (!imageSystemUiActive) {
             // Preserve the original color-theme behavior. In particular, do
@@ -122,6 +141,7 @@ class GuildMaterialApp extends StatelessWidget {
         home: home,
       ),
     );
+    return GuildEditionScope(edition: edition, artwork: artwork, child: app);
   }
 }
 

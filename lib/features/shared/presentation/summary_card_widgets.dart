@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_ui_style.dart';
+import '../../../core/theme/guild_edition.dart';
 import '../../../core/theme/guild_visual_theme.dart';
 
 class SummaryCardSurface extends StatelessWidget {
@@ -35,6 +36,7 @@ class SummaryCardSurface extends StatelessWidget {
     }
 
     final radius = style.cardBorderRadius;
+    final edition = GuildEditionScope.maybeOf(context)?.edition;
     return GuildStyledSurface(
       role: GuildSurfaceRole.content,
       borderRadius: radius,
@@ -46,8 +48,16 @@ class SummaryCardSurface extends StatelessWidget {
           borderRadius: radius,
           onTap: onTap,
           onLongPress: onLongPress,
-          child: Padding(
+          child: Container(
             padding: _contentPadding,
+            decoration: edition == null
+                ? null
+                : BoxDecoration(
+                    border: Border(
+                      left: BorderSide(color: edition.colors.primary, width: 3),
+                    ),
+                    borderRadius: radius,
+                  ),
             child: child,
           ),
         ),

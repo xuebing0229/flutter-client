@@ -293,9 +293,10 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: _themeStore,
+      animation: Listenable.merge([_themeStore, _featureStore]),
       builder: (context, _) {
         return GuildMaterialApp(
+          abstractMode: _featureStore.abstractMode,
           navigatorKey: _navigatorKey,
           themeStore: _themeStore,
           home: AccountGate(

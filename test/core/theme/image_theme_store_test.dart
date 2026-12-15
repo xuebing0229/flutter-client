@@ -10,6 +10,7 @@ import 'package:flutter_app/core/theme/app_theme_palette.dart';
 import 'package:flutter_app/core/theme/app_theme_store.dart';
 import 'package:flutter_app/core/theme/app_ui_style.dart';
 import 'package:flutter_app/core/theme/guild_visual_theme.dart';
+import 'package:flutter_app/core/theme/guild_edition.dart';
 import 'package:flutter_app/core/theme/guild_style_effects.dart';
 import 'package:flutter_app/features/home/presentation/workspace_shell.dart';
 import 'package:flutter_app/features/home/presentation/image_theme_page.dart';
@@ -31,6 +32,43 @@ class _MemoryThemeStore extends AppThemeStore {
 }
 
 void main() {
+  testWidgets('special editions are gated and preserve the ordinary theme', (tester) async {
+    final store = _MemoryThemeStore();
+    addTearDown(store.dispose);
+    await store.setStyle(AppUiStyle.bold);
+    await store.setMode(ThemeMode.dark);
+    Future<void> pump(bool enabled) async {
+      await tester.pumpWidget(GuildMaterialApp(
+        themeStore: store,
+        abstractMode: enabled,
+        home: const Scaffold(body: Text('workspace')),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    BuildContext workspace() => tester.element(find.text('workspace'));
+    await pump(true);
+    expect(GuildEditionScope.maybeOf(workspace())?.edition, isNull);
+    for (final item in GuildEdition.values) {
+      await store.setEdition(item);
+      await pump(true);
+      expect(Theme.of(workspace()).colorScheme.primary, item.colors.primary);
+      expect(GuildEditionScope.maybeOf(workspace())?.artwork, isNull);
+      await pump(false);
+      expect(GuildEditionScope.maybeOf(workspace())?.edition, isNull);
+      expect(GuildStyleTheme.of(workspace()).style, AppUiStyle.bold);
+      expect(Theme.of(workspace()).brightness, Brightness.dark);
+      final restored = _MemoryThemeStore()..initial = store.saved;
+      await restored.load();
+      expect(restored.edition, item);
+      expect(restored.style, AppUiStyle.bold);
+      restored.dispose();
+    }
+    await store.resetToDefaults();
+    expect(store.edition, isNull);
+    expect(store.saved, isNot(contains('edition')));
+  });
+
   testWidgets('dashboard uses order card surfaces in every theme', (tester) async {
     final orders = OrderStore();
     final store = _MemoryThemeStore();

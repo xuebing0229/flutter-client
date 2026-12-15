@@ -9,6 +9,7 @@ import 'app_theme_background.dart';
 import '../portability/workspace_image_asset.dart';
 import 'app_theme_palette.dart';
 import 'app_ui_style.dart';
+import 'guild_edition.dart';
 
 typedef _BackgroundSlot = ({
   String? base64,
@@ -24,6 +25,9 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
 
   ThemeMode _mode = ThemeMode.system;
   String _paletteId = AppThemePalettes.guildOriginal.id;
+  GuildEdition? _edition;
+  GuildEdition? get edition => _edition;
+
   AppUiStyle _style = AppUiStyle.classic;
   AppAppearanceMode _appearanceMode = AppAppearanceMode.color;
   AppImageBackgroundMode _imageBackgroundMode = AppImageBackgroundMode.glass;
@@ -157,6 +161,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
           ? paletteId
           : AppThemePalettes.guildOriginal.id;
 
+      _edition = GuildEdition.values.asNameMap()[raw['edition']];
       final styleId = raw['style'];
       if (styleId is String) {
         _style = AppUiStyle.byId(styleId);
@@ -215,6 +220,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
     } catch (_) {
       _mode = ThemeMode.system;
       _paletteId = AppThemePalettes.guildOriginal.id;
+      _edition = null;
       _style = AppUiStyle.classic;
       _appearanceMode = AppAppearanceMode.color;
       _imageBackgroundMode = AppImageBackgroundMode.glass;
@@ -236,10 +242,12 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
   Future<void> resetToDefaults() async {
     final changed = _mode != ThemeMode.system ||
         _paletteId != AppThemePalettes.guildOriginal.id ||
+        _edition != null ||
         _style != AppUiStyle.classic ||
         _appearanceMode != AppAppearanceMode.color;
     _mode = ThemeMode.system;
     _paletteId = AppThemePalettes.guildOriginal.id;
+    _edition = null;
     _style = AppUiStyle.classic;
     _appearanceMode = AppAppearanceMode.color;
     if (changed) notifyListeners();
@@ -257,6 +265,13 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
     final resolved = _paletteById(paletteId) ?? AppThemePalettes.guildOriginal;
     if (_paletteId == resolved.id) return;
     _paletteId = resolved.id;
+    notifyListeners();
+    await persistTheme(_snapshot());
+  }
+
+  Future<void> setEdition(GuildEdition? edition) async {
+    if (_edition == edition) return;
+    _edition = edition;
     notifyListeners();
     await persistTheme(_snapshot());
   }
@@ -613,6 +628,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
         'mode': _mode.name,
         'paletteId': _paletteId,
         'style': _style.id,
+        if (_edition != null) 'edition': _edition!.name,
         'customPalettes': exportCustomPalettes(),
         'appearanceMode': _appearanceMode.id,
         'imageBackgroundMode': _imageBackgroundMode.id,

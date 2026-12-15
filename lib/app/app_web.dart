@@ -107,10 +107,12 @@ class _AppState extends State<App> {
     return AnimatedBuilder(
       animation: Listenable.merge(<Listenable>[
         _themeStore,
+        _featureStore,
         _accountStore,
       ]),
       builder: (context, _) {
         return GuildMaterialApp(
+          abstractMode: _featureStore.abstractMode,
           themeStore: _themeStore,
           home: _WebAccountGate(
             accountStore: _accountStore,
