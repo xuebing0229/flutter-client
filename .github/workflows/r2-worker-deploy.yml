@@ -54,7 +54,7 @@ jobs:
       - name: Verify current manifest, cache, complete packages and ranges
         run: |
           python3 - <<'PY'
-          import hashlib, json, time, urllib.request, urllib.error
+          import hashlib, json, time, urllib.request, urllib.error, urllib.parse
           origin = "https://guild-download.apixb.top"
           def get(path, method="GET", headers=None):
               return urllib.request.urlopen(urllib.request.Request(origin+path,method=method,headers={"User-Agent":"adventurers-guild-release-verifier/1",**(headers or {})}),timeout=60)
@@ -64,15 +64,24 @@ jobs:
               assert "no-store" in res.headers.get("Cache-Control","")
           entries=list(m["android_apks"].values())+[dict(download_url=m[k+"_download_url"],size_bytes=m[k+"_size_bytes"],sha256=m[k+"_sha256"]) for k in ("windows","pwa")]+[dict(download_url=m["windows_installer_url"],size_bytes=m["windows_installer_size_bytes"],sha256=m["windows_installer_sha256"])]
           hits=0
+          def verify_name(path, res):
+              expected = "冒险者公会手机版" + m["version"] + ".apk" if path.endswith(".apk") else ("冒险者公会电脑版" + m["version"] + ".exe" if path.endswith(".exe") else None)
+              if expected:
+                  header=res.headers.get("Content-Disposition", "")
+                  encoded=header.split("filename*=UTF-8\x27\x27",1)
+                  assert len(encoded)==2 and urllib.parse.unquote(encoded[1])==expected, header
+                  print("Verified download name:",expected)
           for e in entries:
               path=e["download_url"][len(origin):]
               assert e["download_url"].startswith(origin+"/releases/16/")
               with get(path,headers={"Range":"bytes=32-63"}) as res:
+                  verify_name(path, res)
                   assert res.status==206 and res.headers["Content-Range"]==f"bytes 32-63/{e['size_bytes']}" and len(res.read())==32
               for i in range(2):
                   start=time.monotonic()
                   with get(path) as res:
                       h=hashlib.sha256(); size=0
+                      verify_name(path, res)
                       assert res.status==200
                       cache=res.headers.get("CF-Cache-Status","unknown")
                       while chunk:=res.read(1024*1024):
@@ -81,6 +90,7 @@ jobs:
                       hits+=cache=="HIT"
                       print(path,i+1,cache,f"{size/(time.monotonic()-start)/1e6:.2f} MB/s")
               with get(path,method="HEAD") as res:
+                  verify_name(path, res)
                   assert int(res.headers["Content-Length"])==e["size_bytes"]
               with get(path,headers={"Range":"bytes=32-63"}) as res:
                   assert res.status==206 and res.headers["Content-Range"]==f"bytes 32-63/{e['size_bytes']}" and len(res.read())==32
@@ -100,8 +110,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ ! -f deployed.flag ]]; then exit 0; fi
-          git show 3cd31740f356efdb496ae9d5b20db7aac91409fb:server/r2-download/worker.mjs > worker.mjs
-          jq '.cache_options={enabled:false,cross_version_cache:false}' previous-metadata.json > rollback.json
+          git show 684489eff088663baf55f7ac572590add3624af7:server/r2-download/worker.mjs > worker.mjs
+          jq '.cache_options={enabled:true,cross_version_cache:false}' previous-metadata.json > rollback.json
           url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/adventurers-guild-download"
           curl -fsS --max-time 60 -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -F 'metadata=@rollback.json;type=application/json' -F 'worker.mjs=@worker.mjs;type=application/javascript+module' "$url" | jq -e '.success==true'
           echo "Restored pre-cache Worker"

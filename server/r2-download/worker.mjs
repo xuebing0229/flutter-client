@@ -6,6 +6,18 @@ const names = new Set([
   "app-internal-x86_64.apk", "app-windows-internal.zip",
   "app-windows-internal-setup.exe", "app-pwa-internal.zip", "version.json",
 ]);
+// Releases uploaded before version metadata was introduced.
+const legacyVersions = { 15: "0.2.2", 16: "0.2.3" };
+function downloadDisposition(name, build, object) {
+  const version = object.customMetadata?.version || legacyVersions[build];
+  const mobile = name.endsWith(".apk");
+  const desktop = name === "app-windows-internal-setup.exe";
+  if ((!mobile && !desktop) || !/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(version || ""))
+    return 'attachment; filename="' + name + '"';
+  const localized = "冒险者公会" + (mobile ? "手机版" : "电脑版") + version + (mobile ? ".apk" : ".exe");
+  const fallback = "AdventurersGuild-" + (mobile ? "Mobile-" : "Windows-") + version + (mobile ? ".apk" : ".exe");
+  return 'attachment; filename="' + fallback + '"; filename*=UTF-8\'\'' + encodeURIComponent(localized);
+}
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
@@ -39,7 +51,7 @@ export default {
     if (!object) return new Response("Not found", { status: 404, headers: noStore });
     headers.set("ETag", object.httpEtag);
     headers.set("Content-Type", json ? "application/json; charset=utf-8" : "application/octet-stream");
-    if (!json) headers.set("Content-Disposition", 'attachment; filename="' + match[1] + '"');
+    if (!json) headers.set("Content-Disposition", downloadDisposition(match[1], key.split("/")[1], object));
     const range = object.range;
     if (request.method === "GET" && range &&
         (range.offset !== 0 || range.length !== object.size)) {
