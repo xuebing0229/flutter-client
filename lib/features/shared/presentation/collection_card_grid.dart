@@ -5,9 +5,8 @@ import 'package:flutter/rendering.dart';
 
 import 'layout_spacing.dart';
 
-typedef CollectionCardGridRowItemBuilder = Widget Function(
+typedef CollectionCardRowBuilder = List<Widget> Function(
   BuildContext context,
-  int index,
   List<int> rowIndices,
   double cardWidth,
 );
@@ -49,27 +48,19 @@ class CollectionScrollView extends StatelessWidget {
 class CollectionCardGrid extends StatelessWidget {
   const CollectionCardGrid({
     required this.itemCount,
-    required this.mobileAspectRatio,
-    required this.desktopMinHeight,
     this.itemBuilder,
-    this.rowItemBuilder,
-    this.desktopAspectRatio = 1,
+    this.rowBuilder,
     this.minimumCardWidth = 0,
     this.equalizeRowHeights = false,
     this.controller,
     this.header,
     super.key,
-  }) : assert(itemBuilder != null || rowItemBuilder != null);
+  }) : assert((itemBuilder == null) != (rowBuilder == null));
 
   final int itemCount;
   final IndexedWidgetBuilder? itemBuilder;
-  final CollectionCardGridRowItemBuilder? rowItemBuilder;
+  final CollectionCardRowBuilder? rowBuilder;
 
-  // Kept temporarily for call-site compatibility; card height now follows
-  // content instead of these fixed-height sizing hints.
-  final double mobileAspectRatio;
-  final double desktopMinHeight;
-  final double desktopAspectRatio;
   final double minimumCardWidth;
   final bool equalizeRowHeights;
   final ScrollController? controller;
@@ -110,52 +101,26 @@ class CollectionCardGrid extends StatelessWidget {
           sliver: SliverList.builder(
             itemCount: rows,
             itemBuilder: (context, row) {
-            final first = row * columns;
-            final count = math.min(columns, itemCount - first);
-            final rowIndices = List<int>.generate(
-              count,
-              (offset) => first + offset,
-              growable: false,
-            );
-
-            Widget buildItem(int index) {
-              final rowBuilder = rowItemBuilder;
-              if (rowBuilder != null) {
-                return rowBuilder(context, index, rowIndices, cardWidth);
-              }
-              return itemBuilder!(context, index);
-            }
-
-            final rowContent = equalizeRowHeights
-                ? _EqualHeightRow(
-                    spacing: spacing,
-                    children: [
-                      for (var column = 0; column < columns; column++)
-                        first + column < itemCount
-                            ? buildItem(first + column)
-                            : const SizedBox.shrink(),
-                    ],
-                  )
-                : Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (var column = 0; column < columns; column++) ...[
-                        if (column != 0) const SizedBox(width: spacing),
-                        Expanded(
-                          child: first + column < itemCount
-                              ? buildItem(first + column)
-                              : const SizedBox.shrink(),
-                        ),
-                      ],
-                    ],
-                  );
-
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: row == rows - 1 ? 0 : spacing,
-              ),
-              child: rowContent,
-            );
+              final first = row * columns;
+              final count = math.min(columns, itemCount - first);
+              final indices = List.generate(count, (offset) => first + offset);
+              final items = rowBuilder?.call(context, indices, cardWidth) ??
+                  [for (final index in indices) itemBuilder!(context, index)];
+              assert(items.length == count);
+              final cells = [
+                ...items,
+                for (var i = count; i < columns; i++) const SizedBox.shrink(),
+              ];
+              return Padding(
+                padding: EdgeInsets.only(bottom: row == rows - 1 ? 0 : spacing),
+                child: equalizeRowHeights
+                    ? _EqualHeightRow(spacing: spacing, children: cells)
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: spacing,
+                        children: [for (final cell in cells) Expanded(child: cell)],
+                      ),
+              );
             },
           ),
         );

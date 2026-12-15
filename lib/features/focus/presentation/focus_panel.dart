@@ -238,7 +238,7 @@ class _FocusPanelState extends State<FocusPanel> {
         ],
       ),
     );
-    if (confirmed == true) {
+    if (mounted && confirmed == true) {
       final stopped = widget.focusStore.stopSessionAt(
         active.id,
         DateTime.now(),
@@ -262,7 +262,7 @@ class _FocusPanelState extends State<FocusPanel> {
           '时长 ${_formatDuration(session.durationAt())}\n'
           '删除后无法恢复。',
     );
-    if (confirmed) {
+    if (mounted && confirmed) {
       widget.focusStore.removeById(session.id);
     }
   }
@@ -380,14 +380,12 @@ class _FocusPanelState extends State<FocusPanel> {
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) {
-          final count = widget.focusStore.countStartedInRange(
-            start: start,
-            end: end,
-          );
           final rangeComplete = start != null && end != null;
-          final rangeValid =
-              rangeComplete && !start!.isAfter(end!);
-          final canClean = rangeValid;
+          final rangeValid = rangeComplete && !start!.isAfter(end!);
+          final reviewedIds = rangeValid
+              ? widget.focusStore.finishedIdsInRange(start: start!, end: end!)
+              : const <String>{};
+          final count = reviewedIds.length;
           return AlertDialog(
             title: const Text('清理专注记录'),
             content: SizedBox(
@@ -405,7 +403,7 @@ class _FocusPanelState extends State<FocusPanel> {
                     value: start,
                     onTap: () async {
                       final picked = await _pickDateTime(start, isEnd: false);
-                      if (picked != null) {
+                      if (picked != null && dialogContext.mounted) {
                         setDialogState(() => start = picked);
                       }
                     },
@@ -419,7 +417,7 @@ class _FocusPanelState extends State<FocusPanel> {
                     value: end,
                     onTap: () async {
                       final picked = await _pickDateTime(end, isEnd: true);
-                      if (picked != null) {
+                      if (picked != null && dialogContext.mounted) {
                         setDialogState(() => end = picked);
                       }
                     },
@@ -429,7 +427,7 @@ class _FocusPanelState extends State<FocusPanel> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    canClean
+                    rangeValid
                         ? '当前范围匹配 $count 条历史记录。'
                         : rangeComplete
                             ? '起始时间不能晚于结束时间。'
@@ -447,7 +445,7 @@ class _FocusPanelState extends State<FocusPanel> {
                 child: const Text('取消'),
               ),
               FilledButton.tonal(
-                onPressed: !canClean || count == 0
+                onPressed: count == 0
                     ? null
                     : () async {
                         final confirmed = await showDialog<bool>(
@@ -469,8 +467,9 @@ class _FocusPanelState extends State<FocusPanel> {
                             ],
                           ),
                         );
-                        if (confirmed != true) return;
+                        if (confirmed != true || !mounted || !dialogContext.mounted) return;
                         widget.focusStore.removeStartedInRange(
+                          reviewedIds: reviewedIds,
                           start: start,
                           end: end,
                         );

@@ -1,9 +1,28 @@
+import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_ui_style.dart';
 import '../../../core/theme/guild_visual_theme.dart';
 import 'help_tooltip.dart';
 import 'layout_spacing.dart';
+
+/// Input follows the store's default order. Keep that order for equal keys.
+List<T> pinnedFirst<T>(
+  Iterable<T> items, {
+  required bool Function(T) isPinned,
+  Comparator<T>? compare,
+}) {
+  final pinned = <T>[];
+  final regular = <T>[];
+  for (final item in items) {
+    (isPinned(item) ? pinned : regular).add(item);
+  }
+  if (compare != null) {
+    mergeSort(pinned, compare: compare);
+    mergeSort(regular, compare: compare);
+  }
+  return pinned..addAll(regular);
+}
 
 class CollectionBulkItem {
   const CollectionBulkItem({

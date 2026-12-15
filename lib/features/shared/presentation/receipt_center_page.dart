@@ -74,8 +74,7 @@ class _ReceiptCenterPageState extends State<ReceiptCenterPage> {
 
   DateTime? _productDate(FinishedProduct product) {
     if (product.saleRecords.isNotEmpty) {
-      final records = [...product.saleRecords]..sort();
-      return records.last;
+      return product.saleRecords.reduce((a, b) => a.isAfter(b) ? a : b);
     }
     return product.archivedAt;
   }
@@ -115,20 +114,13 @@ class _ReceiptCenterPageState extends State<ReceiptCenterPage> {
     final query = _singleQuery.trim().toLowerCase();
     if (query.isEmpty) return true;
 
-    final titleMatches = title.toLowerCase().contains(query);
-    final clientMatches = clients.any(
-      (client) => client.toLowerCase().contains(query),
-    );
-    final platformMatches = platform.toLowerCase().contains(query);
-    final extraMatches = extra.any(
-      (value) => value.toLowerCase().contains(query),
-    );
-
+    bool matches(String value) => value.toLowerCase().contains(query);
     return switch (_singleSearchField) {
-      'title' => titleMatches,
-      'client' => clientMatches,
-      'platform' => platformMatches,
-      _ => titleMatches || clientMatches || platformMatches || extraMatches,
+      'title' => matches(title),
+      'client' => clients.any(matches),
+      'platform' => matches(platform),
+      _ => matches(title) || matches(platform) ||
+          extra.any(matches) || clients.any(matches),
     };
   }
 
@@ -160,11 +152,9 @@ class _ReceiptCenterPageState extends State<ReceiptCenterPage> {
     if (_contentFilter != _ContentFilter.orders) {
       for (final product in widget.productStore.products) {
       final date = _productDate(product);
-      final saleClients = <String>[];
-      for (final soldAt in product.saleRecords) {
-        final name = product.clientNameForSale(soldAt);
-        if (name != null) saleClients.add(name);
-      }
+      final saleClients = product.saleRecords
+          .map(product.clientNameForSale)
+          .whereType<String>();
       if (!_matchesArchive(product.isArchived) ||
           !_matchesRange(date) ||
           !_matchesSingleQuery(
@@ -199,41 +189,6 @@ class _ReceiptCenterPageState extends State<ReceiptCenterPage> {
     return items;
   }
 
-  Map<String, List<int>> _annualClientYears() {
-    final yearsByKey = <String, Set<int>>{};
-    final displayName = <String, String>{};
-
-    void add(String rawName, int year) {
-      final name = rawName.trim();
-      if (name.isEmpty) return;
-      final key = name.toLowerCase();
-      displayName.putIfAbsent(key, () => name);
-      yearsByKey.putIfAbsent(key, () => <int>{}).add(year);
-    }
-
-    for (final order in widget.orderStore.orders) {
-      final date = order.incomeDate;
-      if (date == null) continue;
-      add(order.clientName, date.year);
-    }
-
-    for (final product in widget.productStore.products) {
-      if (!product.isArchived) continue;
-      for (final soldAt in product.saleRecords) {
-        final client = product.clientNameForSale(soldAt);
-        if (client != null) add(client, soldAt.year);
-      }
-    }
-
-    final keys = yearsByKey.keys.toList()
-      ..sort((a, b) => displayName[a]!.compareTo(displayName[b]!));
-    return <String, List<int>>{
-      for (final key in keys)
-        displayName[key]!: (yearsByKey[key]!.toList()
-          ..sort((a, b) => b.compareTo(a))),
-    };
-  }
-
   Future<void> _pickSingleRange() async {
     final now = DateTime.now();
     final picked = await showDateRangePicker(
@@ -261,22 +216,7 @@ class _ReceiptCenterPageState extends State<ReceiptCenterPage> {
     );
   }
 
-  Future<void> _openAnnual(String clientName, int year) async {
-    final data = AnnualReceiptData.fromSources(
-      clientName: clientName,
-      year: year,
-      orders: widget.orderStore.orders,
-      products: widget.productStore.products,
-    );
-    if (data.entries.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('这个单主在所选年份没有已归档业务。'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      return;
-    }
+  Future<void> _openAnnual(AnnualReceiptData data) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => ReceiptPage.annual(
@@ -319,8 +259,8 @@ class _ReceiptCenterPageState extends State<ReceiptCenterPage> {
           builder: (context, _) {
             return TabBarView(
               children: [
-                _buildSingleTab(context),
-                _buildAnnualTab(context),
+                Builder(builder: _buildSingleTab),
+                Builder(builder: _buildAnnualTab),
               ],
             );
           },
@@ -483,112 +423,101 @@ class _ReceiptCenterPageState extends State<ReceiptCenterPage> {
   }
 
   Widget _buildAnnualTab(BuildContext context) {
-    final options = _annualClientYears();
-    final allYears = options.values.expand((value) => value).toSet().toList()
-      ..sort((a, b) => b.compareTo(a));
-    final selectedYear = allYears.isEmpty
-        ? DateTime.now().year
-        : (_selectedYear != null && allYears.contains(_selectedYear)
-            ? _selectedYear!
-            : allYears.first);
-    if (_selectedYear != selectedYear && allYears.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _selectedYear != selectedYear) {
-          setState(() => _selectedYear = selectedYear);
-        }
-      });
-    }
-
-    final query = _clientQuery.trim().toLowerCase();
-    final clients = options.keys.where((client) {
-      if (!options[client]!.contains(selectedYear)) return false;
-      return query.isEmpty || client.toLowerCase().contains(query);
-    }).toList();
-
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _clientSearchController,
-                  decoration: InputDecoration(
-                    hintText: '搜索单主',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: _clientQuery.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: '清空',
-                            onPressed: () {
-                              _clientSearchController.clear();
-                              setState(() => _clientQuery = '');
-                            },
-                            icon: const Icon(Icons.close_rounded),
-                          ),
-                  ),
-                  onChanged: (value) => setState(() => _clientQuery = value),
-                ),
-              ),
-              const SizedBox(width: 10),
-              DropdownButton<int>(
-                value: allYears.isEmpty ? null : selectedYear,
-                hint: const Text('年份'),
-                items: [
-                  for (final year in allYears)
-                    DropdownMenuItem(
-                      value: year,
-                      child: Text('$year 年'),
-                    ),
-                ],
-                onChanged: allYears.isEmpty
-                    ? null
-                    : (value) => setState(() => _selectedYear = value),
-              ),
-              const SizedBox(width: 6),
-              const InlineHelpTooltip(
-                message: '年度小票只统计已归档业务；成品仅统计已记录单主的售出记录。',
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: clients.isEmpty
-              ? const Center(child: Text('所选年份暂无可生成年度小票的单主'))
-              : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                  itemCount: clients.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
-                  itemBuilder: (context, index) {
-                    final client = clients[index];
-                    final data = AnnualReceiptData.fromSources(
-                      clientName: client,
-                      year: selectedYear,
-                      orders: widget.orderStore.orders,
-                      products: widget.productStore.products,
-                    );
-                    return Card(
-                      margin: EdgeInsets.zero,
-                      child: ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.person_outline_rounded),
-                        ),
-                        title: Text(client),
-                        subtitle: Text(
-                          '${data.entries.length} 单 · $selectedYear 年',
-                        ),
-                        trailing: Text(
-                          '¥${formatMoney(data.total)}',
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                        onTap: () => _openAnnual(client, selectedYear),
+    final options = AnnualReceiptData.byYear(
+      orders: widget.orderStore.orders,
+      products: widget.productStore.products,
+    );
+    final allYears = options.keys.toList()..sort((a, b) => b.compareTo(a));
+    return StatefulBuilder(
+      builder: (context, refresh) {
+        final selectedYear = options.containsKey(_selectedYear)
+            ? _selectedYear
+            : allYears.firstOrNull;
+        final query = _clientQuery.trim().toLowerCase();
+        final clients = [
+          for (final data in options[selectedYear] ?? const <AnnualReceiptData>[])
+            if (query.isEmpty || data.clientName.toLowerCase().contains(query)) data,
+        ];
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _clientSearchController,
+                      decoration: InputDecoration(
+                        hintText: '搜索单主',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: _clientQuery.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: '清空',
+                                onPressed: () {
+                                  _clientSearchController.clear();
+                                  refresh(() => _clientQuery = '');
+                                },
+                                icon: const Icon(Icons.close_rounded),
+                              ),
                       ),
-                    );
-                  },
-                ),
-        ),
-      ],
+                      onChanged: (value) => refresh(() => _clientQuery = value),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  DropdownButton<int>(
+                    value: allYears.isEmpty ? null : selectedYear,
+                    hint: const Text('年份'),
+                    items: [
+                      for (final year in allYears)
+                        DropdownMenuItem(
+                          value: year,
+                          child: Text('$year 年'),
+                        ),
+                    ],
+                    onChanged: allYears.isEmpty
+                        ? null
+                        : (value) => refresh(() => _selectedYear = value),
+                  ),
+                  const SizedBox(width: 6),
+                  const InlineHelpTooltip(
+                    message: '年度小票只统计已归档业务；成品仅统计已记录单主的售出记录。',
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: clients.isEmpty
+                  ? const Center(child: Text('所选年份暂无可生成年度小票的单主'))
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                      itemCount: clients.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final data = clients[index];
+                        return Card(
+                          margin: EdgeInsets.zero,
+                          child: ListTile(
+                            leading: const CircleAvatar(
+                              child: Icon(Icons.person_outline_rounded),
+                            ),
+                            title: Text(data.clientName),
+                            subtitle: Text(
+                              '${data.entries.length} 单 · $selectedYear 年',
+                            ),
+                            trailing: Text(
+                              '¥${formatMoney(data.total)}',
+                              style: const TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                            onTap: () => _openAnnual(data),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

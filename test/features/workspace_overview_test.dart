@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_app/core/theme/guild_edition.dart';
+import 'package:flutter_app/features/products/presentation/product_summary_card.dart';
 import 'package:flutter_app/core/features/app_feature_store.dart';
 import 'package:flutter_app/features/orders/data/node_presets.dart';
 import 'package:flutter_app/features/orders/domain/queue_order.dart';
@@ -38,6 +40,50 @@ FinishedProduct product(List<DateTime> sales) => FinishedProduct(
 );
 
 void main() {
+  test('pinned and regular ties keep their original order', () {
+    final values = List.generate(120, (index) => index);
+    final sorted = pinnedFirst<int>(
+      values, isPinned: (i) => i.isEven, compare: (_, __) => 0,
+    );
+    expect(sorted, [
+      ...values.where((i) => i.isEven),
+      ...values.where((i) => i.isOdd),
+    ]);
+  });
+
+  for (final edition in <GuildEdition?>[null, ...GuildEdition.values]) {
+    testWidgets('overview fits long platform and sale labels in ${edition?.name}', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: edition?.theme(),
+        home: GuildEditionScope(
+          edition: edition,
+          artwork: null,
+          child: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+            child: Scaffold(
+              body: SizedBox(
+                width: 132, height: 116,
+                child: ProductOverviewSummaryCard(
+                  product: const FinishedProduct(
+                    id: 'preview',
+                    title: '很长的成品名称需要在窄屏下保持可读',
+                    platform: CommissionPlatform.archivedOffline,
+                    saleType: ProductSaleType.multiple,
+                    soldCount: 123,
+                  ),
+                  onTap: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      ));
+      expect(find.text('留档线下'), findsOneWidget);
+      expect(find.text('多次售卖'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets(
     'countdowns share a minute timer and stop with the last active badge',
     (tester) async {

@@ -48,17 +48,9 @@ class SummaryCardSurface extends StatelessWidget {
           borderRadius: radius,
           onTap: onTap,
           onLongPress: onLongPress,
-          child: Container(
-            padding: _contentPadding,
-            decoration: edition == null
-                ? null
-                : BoxDecoration(
-                    border: Border(
-                      left: BorderSide(color: edition.colors.primary, width: 3),
-                    ),
-                    borderRadius: radius,
-                  ),
-            child: child,
+          child: CustomPaint(
+            painter: edition == null ? null : _EditionCardMarks(edition),
+            child: Padding(padding: _contentPadding, child: child),
           ),
         ),
       ),
@@ -143,6 +135,84 @@ class SummaryCardSurface extends StatelessWidget {
   }
 }
 
+// Painted inside the existing padding so the measured text width stays
+// identical across themes, including multi-column order rows.
+class _EditionCardMarks extends CustomPainter {
+  const _EditionCardMarks(this.edition);
+  final GuildEdition edition;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final colors = edition.colors;
+    final pen = Paint()..color = colors.primary;
+    final w = size.width;
+    final h = size.height;
+    switch (edition) {
+      case GuildEdition.press:
+        canvas.drawRect(Rect.fromLTWH(0, 1, 3, h - 2), pen);
+        pen.color = colors.border;
+        for (double y = 6; y + 3 < h; y += 6) {
+          canvas.drawLine(Offset(w - 5, y), Offset(w - 5, y + 3), pen);
+        }
+      case GuildEdition.cyanotype:
+        pen.color = colors.primary.withValues(alpha: .055);
+        for (double x = 8; x < w; x += 16) {
+          canvas.drawLine(Offset(x, 0), Offset(x, h), pen);
+        }
+        for (double y = 8; y < h; y += 16) {
+          canvas.drawLine(Offset(0, y), Offset(w, y), pen);
+        }
+        pen..color = colors.primary..strokeWidth = 2;
+        canvas.drawLine(const Offset(1, 1), const Offset(13, 1), pen);
+        canvas.drawLine(const Offset(1, 1), const Offset(1, 13), pen);
+        canvas.drawLine(Offset(w - 1, h - 1), Offset(w - 13, h - 1), pen);
+        canvas.drawLine(Offset(w - 1, h - 1), Offset(w - 1, h - 13), pen);
+      case GuildEdition.night:
+        pen..strokeWidth = 3..strokeCap = StrokeCap.round;
+        canvas.drawLine(const Offset(14, 1.5), Offset(w * .26, 1.5), pen);
+        pen.color = colors.accent;
+        canvas.drawLine(Offset(w * .26 + 6, 1.5), Offset(w * .26 + 11, 1.5), pen);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_EditionCardMarks oldDelegate) => oldDelegate.edition != edition;
+}
+
+class CompactSummaryHeader extends StatelessWidget {
+  const CompactSummaryHeader({
+    required this.platform,
+    required this.pinned,
+    required this.hasSyncConflict,
+    super.key,
+  });
+
+  final String? platform;
+  final bool pinned;
+  final bool hasSyncConflict;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: platform == null
+            ? const SizedBox.shrink()
+            : FittedBox(
+                alignment: Alignment.centerLeft,
+                fit: BoxFit.scaleDown,
+                child: SummaryTag(text: platform!, compact: true),
+              ),
+      ),
+      if (hasSyncConflict) ...[
+        const SummarySyncConflictDot(),
+        const SizedBox(width: 7),
+      ],
+      if (pinned)
+        Icon(Icons.push_pin_rounded, size: 16, color: Theme.of(context).colorScheme.primary),
+    ],
+  );
+}
+
 class SummaryTag extends StatelessWidget {
   const SummaryTag({
     required this.text,
@@ -157,6 +227,12 @@ class SummaryTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final style = GuildStyleTheme.of(context);
+    final edition = GuildEditionScope.maybeOf(context)?.edition;
+    final ink = switch (edition) {
+      GuildEdition.press || GuildEdition.cyanotype => colors.primary,
+      GuildEdition.night => colors.secondary,
+      null => colors.onSecondaryContainer,
+    };
     final radius = style.isClassic
         ? BorderRadius.circular(8)
         : BorderRadius.circular(
@@ -165,11 +241,11 @@ class SummaryTag extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.secondaryContainer,
+        color: edition == null ? colors.secondaryContainer : ink.withValues(alpha: .08),
         borderRadius: radius,
         border: !style.isClassic && style.borderWidth > 0
             ? Border.all(
-                color: style.borderColor,
+                color: edition == null ? style.borderColor : ink.withValues(alpha: .45),
                 width: style.borderWidth.clamp(0.8, 2.0),
               )
             : null,
@@ -187,7 +263,7 @@ class SummaryTag extends StatelessWidget {
                   ? Theme.of(context).textTheme.labelSmall
                   : Theme.of(context).textTheme.labelMedium)
               ?.copyWith(
-            color: colors.onSecondaryContainer,
+            color: ink,
             fontWeight: FontWeight.w700,
           ),
         ),

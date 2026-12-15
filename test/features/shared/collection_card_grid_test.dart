@@ -17,9 +17,6 @@ void main() {
             height: 700,
             child: CollectionCardGrid(
               itemCount: 8,
-              mobileAspectRatio: 0.5,
-              desktopMinHeight: 260,
-              desktopAspectRatio: 1.1,
               minimumCardWidth: minimumCardWidth,
               equalizeRowHeights: equalizeRowHeights,
               itemBuilder: (_, index) => SizedBox(
@@ -67,15 +64,14 @@ void main() {
             width: 580,
             height: 700,
             child: CollectionCardGrid(
-              itemCount: 4,
-              mobileAspectRatio: 0.5,
-              desktopMinHeight: 260,
-              rowItemBuilder: (_, index, rowIndices, cardWidth) {
-                if (index == rowIndices.first) {
-                  seenRows.add(List<int>.from(rowIndices));
-                  seenWidths.add(cardWidth);
-                }
-                return SizedBox(height: 80, child: Text('row-aware-$index'));
+              itemCount: 5,
+              rowBuilder: (_, rowIndices, cardWidth) {
+                seenRows.add(rowIndices);
+                seenWidths.add(cardWidth);
+                return [
+                  for (final index in rowIndices)
+                    SizedBox(height: 80, child: Text('row-aware-$index')),
+                ];
               },
             ),
           ),
@@ -86,6 +82,7 @@ void main() {
     expect(seenRows, <List<int>>[
       <int>[0, 1],
       <int>[2, 3],
+      <int>[4],
     ]);
     expect(seenWidths.every((width) => width > 250), isTrue);
   });

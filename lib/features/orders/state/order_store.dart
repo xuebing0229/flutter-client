@@ -4,6 +4,16 @@ import 'package:flutter/foundation.dart';
 
 import '../domain/queue_order.dart';
 
+class OrderTermination {
+  const OrderTermination.node(String id)
+      : settlementNodeId = id, refundAmount = null;
+  const OrderTermination.customRefund(double amount)
+      : settlementNodeId = null, refundAmount = amount;
+
+  final String? settlementNodeId;
+  final double? refundAmount;
+}
+
 class OrderStore extends ChangeNotifier {
   final List<QueueOrder> _orders = <QueueOrder>[];
 
@@ -147,96 +157,71 @@ class OrderStore extends ChangeNotifier {
   }
 
   void archiveManyAsTerminatedAtCurrentNode(Iterable<String> ids) {
-    final idSet = ids.toSet();
-    if (idSet.isEmpty) return;
-
-    final now = DateTime.now();
-    for (var i = 0; i < _orders.length; i++) {
-      final order = _orders[i];
-      if (!idSet.contains(order.id) || order.isArchived) continue;
-
-      final validNodeIds = <String>{
-        notStartedNodeId,
-        for (final node in order.nodePresetSnapshot.nodes) node.id,
-      };
-      final settlementNodeId = validNodeIds.contains(order.currentNodeId)
-          ? order.currentNodeId
-          : notStartedNodeId;
-      final settlementNode = settlementNodeId == notStartedNodeId
-          ? notStartedNode
-          : order.nodePresetSnapshot.nodeById(settlementNodeId);
-
-      _orders[i] = order.copyWith(
-        currentNodeId: settlementNodeId,
-        currentNodeProgress: 0,
-        completedAt: now,
-        settledAt: now,
-        settledIncome:
-            order.incomeAtProgress(settlementNode.progressPercent),
-        archiveOutcome: OrderArchiveOutcome.terminated,
-        settlementNodeId: settlementNodeId,
-        clearCustomRefundAmount: true,
-        isArchived: true,
-        isPinned: false,
-      );
+    final selected = ids.toSet();
+    final drafts = <String, OrderTermination>{};
+    for (final order in _orders) {
+      if (order.isArchived || !selected.contains(order.id)) continue;
+      final current = order.currentNodeId;
+      final valid = order.nodePresetSnapshot.nodes.any((node) => node.id == current);
+      drafts[order.id] = OrderTermination.node(valid ? current : notStartedNodeId);
     }
-    notifyListeners();
+    archiveTerminations(drafts);
   }
 
   void archiveAsTerminated(String id, String settlementNodeId) {
-    final index = _orders.indexWhere((order) => order.id == id);
-    if (index == -1) return;
-
-    final order = _orders[index];
-    if (order.isArchived) return;
-    final validNodeIds = <String>{
-      notStartedNodeId,
-      for (final node in order.nodePresetSnapshot.nodes) node.id,
-    };
-    if (!validNodeIds.contains(settlementNodeId)) return;
-
-    final settlementNode = settlementNodeId == notStartedNodeId
-        ? notStartedNode
-        : order.nodePresetSnapshot.nodeById(settlementNodeId);
-
-    _orders[index] = order.copyWith(
-      currentNodeId: settlementNodeId,
-      currentNodeProgress: 0,
-      completedAt: DateTime.now(),
-      settledAt: DateTime.now(),
-      settledIncome: order.incomeAtProgress(settlementNode.progressPercent),
-      archiveOutcome: OrderArchiveOutcome.terminated,
-      settlementNodeId: settlementNodeId,
-      clearCustomRefundAmount: true,
-      isArchived: true,
-      isPinned: false,
-    );
-    notifyListeners();
+    archiveTerminations({id: OrderTermination.node(settlementNodeId)});
   }
 
-  void archiveAsTerminatedWithCustomRefund(
-    String id,
-    double refundAmount,
-  ) {
-    if (!refundAmount.isFinite || refundAmount < 0) return;
-    final index = _orders.indexWhere((order) => order.id == id);
-    if (index == -1) return;
+  void archiveAsTerminatedWithCustomRefund(String id, double refundAmount) {
+    archiveTerminations({id: OrderTermination.customRefund(refundAmount)});
+  }
 
-    final order = _orders[index];
-    if (order.isArchived) return;
+  /// Validate the full selection before exposing any change to sync or totals.
+  bool archiveTerminations(Map<String, OrderTermination> drafts) {
+    if (drafts.isEmpty) return false;
+    final now = DateTime.now();
+    final updates = <int, QueueOrder>{};
+    for (var index = 0; index < _orders.length; index++) {
+      final order = _orders[index];
+      final draft = drafts[order.id];
+      if (draft == null) continue;
+      if (order.isArchived) return false;
 
-    _orders[index] = order.copyWith(
-      currentNodeProgress: 0,
-      completedAt: DateTime.now(),
-      settledAt: DateTime.now(),
-      settledIncome: order.realIncome - refundAmount,
-      archiveOutcome: OrderArchiveOutcome.terminated,
-      clearSettlementNodeId: true,
-      customRefundAmount: refundAmount,
-      isArchived: true,
-      isPinned: false,
-    );
+      final nodeId = draft.settlementNodeId;
+      final refund = draft.refundAmount;
+      final double income;
+      if (refund != null) {
+        if (!refund.isFinite || refund < 0) return false;
+        income = order.realIncome - refund;
+      } else {
+        final node = nodeId == notStartedNodeId
+            ? notStartedNode
+            : order.nodePresetSnapshot.nodes.where((item) => item.id == nodeId).firstOrNull;
+        if (node == null) return false;
+        income = order.incomeAtProgress(node.progressPercent);
+      }
+      updates[index] = order.copyWith(
+        currentNodeId: nodeId ?? order.currentNodeId,
+        currentNodeProgress: 0,
+        completedAt: now,
+        settledAt: now,
+        settledIncome: income,
+        archiveOutcome: OrderArchiveOutcome.terminated,
+        settlementNodeId: nodeId,
+        clearSettlementNodeId: nodeId == null,
+        customRefundAmount: refund,
+        clearCustomRefundAmount: refund == null,
+        isArchived: true,
+        isPinned: false,
+      );
+      if (updates.length == drafts.length) break;
+    }
+    if (updates.length != drafts.length) return false;
+    for (final entry in updates.entries) {
+      _orders[entry.key] = entry.value;
+    }
     notifyListeners();
+    return true;
   }
 
   void restoreArchivedOrder(String id) {

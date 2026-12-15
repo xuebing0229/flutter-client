@@ -100,24 +100,18 @@ class AnnualReceiptData {
     required this.entries,
   });
 
-  factory AnnualReceiptData.fromSources({
-    required String clientName,
-    required int year,
-    required Iterable<QueueOrder> orders,
-    required Iterable<FinishedProduct> products,
-  }) {
-    final normalizedClient = clientName.trim().toLowerCase();
-    final entries = <AnnualReceiptEntry>[];
-
+  // Use the same attribution and settlement rules for the list and export.
+  static Iterable<({String client, AnnualReceiptEntry entry})> _entries(
+    Iterable<QueueOrder> orders,
+    Iterable<FinishedProduct> products,
+  ) sync* {
     for (final order in orders) {
       final date = order.incomeDate;
-      if (date == null ||
-          date.year != year ||
-          order.clientName.trim().toLowerCase() != normalizedClient) {
-        continue;
-      }
-      entries.add(
-        AnnualReceiptEntry(
+      final client = order.clientName.trim();
+      if (date == null || client.isEmpty) continue;
+      yield (
+        client: client,
+        entry: AnnualReceiptEntry(
           title: order.title,
           platform: order.platform.label,
           amount: annualReceiptAmountForOrder(order),
@@ -125,37 +119,73 @@ class AnnualReceiptData {
         ),
       );
     }
-
     for (final product in products) {
       if (!product.isArchived) continue;
-      for (final soldAt in product.saleRecords) {
-        if (soldAt.year != year) continue;
-        final saleClient = product.clientNameForSale(soldAt);
-        if (saleClient == null ||
-            saleClient.trim().toLowerCase() != normalizedClient) {
-          continue;
-        }
-        entries.add(
-          AnnualReceiptEntry(
+      late final amount = product.originalTotal;
+      for (final date in product.saleRecords) {
+        final client = product.clientNameForSale(date);
+        if (client == null) continue;
+        yield (
+          client: client,
+          entry: AnnualReceiptEntry(
             title: product.title,
             platform: product.platform.label,
-            amount: product.originalTotal,
-            date: soldAt,
+            amount: amount,
+            date: date,
           ),
         );
       }
     }
+  }
 
+  static Map<int, List<AnnualReceiptData>> byYear({
+    required Iterable<QueueOrder> orders,
+    required Iterable<FinishedProduct> products,
+  }) {
+    final names = <String, String>{};
+    final groups = <int, Map<String, List<AnnualReceiptEntry>>>{};
+    for (final row in _entries(orders, products)) {
+      final key = row.client.toLowerCase();
+      names.putIfAbsent(key, () => row.client);
+      final year = groups.putIfAbsent(row.entry.date.year, () => {});
+      year.putIfAbsent(key, () => []).add(row.entry);
+    }
+    return {
+      for (final year in groups.entries)
+        year.key: [
+          for (final group in year.value.entries)
+            AnnualReceiptData._sorted(names[group.key]!, year.key, group.value),
+        ]..sort((a, b) => a.clientName.compareTo(b.clientName)),
+    };
+  }
+
+  factory AnnualReceiptData.fromSources({
+    required String clientName,
+    required int year,
+    required Iterable<QueueOrder> orders,
+    required Iterable<FinishedProduct> products,
+  }) {
+    final key = clientName.trim().toLowerCase();
+    return AnnualReceiptData._sorted(clientName.trim(), year, [
+      for (final row in _entries(orders, products))
+        if (row.entry.date.year == year && row.client.toLowerCase() == key)
+          row.entry,
+    ]);
+  }
+
+  factory AnnualReceiptData._sorted(
+    String clientName,
+    int year,
+    List<AnnualReceiptEntry> entries,
+  ) {
     entries.sort((left, right) {
       final byDate = left.date.compareTo(right.date);
-      if (byDate != 0) return byDate;
-      return left.title.compareTo(right.title);
+      return byDate != 0 ? byDate : left.title.compareTo(right.title);
     });
-
     return AnnualReceiptData(
-      clientName: clientName.trim(),
+      clientName: clientName,
       year: year,
-      entries: List<AnnualReceiptEntry>.unmodifiable(entries),
+      entries: List.unmodifiable(entries),
     );
   }
 

@@ -69,7 +69,11 @@ class OrderOverviewSummaryCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildCompactOrderHeader(context, order, hasSyncConflict),
+              CompactSummaryHeader(
+                platform: order.platform.label,
+                pinned: order.isPinned,
+                hasSyncConflict: hasSyncConflict,
+              ),
               const SizedBox(height: 7),
               Align(
                 alignment: Alignment.centerLeft,
@@ -168,9 +172,10 @@ class OrderSummaryCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (compact) ...[
-                _buildCompactOrderHeader(
-                  context, order, hasSyncConflict,
-                  showPlatform: showPlatform,
+                CompactSummaryHeader(
+                  platform: showPlatform ? order.platform.label : null,
+                  pinned: order.isPinned,
+                  hasSyncConflict: hasSyncConflict,
                 ),
                 const SizedBox(height: 7),
                 Align(
@@ -204,24 +209,27 @@ class OrderSummaryCard extends StatelessWidget {
                   _CompactTagLine(tags: order.tags),
                 ],
               ] else ...[
-                Row(
+                OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  overflowAlignment: OverflowBarAlignment.end,
+                  overflowSpacing: 5,
+                  spacing: 6,
                   children: [
-                    if (showPlatform)
-                      SummaryTag(text: order.platform.label),
-                    const Spacer(),
-                    if (hasSyncConflict) ...[
-                      const SummarySyncConflictDot(),
-                      const SizedBox(width: 7),
-                    ],
-                    if (order.isPinned) ...[
-                      Icon(
-                        Icons.push_pin_rounded,
-                        size: 18,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(width: 7),
-                    ],
-                    OrderDeadlineStatusBadge(order: order),
+                    if (showPlatform) SummaryTag(text: order.platform.label),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (hasSyncConflict) ...[
+                          const SummarySyncConflictDot(),
+                          const SizedBox(width: 7),
+                        ],
+                        if (order.isPinned) ...[
+                          Icon(Icons.push_pin_rounded, size: 18, color: colors.primary),
+                          const SizedBox(width: 7),
+                        ],
+                        Flexible(child: OrderDeadlineStatusBadge(order: order)),
+                      ],
+                    ),
                   ],
                 ),
                 const SizedBox(height: 9),
@@ -728,23 +736,3 @@ class OrderDeadlineStatusBadge extends StatelessWidget {
     );
   }
 }
-
-
-Widget _buildCompactOrderHeader(
-  BuildContext context,
-  QueueOrder order,
-  bool hasSyncConflict, {
-  bool showPlatform = true,
-}) => Row(
-  children: [
-    if (showPlatform)
-      SummaryTag(text: order.platform.label, compact: true),
-    const Spacer(),
-    if (hasSyncConflict) ...[
-      const SummarySyncConflictDot(),
-      const SizedBox(width: 7),
-    ],
-    if (order.isPinned)
-      Icon(Icons.push_pin_rounded, size: 16, color: Theme.of(context).colorScheme.primary),
-  ],
-);

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/account/account_models.dart';
 import '../../../core/theme/guild_visual_theme.dart';
+import '../../../core/theme/guild_edition.dart';
 import '../../shared/presentation/layout_spacing.dart';
 import '../../shared/presentation/collection_widgets.dart';
 import '../../shared/presentation/spotlight_guide.dart';
@@ -42,6 +43,7 @@ class AccountEntryView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final edition = GuildEditionScope.maybeOf(context)?.edition;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -51,18 +53,21 @@ class AccountEntryView extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 440),
               child: Column(
                 children: [
-                  Icon(
-                    Icons.palette_outlined,
-                    size: 58,
-                    color: colors.primary,
-                  ),
-                  const SizedBox(height: 14),
+                  if (edition == null) ...[
+                    Icon(Icons.palette_outlined, size: 58, color: colors.primary),
+                    const SizedBox(height: 14),
+                  ],
                   Text(
                     '冒险者公会',
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    style: edition?.heading ?? Theme.of(context).textTheme.headlineMedium?.copyWith(
                           fontWeight: FontWeight.w900,
                         ),
                   ),
+                  if (edition != null)
+                    CustomPaint(
+                      painter: EditionMarks(edition),
+                      child: const SizedBox(width: double.infinity, height: 16),
+                    ),
                   const SizedBox(height: 8),
                   Text(
                     introText,
@@ -140,6 +145,88 @@ class AccountEntryView extends StatelessWidget {
   }
 }
 
+class _AccountForm extends StatelessWidget {
+  const _AccountForm({
+    required this.title,
+    required this.icon,
+    required this.description,
+    required this.children,
+    this.maxWidth = 440,
+    this.autofill = false,
+  });
+
+  final String title;
+  final IconData icon;
+  final String description;
+  final List<Widget> children;
+  final double maxWidth;
+  final bool autofill;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final edition = GuildEditionScope.maybeOf(context)?.edition;
+    final form = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (edition == null) ...[
+          if (icon == Icons.person_rounded)
+            CircleAvatar(
+              radius: 30,
+              backgroundColor: colors.secondaryContainer,
+              child: Icon(icon, size: 32, color: colors.onSecondaryContainer),
+            )
+          else
+            Icon(icon, size: 44, color: colors.primary),
+          const SizedBox(height: 12),
+        ],
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: edition?.heading.copyWith(fontSize: 22) ??
+              theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
+        ),
+        if (edition != null)
+          CustomPaint(
+            painter: EditionMarks(edition),
+            child: const SizedBox(width: double.infinity, height: 16),
+          ),
+        const SizedBox(height: 8),
+        Text(
+          description,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: colors.onSurfaceVariant),
+        ),
+        const SizedBox(height: 22),
+        ...children,
+      ],
+    );
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxWidth),
+              child: Material(
+                color: colors.surface,
+                borderRadius: edition == null
+                    ? BorderRadius.circular(24)
+                    : GuildStyleTheme.of(context).cardBorderRadius,
+                child: Padding(
+                  padding: const EdgeInsets.all(22),
+                  child: autofill ? AutofillGroup(child: form) : form,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class AccountActivationView extends StatefulWidget {
   const AccountActivationView({
     required this.onActivate,
@@ -208,137 +295,98 @@ class _AccountActivationViewState extends State<AccountActivationView> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Material(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(24),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
-                  child: AutofillGroup(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.palette_outlined,
-                          size: 44,
-                          color: colors.primary,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          '注册并激活冒险者公会',
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.w900),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          '首次注册需要联网核销激活码。注册成功后激活码不再参与登录，账号之后可离线使用。',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: colors.onSurfaceVariant),
-                        ),
-                        const SizedBox(height: 22),
-                        TextField(
-                          controller: _code,
-                          enabled: !_busy,
-                          textCapitalization: TextCapitalization.characters,
-                          textInputAction: TextInputAction.next,
-                          decoration: const InputDecoration(
-                            labelText: '激活码',
-                            helperText: '仅首次注册使用，之后无需再次输入',
-                            prefixIcon: Icon(Icons.vpn_key_outlined),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _accountName,
-                          enabled: !_busy,
-                          autofillHints: const [AutofillHints.newUsername],
-                          textInputAction: TextInputAction.next,
-                          decoration: const InputDecoration(
-                            labelText: '账号名',
-                            helperText: '以后登录时使用，请记住',
-                            prefixIcon: Icon(Icons.person_outline_rounded),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _password,
-                          enabled: !_busy,
-                          obscureText: !_showPassword,
-                          autofillHints: const [AutofillHints.newPassword],
-                          textInputAction: TextInputAction.next,
-                          decoration: InputDecoration(
-                            labelText: '登录密码',
-                            prefixIcon: const Icon(Icons.lock_outline_rounded),
-                            suffixIcon: _PasswordVisibilityButton(
-                              visible: _showPassword,
-                              onPressed: () => setState(() => _showPassword = !_showPassword),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _passwordAgain,
-                          enabled: !_busy,
-                          obscureText: !_showPasswordAgain,
-                          textInputAction: TextInputAction.done,
-                          onSubmitted: (_) => _activate(),
-                          decoration: InputDecoration(
-                            labelText: '确认密码',
-                            prefixIcon: const Icon(Icons.lock_reset_rounded),
-                            suffixIcon: _PasswordVisibilityButton(
-                              visible: _showPasswordAgain,
-                              onPressed: () => setState(() => _showPasswordAgain = !_showPasswordAgain),
-                            ),
-                          ),
-                        ),
-                        if (_error != null) ...[
-                          const SizedBox(height: 10),
-                          Text(
-                            _error!,
-                            style: TextStyle(color: colors.error),
-                          ),
-                        ],
-                        const SizedBox(height: 18),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
-                            onPressed: _busy ? null : _activate,
-                            icon: _busy
-                                ? const SizedBox.square(
-                                    dimension: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.check_rounded),
-                            label: Text(_busy ? '正在验证…' : '注册并激活'),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          '授权服务器只核销激活码，不接收账号名、密码或业务数据；注册成功后登录、使用和设备同步都不依赖它。',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+    return _AccountForm(
+      title: '注册并激活冒险者公会',
+      icon: Icons.palette_outlined,
+      description: '首次注册需要联网核销激活码，之后可以离线登录。',
+      autofill: true,
+      children: [
+        TextField(
+          controller: _code,
+          enabled: !_busy,
+          textCapitalization: TextCapitalization.characters,
+          textInputAction: TextInputAction.next,
+          decoration: const InputDecoration(
+            labelText: '激活码',
+            prefixIcon: Icon(Icons.vpn_key_outlined),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _accountName,
+          enabled: !_busy,
+          autofillHints: const [AutofillHints.newUsername],
+          textInputAction: TextInputAction.next,
+          decoration: const InputDecoration(
+            labelText: '账号名',
+            helperText: '以后登录时使用，请记住',
+            prefixIcon: Icon(Icons.person_outline_rounded),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _password,
+          enabled: !_busy,
+          obscureText: !_showPassword,
+          autofillHints: const [AutofillHints.newPassword],
+          textInputAction: TextInputAction.next,
+          decoration: InputDecoration(
+            labelText: '登录密码',
+            prefixIcon: const Icon(Icons.lock_outline_rounded),
+            suffixIcon: _PasswordVisibilityButton(
+              visible: _showPassword,
+              onPressed: () => setState(() => _showPassword = !_showPassword),
             ),
           ),
         ),
-      ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _passwordAgain,
+          enabled: !_busy,
+          obscureText: !_showPasswordAgain,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _activate(),
+          decoration: InputDecoration(
+            labelText: '确认密码',
+            prefixIcon: const Icon(Icons.lock_reset_rounded),
+            suffixIcon: _PasswordVisibilityButton(
+              visible: _showPasswordAgain,
+              onPressed: () => setState(() => _showPasswordAgain = !_showPasswordAgain),
+            ),
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            _error!,
+            style: TextStyle(color: colors.error),
+          ),
+        ],
+        const SizedBox(height: 18),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: _busy ? null : _activate,
+            icon: _busy
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                    ),
+                  )
+                : const Icon(Icons.check_rounded),
+            label: Text(_busy ? '正在验证…' : '注册并激活'),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          '授权服务器只核销激活码，不接收账号名、密码或业务数据；注册成功后登录、使用和设备同步都不依赖它。',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+        ),
+      ],
     );
   }
 }
@@ -390,10 +438,9 @@ class _AccountLoginViewState extends State<AccountLoginView> {
         accountName: _accountName.text,
         password: _password.text,
       );
-      if (!mounted) return;
-      setState(() {
-        if (!ok) _error = '账号名或密码不正确。';
-      });
+      if (mounted && !ok) setState(() => _error = '账号名或密码不正确。');
+    } catch (error) {
+      if (mounted) setState(() => _error = userErrorMessage(error, action: '登录失败'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -417,125 +464,78 @@ class _AccountLoginViewState extends State<AccountLoginView> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Material(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(24),
-                child: Padding(
-                  padding: const EdgeInsets.all(22),
-                  child: AutofillGroup(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        CircleAvatar(
-                          radius: 30,
-                          backgroundColor: colors.secondaryContainer,
-                          child: Icon(
-                            Icons.person_rounded,
-                            size: 32,
-                            color: colors.onSecondaryContainer,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          '登录冒险者公会',
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '使用注册时设置的账号名和密码',
-                          style: TextStyle(color: colors.onSurfaceVariant),
-                        ),
-                        const SizedBox(height: 22),
-                        TextField(
-                          controller: _accountName,
-                          autofocus: true,
-                          enabled: !_busy,
-                          autofillHints: const [AutofillHints.username],
-                          textInputAction: TextInputAction.next,
-                          decoration: const InputDecoration(
-                            labelText: '账号名',
-                            prefixIcon: Icon(Icons.person_outline_rounded),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _password,
-                          enabled: !_busy,
-                          obscureText: !_showPassword,
-                          autofillHints: const [AutofillHints.password],
-                          textInputAction: TextInputAction.done,
-                          onSubmitted: (_) => _login(),
-                          decoration: InputDecoration(
-                            labelText: '密码',
-                            prefixIcon: const Icon(Icons.lock_outline_rounded),
-                            suffixIcon: _PasswordVisibilityButton(
-                              visible: _showPassword,
-                              onPressed: () => setState(() => _showPassword = !_showPassword),
-                            ),
-                          ),
-                        ),
-                        if (_error != null) ...[
-                          const SizedBox(height: 10),
-                          Text(
-                            _error!,
-                            style: TextStyle(color: colors.error),
-                          ),
-                        ],
-                        const SizedBox(height: 18),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(
-                            onPressed: _busy ? null : _login,
-                            child: _busy
-                                ? const SizedBox.square(
-                                    dimension: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Text('登录'),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        TextButton.icon(
-                          onPressed: _busy ? null : widget.onChooseOther,
-                          icon: const Icon(Icons.swap_horiz_rounded),
-                          label: const Text('使用其他账号 / 返回初始页'),
-                        ),
-                        TextButton.icon(
-                          onPressed: _busy ? null : _remove,
-                          style: TextButton.styleFrom(
-                            foregroundColor: colors.error,
-                          ),
-                          icon: const Icon(Icons.delete_outline_rounded),
-                          label: const Text('从本机移除这个账号'),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '已激活账号无需再次输入激活码。',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+    return _AccountForm(
+      title: '登录冒险者公会',
+      icon: Icons.person_rounded,
+      description: '使用注册时设置的账号名和密码，无需再次输入激活码。',
+      autofill: true,
+      maxWidth: 420,
+      children: [
+        TextField(
+          controller: _accountName,
+          autofocus: true,
+          enabled: !_busy,
+          autofillHints: const [AutofillHints.username],
+          textInputAction: TextInputAction.next,
+          decoration: const InputDecoration(
+            labelText: '账号名',
+            prefixIcon: Icon(Icons.person_outline_rounded),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _password,
+          enabled: !_busy,
+          obscureText: !_showPassword,
+          autofillHints: const [AutofillHints.password],
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _login(),
+          decoration: InputDecoration(
+            labelText: '密码',
+            prefixIcon: const Icon(Icons.lock_outline_rounded),
+            suffixIcon: _PasswordVisibilityButton(
+              visible: _showPassword,
+              onPressed: () => setState(() => _showPassword = !_showPassword),
             ),
           ),
         ),
-      ),
+        if (_error != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            _error!,
+            style: TextStyle(color: colors.error),
+          ),
+        ],
+        const SizedBox(height: 18),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            onPressed: _busy ? null : _login,
+            child: _busy
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                    ),
+                  )
+                : const Text('登录'),
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextButton.icon(
+          onPressed: _busy ? null : widget.onChooseOther,
+          icon: const Icon(Icons.swap_horiz_rounded),
+          label: const Text('使用其他账号 / 返回初始页'),
+        ),
+        TextButton.icon(
+          onPressed: _busy ? null : _remove,
+          style: TextButton.styleFrom(
+            foregroundColor: colors.error,
+          ),
+          icon: const Icon(Icons.delete_outline_rounded),
+          label: const Text('从本机移除这个账号'),
+        ),
+      ],
     );
   }
 }
@@ -560,80 +560,43 @@ class RevokedAccountView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Material(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(24),
-                child: Padding(
-                  padding: const EdgeInsets.all(22),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.phonelink_erase_rounded,
-                        size: 44,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        '这台设备已解绑',
-                        style: Theme.of(context)
-                            .textTheme
-                            .headlineSmall
-                            ?.copyWith(fontWeight: FontWeight.w900),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        description,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: colors.onSurfaceVariant),
-                      ),
-                      const SizedBox(height: 22),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed: onRejoin,
-                          icon: const Icon(Icons.devices_other_rounded),
-                          label: const Text('重新加入已有账号'),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        onPressed: onChooseOther,
-                        icon: const Icon(Icons.swap_horiz_rounded),
-                        label: const Text('返回账号选择'),
-                      ),
-                      if (onRetryAcknowledgement != null) ...[
-                        const SizedBox(height: 8),
-                        TextButton.icon(
-                          onPressed: onRetryAcknowledgement,
-                          icon: const Icon(Icons.sync_rounded),
-                          label: const Text('重试发送解绑确认'),
-                        ),
-                      ],
-                      const SizedBox(height: 8),
-                      TextButton.icon(
-                        onPressed: onRemove,
-                        style: TextButton.styleFrom(
-                          foregroundColor: colors.error,
-                        ),
-                        icon: const Icon(Icons.delete_outline_rounded),
-                        label: const Text('从本机移除这个账号'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+    return _AccountForm(
+      title: '这台设备已解绑',
+      icon: Icons.phonelink_erase_rounded,
+      description: description,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: onRejoin,
+            icon: const Icon(Icons.devices_other_rounded),
+            label: const Text('重新加入已有账号'),
           ),
         ),
-      ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: onChooseOther,
+          icon: const Icon(Icons.swap_horiz_rounded),
+          label: const Text('返回账号选择'),
+        ),
+        if (onRetryAcknowledgement != null) ...[
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: onRetryAcknowledgement,
+            icon: const Icon(Icons.sync_rounded),
+            label: const Text('重试发送解绑确认'),
+          ),
+        ],
+        const SizedBox(height: 8),
+        TextButton.icon(
+          onPressed: onRemove,
+          style: TextButton.styleFrom(
+            foregroundColor: colors.error,
+          ),
+          icon: const Icon(Icons.delete_outline_rounded),
+          label: const Text('从本机移除这个账号'),
+        ),
+      ],
     );
   }
 }

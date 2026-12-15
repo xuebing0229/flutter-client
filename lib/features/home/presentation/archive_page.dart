@@ -222,21 +222,19 @@ class _ArchivePageState extends State<ArchivePage> {
       // or re-archives an item. Only delete the exact archive snapshot the
       // user reviewed; never let a stale confirmation permanently delete a
       // record whose archive state changed in the meantime.
+      final reviewedOrders = {for (final order in orders) order.id: order.incomeDate};
+      final reviewedProducts = {for (final item in products) item.id: item.archivedAt};
       final currentOrderIds = <String>{
-        for (final snapshot in orders)
-          if (widget.orderStore.contains(snapshot.id))
-            if (widget.orderStore.byId(snapshot.id).isArchived &&
-                widget.orderStore.byId(snapshot.id).incomeDate ==
-                    snapshot.incomeDate)
-              snapshot.id,
+        for (final order in widget.orderStore.orders)
+          if (order.isArchived && order.incomeDate != null &&
+              reviewedOrders[order.id] == order.incomeDate)
+            order.id,
       };
       final currentProductIds = <String>{
-        for (final snapshot in products)
-          if (widget.productStore.contains(snapshot.id))
-            if (widget.productStore.byId(snapshot.id).isArchived &&
-                widget.productStore.byId(snapshot.id).archivedAt ==
-                    snapshot.archivedAt)
-              snapshot.id,
+        for (final item in widget.productStore.products)
+          if (item.isArchived && item.archivedAt != null &&
+              reviewedProducts[item.id] == item.archivedAt)
+            item.id,
       };
       final skipped =
           orders.length +

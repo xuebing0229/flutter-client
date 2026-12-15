@@ -27,30 +27,32 @@ class ProductOverviewSummaryCard extends StatelessWidget {
 
     return FittedBox(
       fit: BoxFit.fill,
-      child: SizedBox(
-        width: designWidth,
-        height: designHeight,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minWidth: designWidth,
+          maxWidth: designWidth,
+          minHeight: designHeight,
+        ),
         child: SummaryCardSurface(
           compact: true,
           onTap: onTap,
           onLongPress: onLongPress,
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  SummaryTag(
-                    text: product.platform.label,
-                    compact: true,
-                  ),
-                  const Spacer(),
-                  SummaryTag(
-                    text: product.saleType.label,
-                    compact: true,
-                  ),
-                ],
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  children: [
+                    SummaryTag(text: product.platform.label, compact: true),
+                    const SizedBox(width: 5),
+                    SummaryTag(text: product.saleType.label, compact: true),
+                  ],
+                ),
               ),
-              const SizedBox(height: 11),
+              const SizedBox(height: 7),
               Text(
                 product.title,
                 maxLines: 2,
@@ -59,7 +61,7 @@ class ProductOverviewSummaryCard extends StatelessWidget {
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              const Spacer(),
+              const SizedBox(height: 5),
               Row(
                 children: [
                   Icon(
@@ -68,10 +70,15 @@ class ProductOverviewSummaryCard extends StatelessWidget {
                     color: colors.onSurfaceVariant,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    '售出 ${product.soldCount}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w700,
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '售出 ${product.soldCount}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -118,22 +125,10 @@ class ProductSummaryCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (compact) ...[
-                Row(
-                  children: [
-                    if (showPlatform)
-                      SummaryTag(text: product.platform.label, compact: true),
-                    const Spacer(),
-                    if (hasSyncConflict) ...[
-                      const SummarySyncConflictDot(),
-                      const SizedBox(width: 7),
-                    ],
-                    if (product.isPinned)
-                      Icon(
-                        Icons.push_pin_rounded,
-                        size: 16,
-                        color: colors.primary,
-                      ),
-                  ],
+                CompactSummaryHeader(
+                  platform: showPlatform ? product.platform.label : null,
+                  pinned: product.isPinned,
+                  hasSyncConflict: hasSyncConflict,
                 ),
                 const SizedBox(height: 10),
                 Text(
@@ -209,13 +204,11 @@ class ProductSummaryCard extends StatelessWidget {
               ),
               if (onMarkSold != null) ...[
                 SizedBox(height: compact ? 10 : 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.tonalIcon(
-                    onPressed: onMarkSold,
-                    icon: const Icon(Icons.sell_outlined),
-                    label: const Text('售出'),
-                  ),
+                ResponsiveCardActionButton(
+                  compact: compact,
+                  onPressed: onMarkSold!,
+                  icon: Icons.sell_outlined,
+                  label: '售出',
                 ),
               ],
         ],

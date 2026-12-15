@@ -55,6 +55,7 @@ enum GuildEdition {
     return base.copyWith(
       extensions: [tokens.copyWith(borderWidth: 1, cardRadius: this == night ? 10 : 2)],
       textTheme: type.copyWith(
+        titleSmall: type.titleSmall?.copyWith(fontFamilyFallback: fonts, fontWeight: FontWeight.w800),
         titleLarge: type.titleLarge?.copyWith(fontFamilyFallback: fonts, fontWeight: FontWeight.w800),
         titleMedium: type.titleMedium?.copyWith(fontFamilyFallback: fonts, fontWeight: FontWeight.w700),
       ),

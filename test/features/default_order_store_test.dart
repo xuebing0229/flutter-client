@@ -71,6 +71,43 @@ void main() {
     );
   });
 
+  test('mixed terminations validate together and publish one settlement', () {
+    final store = OrderStore();
+    addTearDown(store.dispose);
+    final first = order('first', 100).copyWith(price: 100);
+    final second = order('second', 200).copyWith(price: 200);
+    store.replaceAll([first, second]);
+    var changes = 0;
+    store.addListener(() => changes++);
+
+    for (final invalid in [
+      const OrderTermination.node('deleted'),
+      const OrderTermination.customRefund(-1),
+      const OrderTermination.customRefund(double.nan),
+    ]) {
+      expect(store.archiveTerminations({
+        'second': const OrderTermination.node('draft'),
+        'first': invalid,
+      }), isFalse);
+    }
+    expect(store.archiveTerminations(const {
+      'second': OrderTermination.node('draft'),
+      'missing': OrderTermination.customRefund(10),
+    }), isFalse);
+    expect(changes, 0);
+    expect(store.orders.any((order) => order.isArchived), isFalse);
+
+    expect(store.archiveTerminations(const {
+      'first': OrderTermination.node('draft'),
+      'second': OrderTermination.customRefund(35),
+    }), isTrue);
+    expect(changes, 1);
+    expect(store.byId('first').settledIncome, first.incomeAtProgress(20));
+    expect(store.byId('second').settledIncome, second.realIncome - 35);
+    expect(store.byId('first').settledAt, store.byId('second').settledAt);
+    expect(store.byId('second').customRefundAmount, 35);
+  });
+
   test('stale archive actions cannot rewrite an existing settlement', () {
     final store = OrderStore();
     addTearDown(store.dispose);
