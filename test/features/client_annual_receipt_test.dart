@@ -59,6 +59,41 @@ void main() {
     );
   }
 
+  test('the annual list groups clients once and matches the exported entries', () {
+    final date = DateTime(2026, 3, 12);
+    final previous = DateTime(2025, 12, 14);
+    final orders = [
+      order(id: 'a', title: '本年排单', client: ' Alice ', price: 100,
+          completedAt: date, settledAt: date),
+      order(id: 'b', title: '未结算', client: 'Alice', price: 200,
+          completedAt: date),
+    ];
+    final products = [
+      FinishedProduct(
+        id: 'p', title: '成品', price: 30,
+        platform: CommissionPlatform.mihuashi,
+        saleType: ProductSaleType.multiple, isArchived: true,
+        saleRecords: [date, previous, DateTime(2024)],
+        saleClientNames: {
+          date.toUtc().toIso8601String(): 'alice',
+          previous.toUtc().toIso8601String(): 'ALICE',
+        },
+      ),
+    ];
+    final byYear = AnnualReceiptData.byYear(orders: orders, products: products);
+    expect(byYear.keys, unorderedEquals([2025, 2026]));
+    expect(byYear[2025]!.single.total, 30);
+    final row = byYear[2026]!.single;
+    expect(row.clientName, 'Alice');
+    expect(row.entries, hasLength(2));
+    expect(row.total, 130);
+    final export = AnnualReceiptData.fromSources(
+      clientName: 'alice', year: 2026, orders: orders, products: products,
+    );
+    expect(row.entries.map((e) => e.title), export.entries.map((e) => e.title));
+    expect(row.total, export.total);
+  });
+
   test('annual receipt filters by client and year and sorts by completion date', () {
     final data = AnnualReceiptData.fromOrders(
       clientName: '  Alice ',

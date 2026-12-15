@@ -1,39 +1,47 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import 'account_local_state.dart';
 import 'account_models.dart';
 import 'account_session_logic.dart';
 import 'account_state_mutations.dart';
 
-class AccountSessionController {
-  AccountSessionController({
-    required this.accounts,
-    required this.getSelectedAccountId,
-    required this.setSelectedAccountId,
-    required this.getStatus,
-    required this.setStatus,
-    required this.persist,
-    required this.notify,
-    required this.touchForLogin,
-  });
+abstract class AccountSessionController extends ChangeNotifier {
+  @protected
+  final accounts = <String, LocalAccountRecord>{};
+  @protected
+  String? selectedId;
+  AccountStatus status = AccountStatus.loading;
 
-  final Map<String, LocalAccountRecord> accounts;
-  final String? Function() getSelectedAccountId;
-  final void Function(String? value) setSelectedAccountId;
-  final AccountStatus Function() getStatus;
-  final void Function(AccountStatus value) setStatus;
-  final Future<void> Function() persist;
-  final void Function() notify;
-  final Future<AccountSyncState> Function(LocalAccountRecord record)
-      touchForLogin;
+  @protected
+  Future<void> persistAccounts();
+  @protected
+  Future<AccountSyncState> touchForLogin(LocalAccountRecord record);
 
-  LocalAccountRecord? get selectedRecord {
-    final id = getSelectedAccountId();
-    return id == null ? null : accounts[id];
-  }
+  @protected
+  LocalAccountRecord? get selectedRecord => accounts[selectedId];
+
+  String? get accountId => selectedId;
+  String? get accountName => syncSnapshot?.accountName;
+  String? get accountPassword => isUnlocked ? syncSnapshot?.password : null;
+  Uint8List? get accountAvatarBytes =>
+      decodeAccountAvatar(syncSnapshot?.avatarBase64);
+  String? get currentDeviceId => selectedRecord?.currentDeviceId;
+  AccountSyncState? get syncSnapshot => selectedRecord?.syncState;
+  bool get isUnlocked => status == AccountStatus.unlocked;
+  List<AccountDevice> get activeDevices =>
+      sortedActiveAccountDevices(syncSnapshot);
+  List<LocalAccountSummary> get localAccounts =>
+      sortedLocalAccountSummaries(accounts);
+
+  bool hasActiveLocalAccount(String accountId) =>
+      isActiveLocalAccount(accounts[accountId]);
 
   /// Local activity is deliberately separate from remote snapshot merging.
-  Future<void> touchCurrentDevice({
+  @protected
+  @visibleForTesting
+  Future<void> recordDeviceActivity({
     required Future<AccountSyncState> Function(LocalAccountRecord) touch,
     bool unlockedOnly = false,
     bool notifyChange = true,
@@ -41,24 +49,31 @@ class AccountSessionController {
     final record = selectedRecord;
     if (record == null ||
         record.syncState.isRevoked(record.currentDeviceId) ||
-        (unlockedOnly && getStatus() != AccountStatus.unlocked)) {
+        (unlockedOnly && status != AccountStatus.unlocked)) {
       return;
     }
     final touched = await touch(record);
-    if (identical(touched, record.syncState)) return;
+    // Device lookup can finish after logout, removal or a newer sync.
+    if (!identical(selectedRecord, record) ||
+        identical(touched, record.syncState)) {
+      return;
+    }
     accounts[record.syncState.accountId] = record.copyWith(syncState: touched);
-    await persist();
-    if (notifyChange) notify();
+    await persistAccounts();
+    if (notifyChange) notifyListeners();
   }
 
   /// Native account merge sequence with an optional missing-device adapter.
   /// A remote snapshot is never treated as local activity. Web may skip
   /// unchanged snapshots to avoid echoing them back into its relay loop.
+  @protected
+  @visibleForTesting
   Future<void> mergeSelectedAccountState(
     AccountSyncState incoming, {
     bool requireSelected = false,
     bool skipUnchanged = false,
-    AccountSyncState Function(AccountSyncState, LocalAccountRecord)? restoreMissingDevice,
+    AccountSyncState Function(AccountSyncState, LocalAccountRecord)?
+    restoreMissingDevice,
   }) async {
     final record = selectedRecord;
     if (record == null) {
@@ -77,26 +92,35 @@ class AccountSessionController {
       merged = restoreMissingDevice(merged, record);
     }
     final revoked = merged.isRevoked(record.currentDeviceId);
-    final statusChanged = revoked && getStatus() != AccountStatus.revoked;
-    if (skipUnchanged && !statusChanged &&
+    final statusChanged = revoked && status != AccountStatus.revoked;
+    if (skipUnchanged &&
+        !statusChanged &&
         jsonEncode(merged.toJson()) == jsonEncode(record.syncState.toJson())) {
       return;
     }
     accounts[record.syncState.accountId] = record.copyWith(syncState: merged);
-    if (revoked) setStatus(AccountStatus.revoked);
-    await persist();
-    notify();
+    if (revoked) status = AccountStatus.revoked;
+    await persistAccounts();
+    notifyListeners();
   }
 
   /// Native account adoption, with platform adapters for device identity
   /// and persistence. Remote revocations remain authoritative.
+  @protected
+  @visibleForTesting
   Future<LocalAccountRecord> adoptAccount(
     AccountSyncState incoming, {
-    required Future<({String deviceName, String platform,
-      String? installationId, String? installationDeviceId,
-      String? rememberedDeviceId})> Function(
-        AccountSyncState merged, LocalAccountRecord? existing,
-      ) resolveDevice,
+    required Future<
+      ({
+        String deviceName,
+        String platform,
+        String? installationId,
+        String? installationDeviceId,
+        String? rememberedDeviceId,
+      })
+    >
+    Function(AccountSyncState merged, LocalAccountRecord? existing)
+    resolveDevice,
     required String Function() newDeviceId,
     String? preferredDeviceId,
     bool select = true,
@@ -107,17 +131,27 @@ class AccountSessionController {
     }
     requireValidAccountId(incoming.accountId);
     final existing = accounts[incoming.accountId];
-    final previousSelected = getSelectedAccountId();
-    final previousStatus = getStatus();
-    final merged = existing == null ? incoming : existing.syncState.merge(incoming);
+    final previousSelected = selectedId;
+    final previousStatus = status;
+    final previousRecord = selectedRecord;
+    final merged = existing == null
+        ? incoming
+        : existing.syncState.merge(incoming);
     final LocalAccountRecord adopted;
     if (existing != null && isActiveLocalAccount(existing)) {
       // The native rejoin path retains the current device and its metadata.
       adopted = existing.copyWith(
-        syncState: merged, stayLoggedIn: stayLoggedIn,
+        syncState: merged,
+        stayLoggedIn: stayLoggedIn,
       );
     } else {
       final identity = await resolveDevice(merged, existing);
+      if (!identical(accounts[incoming.accountId], existing) ||
+          selectedId != previousSelected ||
+          status != previousStatus ||
+          !identical(selectedRecord, previousRecord)) {
+        throw const FormatException('账号状态已变化，请重新加入。');
+      }
       final deviceId = selectAccountAdoptionDeviceId(
         state: merged,
         preferredDeviceId: preferredDeviceId,
@@ -127,8 +161,11 @@ class AccountSessionController {
       );
       adopted = LocalAccountRecord(
         syncState: touchAccountDeviceState(
-          merged, deviceId: deviceId, createIfMissing: true,
-          defaultName: identity.deviceName, platform: identity.platform,
+          merged,
+          deviceId: deviceId,
+          createIfMissing: true,
+          defaultName: identity.deviceName,
+          platform: identity.platform,
           installationId: identity.installationId,
         ),
         currentDeviceId: deviceId,
@@ -137,31 +174,45 @@ class AccountSessionController {
     }
 
     accounts[incoming.accountId] = adopted;
-    if (select) {
-      setSelectedAccountId(incoming.accountId);
-      setStatus(accountStatusForRecord(adopted));
-    } else if (getSelectedAccountId() == incoming.accountId) {
-      setStatus(accountStatusForRecord(adopted));
+    if (select) selectedId = incoming.accountId;
+    if (selectedId == incoming.accountId) {
+      status = accountStatusForRecord(adopted);
     }
+    final adoptedSelection = selectedId;
+    final adoptedStatus = status;
     try {
-      await persist();
+      await persistAccounts();
     } catch (_) {
-      if (existing == null) {
-        accounts.remove(incoming.accountId);
-      } else {
-        accounts[incoming.accountId] = existing;
+      // Roll back only our own write, never a later logout, merge or removal.
+      if (identical(accounts[incoming.accountId], adopted)) {
+        final restoreSelection =
+            selectedId == adoptedSelection && status == adoptedStatus &&
+            (adoptedSelection == incoming.accountId ||
+                identical(selectedRecord, previousRecord));
+        if (existing == null) {
+          accounts.remove(incoming.accountId);
+        } else {
+          accounts[incoming.accountId] = existing;
+        }
+        if (restoreSelection) {
+          selectedId = previousSelected;
+          status = identical(selectedRecord, previousRecord)
+              ? previousStatus
+              : accountStatusForRecord(selectedRecord);
+        }
+        notifyListeners();
       }
-      setSelectedAccountId(previousSelected);
-      setStatus(previousStatus);
       rethrow;
     }
-    notify();
+    notifyListeners();
     return adopted;
   }
 
   /// Original native account removal sequence, with host-specific deletion
   /// and identity-marker handling supplied as an adapter.
-  Future<void> removeLocalAccountById(
+  @protected
+  @visibleForTesting
+  Future<void> removeAccountRecord(
     String accountId, {
     required Future<void> Function(LocalAccountRecord) deleteLocalData,
   }) async {
@@ -171,12 +222,12 @@ class AccountSessionController {
     await deleteLocalData(record);
 
     accounts.remove(id);
-    if (getSelectedAccountId() == id) {
-      setSelectedAccountId(null);
-      setStatus(AccountStatus.unactivated);
+    if (selectedId == id) {
+      selectedId = null;
+      status = AccountStatus.unactivated;
     }
-    await persist();
-    notify();
+    await persistAccounts();
+    notifyListeners();
   }
 
   Future<void> selectLocalAccount(String accountId) async {
@@ -184,12 +235,12 @@ class AccountSessionController {
     if (record == null) {
       throw const FormatException('这个本机账号已经不存在。');
     }
-    setSelectedAccountId(accountId);
+    selectedId = accountId;
     final locked = record.copyWith(stayLoggedIn: false);
     accounts[accountId] = locked;
-    setStatus(accountStatusForRecord(locked));
-    await persist();
-    notify();
+    status = accountStatusForRecord(locked);
+    await persistAccounts();
+    notifyListeners();
   }
 
   Future<bool> unlock({
@@ -198,8 +249,8 @@ class AccountSessionController {
   }) async {
     final record = selectedRecord;
     if (record == null || record.syncState.isRevoked(record.currentDeviceId)) {
-      setStatus(accountStatusForRecord(record));
-      notify();
+      status = accountStatusForRecord(record);
+      notifyListeners();
       return false;
     }
 
@@ -212,40 +263,49 @@ class AccountSessionController {
     }
 
     final touched = await touchForLogin(record);
-    accounts[record.syncState.accountId] = record.copyWith(
-      syncState: touched,
-      stayLoggedIn: true,
-    );
-    setStatus(AccountStatus.unlocked);
-    await persist();
-    notify();
-    return true;
+    // Only unlock the exact record whose credentials were checked.
+    if (!identical(selectedRecord, record)) return false;
+    final id = record.syncState.accountId;
+    final unlocked = record.copyWith(syncState: touched, stayLoggedIn: true);
+    accounts[id] = unlocked;
+    try {
+      await persistAccounts();
+    } catch (_) {
+      // A later logout, removal or revocation must survive a failed write.
+      if (identical(accounts[id], unlocked)) accounts[id] = record;
+      rethrow;
+    }
+    if (selectedId != id) return false;
+    status = accountStatusForRecord(selectedRecord);
+    notifyListeners();
+    return isUnlocked;
   }
 
   Future<void> lock() async {
     final record = selectedRecord;
     if (record == null) {
-      setStatus(AccountStatus.unactivated);
-      notify();
+      status = AccountStatus.unactivated;
+      notifyListeners();
       return;
     }
     final locked = record.copyWith(stayLoggedIn: false);
     accounts[record.syncState.accountId] = locked;
-    setStatus(accountStatusForRecord(locked));
-    await persist();
-    notify();
+    status = accountStatusForRecord(locked);
+    await persistAccounts();
+    notifyListeners();
   }
 
   Future<void> returnToAccountChooser() async {
     final record = selectedRecord;
     if (record != null) {
-      accounts[record.syncState.accountId] =
-          record.copyWith(stayLoggedIn: false);
+      accounts[record.syncState.accountId] = record.copyWith(
+        stayLoggedIn: false,
+      );
     }
-    setSelectedAccountId(null);
-    setStatus(AccountStatus.unactivated);
-    await persist();
-    notify();
+    selectedId = null;
+    status = AccountStatus.unactivated;
+    await persistAccounts();
+    notifyListeners();
   }
 
   Future<void> renameDevice(String deviceId, String name) async {
@@ -258,8 +318,8 @@ class AccountSessionController {
         name: name,
       ),
     );
-    await persist();
-    notify();
+    await persistAccounts();
+    notifyListeners();
   }
 
   Future<void> renameCurrentDevice(String name) {
@@ -274,8 +334,8 @@ class AccountSessionController {
     accounts[record.syncState.accountId] = record.copyWith(
       syncState: renameAccountState(record.syncState, name),
     );
-    await persist();
-    notify();
+    await persistAccounts();
+    notifyListeners();
   }
 
   Future<void> setAccountAvatarBytes(List<int> bytes) async {
@@ -287,7 +347,7 @@ class AccountSessionController {
     }
 
     final record = selectedRecord;
-    if (record == null || getStatus() != AccountStatus.unlocked) {
+    if (record == null || status != AccountStatus.unlocked) {
       throw const FormatException('当前账号未登录，不能修改头像。');
     }
 
@@ -299,8 +359,8 @@ class AccountSessionController {
       ),
     );
 
-    await persist();
-    notify();
+    await persistAccounts();
+    notifyListeners();
   }
 
   Future<void> changePassword({
@@ -308,7 +368,7 @@ class AccountSessionController {
     required String newPassword,
   }) async {
     final record = selectedRecord;
-    if (record == null || getStatus() != AccountStatus.unlocked) {
+    if (record == null || status != AccountStatus.unlocked) {
       throw const FormatException('当前账号未登录，不能修改密码。');
     }
     accounts[record.syncState.accountId] = record.copyWith(
@@ -318,8 +378,8 @@ class AccountSessionController {
         newPassword: newPassword,
       ),
     );
-    await persist();
-    notify();
+    await persistAccounts();
+    notifyListeners();
   }
 
   Future<void> revokeDevice(String deviceId) async {
@@ -332,7 +392,7 @@ class AccountSessionController {
         deviceId: deviceId,
       ),
     );
-    await persist();
-    notify();
+    await persistAccounts();
+    notifyListeners();
   }
 }

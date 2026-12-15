@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'money.dart';
 import '../../../core/user_error_message.dart';
 import 'package:flutter/rendering.dart';
 
@@ -99,25 +100,18 @@ class AnnualReceiptData {
     required this.entries,
   });
 
-  factory AnnualReceiptData.fromSources({
-    required String clientName,
-    required int year,
-    required Iterable<QueueOrder> orders,
-    required Iterable<FinishedProduct> products,
-  }) {
-    final normalizedClient = clientName.trim().toLowerCase();
-    final entries = <AnnualReceiptEntry>[];
-
+  // Use the same attribution and settlement rules for the list and export.
+  static Iterable<({String client, AnnualReceiptEntry entry})> _entries(
+    Iterable<QueueOrder> orders,
+    Iterable<FinishedProduct> products,
+  ) sync* {
     for (final order in orders) {
-      if (!order.isArchived) continue;
-      final date = order.settledAt ?? order.completedAt;
-      if (date == null ||
-          date.year != year ||
-          order.clientName.trim().toLowerCase() != normalizedClient) {
-        continue;
-      }
-      entries.add(
-        AnnualReceiptEntry(
+      final date = order.incomeDate;
+      final client = order.clientName.trim();
+      if (date == null || client.isEmpty) continue;
+      yield (
+        client: client,
+        entry: AnnualReceiptEntry(
           title: order.title,
           platform: order.platform.label,
           amount: annualReceiptAmountForOrder(order),
@@ -125,37 +119,73 @@ class AnnualReceiptData {
         ),
       );
     }
-
     for (final product in products) {
       if (!product.isArchived) continue;
-      for (final soldAt in product.saleRecords) {
-        if (soldAt.year != year) continue;
-        final saleClient = product.clientNameForSale(soldAt);
-        if (saleClient == null ||
-            saleClient.trim().toLowerCase() != normalizedClient) {
-          continue;
-        }
-        entries.add(
-          AnnualReceiptEntry(
+      late final amount = product.originalTotal;
+      for (final date in product.saleRecords) {
+        final client = product.clientNameForSale(date);
+        if (client == null) continue;
+        yield (
+          client: client,
+          entry: AnnualReceiptEntry(
             title: product.title,
             platform: product.platform.label,
-            amount: product.originalTotal,
-            date: soldAt,
+            amount: amount,
+            date: date,
           ),
         );
       }
     }
+  }
 
+  static Map<int, List<AnnualReceiptData>> byYear({
+    required Iterable<QueueOrder> orders,
+    required Iterable<FinishedProduct> products,
+  }) {
+    final names = <String, String>{};
+    final groups = <int, Map<String, List<AnnualReceiptEntry>>>{};
+    for (final row in _entries(orders, products)) {
+      final key = row.client.toLowerCase();
+      names.putIfAbsent(key, () => row.client);
+      final year = groups.putIfAbsent(row.entry.date.year, () => {});
+      year.putIfAbsent(key, () => []).add(row.entry);
+    }
+    return {
+      for (final year in groups.entries)
+        year.key: [
+          for (final group in year.value.entries)
+            AnnualReceiptData._sorted(names[group.key]!, year.key, group.value),
+        ]..sort((a, b) => a.clientName.compareTo(b.clientName)),
+    };
+  }
+
+  factory AnnualReceiptData.fromSources({
+    required String clientName,
+    required int year,
+    required Iterable<QueueOrder> orders,
+    required Iterable<FinishedProduct> products,
+  }) {
+    final key = clientName.trim().toLowerCase();
+    return AnnualReceiptData._sorted(clientName.trim(), year, [
+      for (final row in _entries(orders, products))
+        if (row.entry.date.year == year && row.client.toLowerCase() == key)
+          row.entry,
+    ]);
+  }
+
+  factory AnnualReceiptData._sorted(
+    String clientName,
+    int year,
+    List<AnnualReceiptEntry> entries,
+  ) {
     entries.sort((left, right) {
       final byDate = left.date.compareTo(right.date);
-      if (byDate != 0) return byDate;
-      return left.title.compareTo(right.title);
+      return byDate != 0 ? byDate : left.title.compareTo(right.title);
     });
-
     return AnnualReceiptData(
-      clientName: clientName.trim(),
+      clientName: clientName,
       year: year,
-      entries: List<AnnualReceiptEntry>.unmodifiable(entries),
+      entries: List.unmodifiable(entries),
     );
   }
 
@@ -388,7 +418,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
           _ReceiptEditableSpec(
             id: 'annual.entry.$index.amount',
             name: '第 ${index + 1} 条金额',
-            defaultText: '¥ ${_money(data.entries[index].amount)}',
+            defaultText: '¥ ${formatMoney(data.entries[index].amount)}',
             defaultFontSize: 14,
           ),
         ],
@@ -401,7 +431,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
         _ReceiptEditableSpec(
           id: 'annual.total.value',
           name: '总额内容',
-          defaultText: '¥ ${_money(data.total)}',
+          defaultText: '¥ ${formatMoney(data.total)}',
           defaultFontSize: 22,
         ),
         const _ReceiptEditableSpec(
@@ -466,7 +496,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
       _ReceiptEditableSpec(
         id: 'base.value',
         name: '基础价格内容',
-        defaultText: '¥ ${_money(data.basePrice)}',
+        defaultText: '¥ ${formatMoney(data.basePrice)}',
         defaultFontSize: 14,
       ),
       for (var index = 0; index < data.pricingAdjustments.length; index++) ...[
@@ -493,7 +523,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
         _ReceiptEditableSpec(
           id: 'priced.value',
           name: '加价后内容',
-          defaultText: '¥ ${_money(pricedBase)}',
+          defaultText: '¥ ${formatMoney(pricedBase)}',
           defaultFontSize: 14,
         ),
       ],
@@ -507,7 +537,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
         _ReceiptEditableSpec(
           id: 'supplement.value',
           name: '补款内容',
-          defaultText: '+¥ ${_money(data.supplementAmount)}',
+          defaultText: '+¥ ${formatMoney(data.supplementAmount)}',
           defaultFontSize: 14,
         ),
         if (data.supplementPricingEnabled) ...[
@@ -520,7 +550,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
           _ReceiptEditableSpec(
             id: 'supplementPriced.value',
             name: '补款加价后内容',
-            defaultText: '+¥ ${_money(data.pricedSupplementAmount)}',
+            defaultText: '+¥ ${formatMoney(data.pricedSupplementAmount)}',
             defaultFontSize: 14,
           ),
         ],
@@ -535,7 +565,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
         _ReceiptEditableSpec(
           id: 'deduction.value',
           name: '减款内容',
-          defaultText: '-¥ ${_money(data.deductionAmount)}',
+          defaultText: '-¥ ${formatMoney(data.deductionAmount)}',
           defaultFontSize: 14,
         ),
       ],
@@ -548,7 +578,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
       _ReceiptEditableSpec(
         id: 'total.value',
         name: '合计内容',
-        defaultText: '¥ ${_money(data.total)}',
+        defaultText: '¥ ${formatMoney(data.total)}',
         defaultFontSize: 22,
       ),
       const _ReceiptEditableSpec(
@@ -1293,7 +1323,7 @@ class _AnnualReceiptPaper extends StatelessWidget {
               Text(
                 content.text(
                   'annual.total.value',
-                  '¥ ${_money(data.total)}',
+                  '¥ ${formatMoney(data.total)}',
                 ),
                 style: TextStyle(
                   color: fontColor,
@@ -1368,7 +1398,7 @@ class _AnnualReceiptEntryRow extends StatelessWidget {
               Text(
                 content.text(
                   '$prefix.amount',
-                  '¥ ${_money(entry.amount)}',
+                  '¥ ${formatMoney(entry.amount)}',
                 ),
                 style: TextStyle(
                   fontSize: content.fontSize('$prefix.amount', 14),
@@ -1447,7 +1477,7 @@ class _ReceiptPaper extends StatelessWidget {
             labelId: 'base.label',
             label: '基础价格',
             valueId: 'base.value',
-            value: '¥ ${_money(data.basePrice)}',
+            value: '¥ ${formatMoney(data.basePrice)}',
           ),
           for (var index = 0; index < data.pricingAdjustments.length; index++)
             pair(
@@ -1461,21 +1491,21 @@ class _ReceiptPaper extends StatelessWidget {
               labelId: 'priced.label',
               label: '加价后',
               valueId: 'priced.value',
-              value: '¥ ${_money(pricedBase)}',
+              value: '¥ ${formatMoney(pricedBase)}',
             ),
           if (data.supplementAmount != 0) ...[
             pair(
               labelId: 'supplement.label',
               label: data.supplementPricingEnabled ? '补款原额' : '补款',
               valueId: 'supplement.value',
-              value: '+¥ ${_money(data.supplementAmount)}',
+              value: '+¥ ${formatMoney(data.supplementAmount)}',
             ),
             if (data.supplementPricingEnabled)
               pair(
                 labelId: 'supplementPriced.label',
                 label: '补款加价后',
                 valueId: 'supplementPriced.value',
-                value: '+¥ ${_money(data.pricedSupplementAmount)}',
+                value: '+¥ ${formatMoney(data.pricedSupplementAmount)}',
               ),
           ],
           if (data.deductionAmount != 0)
@@ -1483,7 +1513,7 @@ class _ReceiptPaper extends StatelessWidget {
               labelId: 'deduction.label',
               label: '减款',
               valueId: 'deduction.value',
-              value: '-¥ ${_money(data.deductionAmount)}',
+              value: '-¥ ${formatMoney(data.deductionAmount)}',
             ),
           const SizedBox(height: 14),
           _DashedDivider(color: fontColor),
@@ -1502,7 +1532,7 @@ class _ReceiptPaper extends StatelessWidget {
               Text(
                 content.text(
                   'total.value',
-                  '¥ ${_money(data.total)}',
+                  '¥ ${formatMoney(data.total)}',
                 ),
                 style: TextStyle(
                   fontSize: content.fontSize('total.value', 22),
@@ -1593,9 +1623,4 @@ class _DashedDividerPainter extends CustomPainter {
   @override
   bool shouldRepaint(_DashedDividerPainter oldDelegate) =>
       oldDelegate.color != color;
-}
-
-String _money(double value) {
-  if (value == value.roundToDouble()) return value.toStringAsFixed(0);
-  return value.toStringAsFixed(2);
 }

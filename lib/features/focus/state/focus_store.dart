@@ -67,10 +67,10 @@ class FocusStore extends ChangeNotifier {
     final end = requestedEnd.isAfter(session.startedAt)
         ? requestedEnd
         : session.startedAt.add(const Duration(seconds: 1));
-    _sessions[index] = session.copyWith(endedAt: end);
-    _sort();
+    final finished = session.copyWith(endedAt: end);
+    _sessions[index] = finished;
     notifyListeners();
-    return _sessions.firstWhere((item) => item.id == id);
+    return finished;
   }
 
   FocusSession? discardActive() {
@@ -124,38 +124,31 @@ class FocusStore extends ChangeNotifier {
     return true;
   }
 
+  bool _finishedInRange(FocusSession session, DateTime? start, DateTime? end) =>
+      !session.isActive &&
+      (start == null || !session.startedAt.isBefore(start)) &&
+      (end == null || !session.startedAt.isAfter(end));
+
+  Set<String> finishedIdsInRange({required DateTime start, required DateTime end}) => {
+    for (final session in _sessions)
+      if (_finishedInRange(session, start, end)) session.id,
+  };
+
   int removeStartedInRange({
     DateTime? start,
     DateTime? end,
+    Set<String>? reviewedIds,
   }) {
     if (start == null && end == null) {
       throw ArgumentError('清理专注记录必须指定时间范围。');
     }
     final before = _sessions.length;
-    _sessions.removeWhere((session) {
-      if (session.isActive) return false;
-      if (start != null && session.startedAt.isBefore(start)) return false;
-      if (end != null && session.startedAt.isAfter(end)) return false;
-      return true;
-    });
+    _sessions.removeWhere((session) =>
+        (reviewedIds == null || reviewedIds.contains(session.id)) &&
+        _finishedInRange(session, start, end));
     final removed = before - _sessions.length;
     if (removed > 0) notifyListeners();
     return removed;
-  }
-
-  int countStartedInRange({
-    DateTime? start,
-    DateTime? end,
-  }) {
-    if (start == null && end == null) return 0;
-    var count = 0;
-    for (final session in _sessions) {
-      if (session.isActive) continue;
-      if (start != null && session.startedAt.isBefore(start)) continue;
-      if (end != null && session.startedAt.isAfter(end)) continue;
-      count += 1;
-    }
-    return count;
   }
 
   void _sort() {

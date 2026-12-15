@@ -49,7 +49,15 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
   void initState() {
     super.initState();
     _settings = widget.settings;
-    unawaited(_initialize());
+    if (widget.showDesktopPet) unawaited(_initialize());
+  }
+
+  @override
+  void didUpdateWidget(DesktopPetPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.showDesktopPet && !oldWidget.showDesktopPet) {
+      unawaited(_initialize());
+    }
   }
 
   Future<void> _initialize() async {
@@ -57,6 +65,7 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
       await _settings.load();
       if (!mounted) return;
       _customTextController.text = _settings.customText;
+      if (_settingsLoadFailed) setState(() => _settingsLoadFailed = false);
     } catch (_) {
       if (!mounted) return;
       setState(() => _settingsLoadFailed = true);
@@ -65,7 +74,11 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
 
   @override
   void dispose() {
-    _customTextSaveDebounce?.cancel();
+    if (_customTextSaveDebounce?.isActive == true) {
+      _customTextSaveDebounce!.cancel();
+      final text = _customTextController.text;
+      _queuePetWrite(() => _settings.setCustomText(text));
+    }
     _customTextController.dispose();
     super.dispose();
   }
@@ -137,49 +150,19 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
   Future<String?> _askName({
     required String title,
     String initialValue = '',
-  }) async {
-    final controller = TextEditingController(text: initialValue);
-    try {
-      return await showDialog<String>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(title),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            maxLength: 40,
-            decoration: const InputDecoration(
-              labelText: '桌宠预设名称',
-              hintText: '给这个预设起个名字',
-            ),
-            onSubmitted: (value) {
-              final normalized = value.trim();
-              if (normalized.isNotEmpty) {
-                Navigator.of(dialogContext).pop(normalized);
-              }
-            },
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final normalized = controller.text.trim();
-                if (normalized.isNotEmpty) {
-                  Navigator.of(dialogContext).pop(normalized);
-                }
-              },
-              child: const Text('确定'),
-            ),
-          ],
-        ),
-      );
-    } finally {
-      controller.dispose();
-    }
-  }
+  }) => showNameInputDialog(
+    context: context,
+    title: title,
+    initialValue: initialValue,
+    maxLength: 40,
+    confirmLabel: '确定',
+    submitOnDone: true,
+    requireNonEmpty: true,
+    decoration: const InputDecoration(
+      labelText: '桌宠预设名称',
+      hintText: '给这个预设起个名字',
+    ),
+  );
 
   Future<void> _createPreset() async {
     final name = await _askName(title: '新建桌宠预设');
@@ -310,13 +293,7 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
     _customTextSaveDebounce?.cancel();
     _customTextSaveDebounce = Timer(
       const Duration(milliseconds: 350),
-      () async {
-        try {
-          await _settings.setCustomText(value);
-        } catch (_) {
-          // Keep text editing usable even if a transient local file write fails.
-        }
-      },
+      () => _queuePetWrite(() => _settings.setCustomText(value)),
     );
   }
 
@@ -349,7 +326,7 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
           widget.focusStore,
         ]),
         builder: (context, _) {
-          if (_settingsLoadFailed) {
+          if (widget.showDesktopPet && _settingsLoadFailed) {
             return const Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
@@ -360,12 +337,12 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
               ),
             );
           }
-          if (!_settings.loaded) {
+          if (widget.showDesktopPet && !_settings.loaded) {
             return const Center(child: CircularProgressIndicator());
           }
 
           final selected = _settings.selectedPreset;
-          final activeOrders = _activeOrders;
+          final activeOrders = widget.showDesktopPet ? _activeOrders : const <QueueOrder>[];
 
           return ListView(
             padding: AppLayoutSpacing.pageScrollPadding(

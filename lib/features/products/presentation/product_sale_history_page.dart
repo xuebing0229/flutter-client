@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/guild_visual_theme.dart';
 
+import '../../shared/presentation/collection_widgets.dart';
 import '../../shared/presentation/detail_form_widgets.dart';
 import '../../shared/presentation/layout_spacing.dart';
 import '../../shared/presentation/help_tooltip.dart';
@@ -24,41 +25,18 @@ class ProductSaleHistoryPage extends StatefulWidget {
 
 class _ProductSaleHistoryPageState extends State<ProductSaleHistoryPage> {
   Future<void> _editClient(FinishedProduct product, DateTime soldAt) async {
-    final controller = TextEditingController(
-      text: product.clientNameForSale(soldAt) ?? '',
-    );
-    final result = await showDialog<String>(
+    final result = (await showNameInputDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('售出单主'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: '单主',
-            suffixIcon: Center(
-              widthFactor: 1,
-              child: InlineHelpTooltip(
-                message: '留空表示不归入单主年度统计。',
-              ),
-            ),
-          ),
+      title: '售出单主',
+      initialValue: product.clientNameForSale(soldAt) ?? '',
+      decoration: const InputDecoration(
+        labelText: '单主',
+        suffixIcon: Center(
+          widthFactor: 1,
+          child: InlineHelpTooltip(message: '留空表示不归入单主年度统计。'),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(
-              controller.text.trim(),
-            ),
-            child: const Text('保存'),
-          ),
-        ],
       ),
-    );
-    controller.dispose();
+    ))?.trim();
     if (!mounted || result == null || !widget.store.contains(widget.productId)) {
       return;
     }

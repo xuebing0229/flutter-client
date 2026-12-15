@@ -99,6 +99,25 @@ void main() {
     expect(store.byId('focus-new').endedAt, isNull);
   });
 
+  test('cleanup never deletes sessions synced or finished after review', () {
+    final store = FocusStore();
+    addTearDown(store.dispose);
+    final start = DateTime(2026, 5, 1);
+    final end = start.add(const Duration(hours: 1));
+    FocusSession entry(String id) => FocusSession(
+      id: id,
+      startedAt: start,
+      endedAt: end,
+      orderId: null,
+      orderTitleSnapshot: null,
+    );
+    store.replaceAll([entry('reviewed'), entry('running').copyWith(clearEndedAt: true)]);
+    final reviewed = store.finishedIdsInRange(start: start, end: end);
+    store.replaceAll([entry('reviewed'), entry('running'), entry('synced')]);
+    expect(store.removeStartedInRange(start: start, end: end, reviewedIds: reviewed), 1);
+    expect(store.sessions.map((s) => s.id), unorderedEquals(['running', 'synced']));
+  });
+
   test('cleanup requires a range and never removes active focus', () {
     final store = FocusStore();
     final active = store.start();

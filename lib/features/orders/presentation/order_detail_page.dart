@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../shared/presentation/money.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/finance/pricing_adjustments.dart';
@@ -15,7 +16,7 @@ import '../domain/queue_order.dart';
 import '../state/order_store.dart';
 import 'order_reference_image_widgets.dart';
 import 'reference_image_draft.dart';
-import 'order_tags_editor.dart';
+import 'order_draft_fields.dart';
 
 class OrderDetailPage extends StatefulWidget {
   const OrderDetailPage({
@@ -41,7 +42,10 @@ class OrderDetailPage extends StatefulWidget {
   State<OrderDetailPage> createState() => _OrderDetailPageState();
 }
 
-class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftFields<OrderDetailPage>, ReferenceImageDraft<OrderDetailPage> {
+class _OrderDetailPageState extends State<OrderDetailPage>
+    with CommissionDraftFields<OrderDetailPage>,
+        ReferenceImageDraft<OrderDetailPage>,
+        OrderDraftFields<OrderDetailPage> {
   @override
   PricingPresetStore? get suppliedDraftPricingPresetStore => widget.pricingPresetStore;
 
@@ -51,14 +55,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
   @override
   String get draftReferenceEntityId => widget.orderId;
 
-  final _tags = <String>[];
-
   late final TextEditingController _clientController;
 
   late String _presetId;
   late NodePreset _presetSnapshot;
-  late String _currentNodeId;
-  bool _nodeTouched = false;
   DateTime? _deadline;
   late QueueOrder _draftBaseline;
 
@@ -82,14 +82,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
     _draftBaseline = order;
     draftTitleController.text = order.title;
     _clientController.text = order.clientName;
-    draftPriceController.text = order.price == 0 ? '' : _formatPrice(order.price);
+    draftPriceController.text = order.price == 0 ? '' : formatMoney(order.price);
     draftDescriptionController.text = order.description;
-    _tags..clear()..addAll(order.tags);
+    loadOrderDraftFields(order);
     loadDraftReferenceImages(order.referenceImages);
     loadDraftPricingAdjustments(order.pricingAdjustments);
     _presetId = order.nodePresetId;
     _presetSnapshot = order.nodePresetSnapshot.snapshot();
-    _currentNodeId = order.currentNodeId;
     _deadline = order.deadline;
     loadCommissionFields(
       platform: order.platform,
@@ -139,11 +138,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
     final deadlineChanged = _deadline != _draftBaseline.deadline;
     final presetChanged = _presetId != _draftBaseline.nodePresetId;
     final nodeChanged =
-        _currentNodeId != _draftBaseline.currentNodeId || presetChanged;
+        draftNodeId != _draftBaseline.currentNodeId || presetChanged;
     final descriptionChanged =
         draftDescriptionController.text.trim() != _draftBaseline.description;
     final tagsChanged = widget.featureStore.customTags &&
-        !listEquals(_tags, _draftBaseline.tags);
+        !listEquals(draftTags, _draftBaseline.tags);
     final priceChanged = price != _draftBaseline.price;
     final feeChanged = commissionFeeEnabled != _draftBaseline.feeEnabled;
     final loveLevelChanged = commissionLoveLevel != _draftBaseline.huajiaLoveLevel;
@@ -195,7 +194,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
       }
       if (tagsChanged &&
           !listEquals(latest.tags, _draftBaseline.tags) &&
-          !listEquals(normalizeOrderTags(_tags), latest.tags)) {
+          !listEquals(normalizeOrderTags(draftTags), latest.tags)) {
         fields.add('自定义标签');
       }
 
@@ -213,7 +212,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
           latest.completedAt != _draftBaseline.completedAt;
       final localNodeMatchesCurrent =
           _presetId == latest.nodePresetId &&
-          _currentNodeId == latest.currentNodeId &&
+          draftNodeId == latest.currentNodeId &&
           (!presetChanged ||
               sameNodePresetSnapshot(
                 _presetSnapshot,
@@ -249,169 +248,115 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
       return fields;
     }
 
-    var latest = _order;
-    final keepLocalConflictFields = <String>{};
-    final useSyncedConflictFields = <String>{};
-    while (true) {
-      if (!widget.store.contains(widget.orderId)) return;
-      latest = _order;
-      final unresolved = concurrentFields(latest)
-          .where(
-            (field) =>
-                !keepLocalConflictFields.contains(field) &&
-                !useSyncedConflictFields.contains(field),
-          )
-          .toList(growable: false);
-      if (unresolved.isEmpty) break;
+    await saveAfterConflictReview<QueueOrder>(
+      context: context,
+      subject: '这笔排单',
+      readCurrent: _currentIfPresent,
+      concurrentFields: concurrentFields,
+      save: (currentForSave, useSyncedConflictFields) {
+        final applyTitle =
+            titleChanged && !useSyncedConflictFields.contains('图名');
+        final applyClient =
+            clientChanged && !useSyncedConflictFields.contains('单主');
+        final applyDeadline =
+            deadlineChanged && !useSyncedConflictFields.contains('截稿时间');
+        final applyPrice =
+            priceChanged && !useSyncedConflictFields.contains('稿费');
+        final applyDescription =
+            descriptionChanged && !useSyncedConflictFields.contains('备注');
+        final applyTags =
+            tagsChanged && !useSyncedConflictFields.contains('自定义标签');
+        final applyCommission =
+            !useSyncedConflictFields.contains('平台与手续费设置');
+        final applyPricing =
+            pricingChanged && !useSyncedConflictFields.contains('加价预设');
+        final applyNode =
+            nodeChanged && !useSyncedConflictFields.contains('节点或交稿状态');
 
-      final choice = await showConcurrentEditDialog(
+        final reopenDeliveredOrder =
+            currentForSave.isCompleted &&
+            !currentForSave.isArchived &&
+            applyNode;
+
+        final updated = currentForSave.copyWith(
+          title: applyTitle ? title : currentForSave.title,
+          clientName: applyClient ? client : currentForSave.clientName,
+          platform:
+              platformChanged && applyCommission ? commissionPlatform : currentForSave.platform,
+          deadline: applyDeadline ? _deadline : currentForSave.deadline,
+          clearDeadline: applyDeadline && _deadline == null,
+          nodePresetId:
+              presetChanged && applyNode ? _presetId : currentForSave.nodePresetId,
+          nodePresetSnapshot: presetChanged && applyNode
+              ? _presetSnapshot.snapshot()
+              : currentForSave.nodePresetSnapshot,
+          workStarted: currentForSave.hasStarted ||
+              (draftNodeTouched && !useSyncedConflictFields.contains('节点或交稿状态')),
+          currentNodeId: applyNode
+              ? draftNodeId
+              : currentForSave.currentNodeId,
+          currentNodeProgress: applyNode
+              ? 0
+              : currentForSave.currentNodeProgress,
+          clearCompletedAt: reopenDeliveredOrder,
+          price: applyPrice ? price : currentForSave.price,
+          feeEnabled:
+              feeChanged && applyCommission ? commissionFeeEnabled : currentForSave.feeEnabled,
+          huajiaLoveLevel: loveLevelChanged && applyCommission
+              ? commissionLoveLevel
+              : currentForSave.huajiaLoveLevel,
+          onlinePercent: onlinePercentChanged && applyCommission
+              ? commissionOnlinePercent
+              : currentForSave.onlinePercent,
+          pricingAdjustments: applyPricing
+              ? <PricingAdjustment>[
+                  for (final item in draftPricingAdjustments) item.snapshot(),
+                ]
+              : currentForSave.pricingAdjustments,
+          description: applyDescription
+              ? draftDescriptionController.text.trim()
+              : currentForSave.description,
+          tags: applyTags
+              ? normalizeOrderTags(draftTags)
+              : currentForSave.tags,
+          referenceImages: referenceImagesChanged
+              ? mergeReferenceImageEdits(
+                  baseline: _draftBaseline.referenceImages,
+                  draft: draftReferenceImages,
+                  current: currentForSave.referenceImages,
+                )
+              : currentForSave.referenceImages,
+        );
+
+        widget.store.updateOrder(updated);
+        commitDraftReferenceImages();
+        setState(() => _editing = false);
+      },
+    );
+  }
+
+  QueueOrder? _currentIfPresent() =>
+      widget.store.contains(widget.orderId) ? _order : null;
+
+  Future<void> _editAdjustment(QueueOrder original, {required bool supplement}) =>
+      editCommissionAdjustment<QueueOrder>(
         context: context,
-        subject: '这笔排单',
-        fields: unresolved,
+        original: original,
+        supplement: supplement,
+        readCurrent: _currentIfPresent,
+        save: (current, merged) => widget.store.updateOrder(
+          supplement
+              ? current.copyWith(
+                  supplementAmount: merged.amount,
+                  supplementFeeEnabled: merged.feeEnabled,
+                  supplementPricingEnabled: merged.pricingEnabled,
+                )
+              : current.copyWith(
+                  deductionAmount: merged.amount,
+                  deductionFeeEnabled: merged.feeEnabled,
+                ),
+        ),
       );
-      if (!mounted) return;
-      if (choice == ConcurrentEditChoice.useSynced) {
-        useSyncedConflictFields.addAll(unresolved);
-        continue;
-      }
-      if (choice != ConcurrentEditChoice.keepLocal) return;
-      keepLocalConflictFields.addAll(unresolved);
-    }
-
-    final currentForSave = latest;
-    final applyTitle =
-        titleChanged && !useSyncedConflictFields.contains('图名');
-    final applyClient =
-        clientChanged && !useSyncedConflictFields.contains('单主');
-    final applyDeadline =
-        deadlineChanged && !useSyncedConflictFields.contains('截稿时间');
-    final applyPrice =
-        priceChanged && !useSyncedConflictFields.contains('稿费');
-    final applyDescription =
-        descriptionChanged && !useSyncedConflictFields.contains('备注');
-    final applyTags =
-        tagsChanged && !useSyncedConflictFields.contains('自定义标签');
-    final applyCommission =
-        !useSyncedConflictFields.contains('平台与手续费设置');
-    final applyPricing =
-        pricingChanged && !useSyncedConflictFields.contains('加价预设');
-    final applyNode =
-        nodeChanged && !useSyncedConflictFields.contains('节点或交稿状态');
-
-    final reopenDeliveredOrder =
-        currentForSave.isCompleted &&
-        !currentForSave.isArchived &&
-        applyNode;
-
-    final updated = currentForSave.copyWith(
-      title: applyTitle ? title : currentForSave.title,
-      clientName: applyClient ? client : currentForSave.clientName,
-      platform:
-          platformChanged && applyCommission ? commissionPlatform : currentForSave.platform,
-      deadline: applyDeadline ? _deadline : currentForSave.deadline,
-      clearDeadline: applyDeadline && _deadline == null,
-      nodePresetId:
-          presetChanged && applyNode ? _presetId : currentForSave.nodePresetId,
-      nodePresetSnapshot: presetChanged && applyNode
-          ? _presetSnapshot.snapshot()
-          : currentForSave.nodePresetSnapshot,
-      workStarted: currentForSave.hasStarted ||
-          (_nodeTouched && !useSyncedConflictFields.contains('节点或交稿状态')),
-      currentNodeId: applyNode
-          ? _currentNodeId
-          : currentForSave.currentNodeId,
-      currentNodeProgress: applyNode
-          ? 0
-          : currentForSave.currentNodeProgress,
-      clearCompletedAt: reopenDeliveredOrder,
-      price: applyPrice ? price : currentForSave.price,
-      feeEnabled:
-          feeChanged && applyCommission ? commissionFeeEnabled : currentForSave.feeEnabled,
-      huajiaLoveLevel: loveLevelChanged && applyCommission
-          ? commissionLoveLevel
-          : currentForSave.huajiaLoveLevel,
-      onlinePercent: onlinePercentChanged && applyCommission
-          ? commissionOnlinePercent
-          : currentForSave.onlinePercent,
-      pricingAdjustments: applyPricing
-          ? <PricingAdjustment>[
-              for (final item in draftPricingAdjustments) item.snapshot(),
-            ]
-          : currentForSave.pricingAdjustments,
-      description: applyDescription
-          ? draftDescriptionController.text.trim()
-          : currentForSave.description,
-      tags: applyTags
-          ? normalizeOrderTags(_tags)
-          : currentForSave.tags,
-      referenceImages: referenceImagesChanged
-          ? mergeReferenceImageEdits(
-              baseline: _draftBaseline.referenceImages,
-              draft: draftReferenceImages,
-              current: currentForSave.referenceImages,
-            )
-          : currentForSave.referenceImages,
-    );
-
-    widget.store.updateOrder(updated);
-    commitDraftReferenceImages();
-    setState(() => _editing = false);
-  }
-
-  Future<void> _editSupplement(QueueOrder order) async {
-    final result = await showAdjustmentDialog(
-      context: context,
-      label: '补款',
-      amount: order.supplementAmount,
-      feeEnabled: order.supplementFeeEnabled,
-      pricingEnabled: order.supplementPricingEnabled,
-      allowPricingParticipation: true,
-    );
-    if (!mounted || result == null) return;
-
-    final current = widget.store.byId(widget.orderId);
-    final merged = mergeAdjustmentEdit(
-      baselineAmount: order.supplementAmount,
-      baselineFeeEnabled: order.supplementFeeEnabled,
-      draft: result,
-      currentAmount: current.supplementAmount,
-      currentFeeEnabled: current.supplementFeeEnabled,
-      baselinePricingEnabled: order.supplementPricingEnabled,
-      currentPricingEnabled: current.supplementPricingEnabled,
-    );
-    widget.store.updateOrder(
-      current.copyWith(
-        supplementAmount: merged.amount,
-        supplementFeeEnabled: merged.feeEnabled,
-        supplementPricingEnabled: merged.pricingEnabled,
-      ),
-    );
-  }
-
-  Future<void> _editDeduction(QueueOrder order) async {
-    final result = await showAdjustmentDialog(
-      context: context,
-      label: '减款',
-      amount: order.deductionAmount,
-      feeEnabled: order.deductionFeeEnabled,
-    );
-    if (!mounted || result == null) return;
-
-    final current = widget.store.byId(widget.orderId);
-    final merged = mergeAdjustmentEdit(
-      baselineAmount: order.deductionAmount,
-      baselineFeeEnabled: order.deductionFeeEnabled,
-      draft: result,
-      currentAmount: current.deductionAmount,
-      currentFeeEnabled: current.deductionFeeEnabled,
-    );
-    widget.store.updateOrder(
-      current.copyWith(
-        deductionAmount: merged.amount,
-        deductionFeeEnabled: merged.feeEnabled,
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -476,7 +421,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                   label: '原始稿价',
                   value: order.price == 0
                       ? '未填写'
-                      : '¥ ${_formatPrice(order.price)}',
+                      : '¥ ${formatMoney(order.price)}',
                 ),
                 if (order.pricingAdjustments.isNotEmpty)
                   ReadOnlyDetailRow(
@@ -488,12 +433,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                   ),
                 ReadOnlyDetailRow(
                   label: '计价合计',
-                  value: '¥ ${_formatPrice(order.originalTotal)}',
+                  value: '¥ ${formatMoney(order.originalTotal)}',
                 ),
                 ReadOnlyDetailRow(
                   label: '手续费',
                   value: order.feeEnabled
-                      ? '开启 · ¥ ${_formatPrice(order.serviceFeeAmount)}'
+                      ? '开启 · ¥ ${formatMoney(order.serviceFeeAmount)}'
                       : '关闭',
                 ),
                 if (order.platform == CommissionPlatform.huajia &&
@@ -518,18 +463,18 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                   feeEnabled: order.supplementFeeEnabled,
                   pricingEnabled: order.supplementPricingEnabled,
                   sign: '+',
-                  onTap: () => _editSupplement(order),
+                  onTap: () => _editAdjustment(order, supplement: true),
                 ),
                 AdjustmentDetailRow(
                   label: '减款',
                   amount: order.deductionAmount,
                   feeEnabled: order.deductionFeeEnabled,
                   sign: '-',
-                  onTap: () => _editDeduction(order),
+                  onTap: () => _editAdjustment(order, supplement: false),
                 ),
                 ReadOnlyDetailRow(
                   label: '真实收入',
-                  value: '¥ ${_formatPrice(order.realIncome)}',
+                  value: '¥ ${formatMoney(order.realIncome)}',
                 ),
                 if (order.archiveOutcome != null) ...[
                   ReadOnlyDetailRow(
@@ -549,11 +494,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                     ReadOnlyDetailRow(
                       label: '退款金额',
                       value:
-                          '¥ ${_formatPrice(order.customRefundAmount!)} · 自定义退款',
+                          '¥ ${formatMoney(order.customRefundAmount!)} · 自定义退款',
                     ),
                   ReadOnlyDetailRow(
                     label: '最终收入',
-                    value: '¥ ${_formatPrice(order.settlementIncome)}',
+                    value: '¥ ${formatMoney(order.settlementIncome)}',
                   ),
                   if (order.completedAt != null)
                     ReadOnlyDetailRow(
@@ -643,50 +588,25 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
                         .byId(value)
                         .snapshot();
                     final currentNodeStillExists = selected.nodes.any(
-                      (node) => node.id == _currentNodeId,
+                      (node) => node.id == draftNodeId,
                     );
 
                     setState(() {
                       _presetId = value;
                       _presetSnapshot = selected;
-                      _currentNodeId = !presetChanged && currentNodeStillExists
-                          ? _currentNodeId
+                      draftNodeId = !presetChanged && currentNodeStillExists
+                          ? draftNodeId
                           : selected.nodes.first.id;
                     });
                   },
                 ),
                 const SizedBox(height: 14),
-                const FormFieldLabel('当前节点'),
-                OrderNodeChoices(
+                ...buildOrderDraftFields(
                   preset: _presetSnapshot,
-                  currentNodeId: _currentNodeId,
-                  onChanged: (nodeId) {
-                    setState(() {
-                      _currentNodeId = nodeId;
-                      _nodeTouched = true;
-                    });
-                  },
-                ),
-                if (widget.featureStore.referenceImages) ...[
-                  const SizedBox(height: 14),
-                  buildDraftReferenceImagesSection(),
-                ],
-                if (widget.featureStore.customTags) ...[
-                  const SizedBox(height: 14),
-                  OrderTagsEditor(
-                    selectedTags: _tags,
-                    availableTags: widget.store.orders.expand((order) => order.tags),
-                    onChanged: (tags) => setState(() {
-                      _tags..clear()..addAll(tags);
-                    }),
-                  ),
-                ],
-                const SizedBox(height: 14),
-                buildDraftDescription('订单内容、要求或备注'),
-                const SizedBox(height: 20),
-                buildDraftSaveButton(
-                  label: '确认',
-                  onPressed: pickingDraftReferenceImages ? null : _save,
+                  features: widget.featureStore,
+                  orders: widget.store.orders,
+                  saveLabel: '确认',
+                  onSave: _save,
                 ),
               ],
             ],
@@ -696,9 +616,4 @@ class _OrderDetailPageState extends State<OrderDetailPage> with CommissionDraftF
     );
   }
 
-  String _formatPrice(double value) {
-    return value == value.roundToDouble()
-        ? value.toStringAsFixed(0)
-        : value.toStringAsFixed(2);
-  }
 }

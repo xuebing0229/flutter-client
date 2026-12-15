@@ -46,6 +46,7 @@ void main() {
           platform: CommissionPlatform.mihuashi,
           title: '测试排单 $i',
           clientName: '单主',
+          tags: i == 35 ? ['OC'] : i == 34 ? ['oc'] : ['稿件'],
           deadline: i < 5
               ? DateTime.now().add(Duration(hours: i + 2))
               : null,
@@ -96,6 +97,15 @@ void main() {
       expect(panel.hitTestable(), findsOneWidget);
       expect(tester.getTopLeft(panel).dy, closeTo(before, 1));
       expect(tester.takeException(), isNull);
+      // The tag picker folds case, so filtering must keep both spellings.
+      await tester.tap(find.widgetWithText(FilterChip, 'OC'));
+      await tester.pumpAndSettle();
+      expect(find.text('测试排单 35'), findsOneWidget);
+      expect(find.text('测试排单 34'), findsOneWidget);
+      expect(find.text('测试排单 33'), findsNothing);
+      orders.deleteOrders(['order-35', 'order-34']);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, '全部')).selected, isTrue);
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }

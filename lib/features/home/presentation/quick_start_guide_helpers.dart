@@ -13,24 +13,6 @@ import '../../orders/state/order_store.dart';
 import '../../products/state/product_store.dart';
 import '../../shared/presentation/spotlight_guide.dart';
 
-Widget buildQuickStartAddOrderPage({
-  required String accountId,
-  required OrderStore orderStore,
-  required NodePresetStore nodePresetStore,
-  required PricingPresetStore pricingPresetStore,
-  required AppFeatureStore featureStore,
-  required QuickStartGuideTargets guideTargets,
-}) {
-  return AddOrderPage(
-    accountId: accountId,
-    store: orderStore,
-    nodePresetStore: nodePresetStore,
-    pricingPresetStore: pricingPresetStore,
-    featureStore: featureStore,
-    guideTargets: guideTargets,
-  );
-}
-
 Widget buildQuickStartScreenshotImportPage({
   required String accountId,
   required OrderStore orderStore,
@@ -47,17 +29,6 @@ Widget buildQuickStartScreenshotImportPage({
     guideTargets: guideTargets,
     autoPick: false,
   );
-}
-
-String? findNewGuideOrderId(
-  Iterable<String> beforeIds,
-  OrderStore orderStore,
-) {
-  final existing = beforeIds.toSet();
-  for (final order in orderStore.orders.reversed) {
-    if (!existing.contains(order.id)) return order.id;
-  }
-  return null;
 }
 
 Future<bool> waitForGuideOrderArchive({
@@ -94,8 +65,12 @@ Future<bool> waitForGuideOrderArchive({
     ),
   );
   try {
-    final archived = await completer.future;
-    controller.close();
+    // Swiping away the prompt or letting it expire also ends the exercise.
+    final archived = await Future.any([
+      completer.future,
+      controller.closed.then((_) => false),
+    ]);
+    if (completer.isCompleted && context.mounted) controller.close();
     return archived;
   } finally {
     orderStore.removeListener(checkArchive);
@@ -159,20 +134,34 @@ Future<String?> createFirstWorkspaceGuideOrder({
   required BuildContext context,
   required OrderStore orderStore,
   required Future<void> Function() openOrders,
-  required Widget Function() buildOrderPage,
+  required String accountId,
+  required NodePresetStore nodePresetStore,
+  required PricingPresetStore pricingPresetStore,
+  required AppFeatureStore featureStore,
+  required QuickStartGuideTargets guideTargets,
   required Future<void> Function(Route<void>) pushOrderEditor,
   required ValueChanged<String?> onCreated,
 }) async {
   await openOrders();
   if (!context.mounted) return null;
 
-  final beforeIds = orderStore.orders.map((order) => order.id).toSet();
+  // Sync can insert unrelated orders while the editor is open.
+  String? createdId;
   await pushOrderEditor(
-    MaterialPageRoute<void>(builder: (_) => buildOrderPage()),
+    MaterialPageRoute<void>(
+      builder: (_) => AddOrderPage(
+        accountId: accountId,
+        store: orderStore,
+        nodePresetStore: nodePresetStore,
+        pricingPresetStore: pricingPresetStore,
+        featureStore: featureStore,
+        guideTargets: guideTargets,
+        onCreated: (id) => createdId = id,
+      ),
+    ),
   );
   if (!context.mounted) return null;
 
-  final createdId = findNewGuideOrderId(beforeIds, orderStore);
   onCreated(createdId);
   await WidgetsBinding.instance.endOfFrame;
   return createdId;

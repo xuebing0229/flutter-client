@@ -27,7 +27,7 @@ class LocalDeviceRemovalSnapshot {
   final String deviceId;
 }
 
-class AccountStore extends ChangeNotifier {
+class AccountStore extends AccountSessionController {
   AccountStore({
     OfflineLicenseVerifier verifier = const OfflineLicenseVerifier(),
     ActivationApiClient activationApi = const ActivationApiClient(),
@@ -42,41 +42,16 @@ class AccountStore extends ChangeNotifier {
 
   final OfflineLicenseVerifier _verifier;
   final ActivationApiClient _activationApi;
-  final Map<String, LocalAccountRecord> _accounts =
-      <String, LocalAccountRecord>{};
   Future<void> _saveTail = Future<void>.value();
 
-  AccountStatus status = AccountStatus.loading;
-  String? _selectedAccountId;
-
-  LocalAccountRecord? get _selectedRecord {
-    final id = _selectedAccountId;
-    return id == null ? null : _accounts[id];
-  }
-
-  AccountSyncState? get _syncState => _selectedRecord?.syncState;
-  String? get accountId => _selectedAccountId;
-  String? get accountName => _syncState?.accountName;
-  String? get accountPassword => isUnlocked ? _syncState?.password : null;
-  Uint8List? get accountAvatarBytes => decodeAccountAvatar(_syncState?.avatarBase64);
-
-  String? get currentDeviceId => _selectedRecord?.currentDeviceId;
-  String? get activationSerial => _selectedRecord?.activationSerial;
-  AccountSyncState? get syncSnapshot => _syncState;
-  bool get isActivated => _syncState?.hasCredentials == true;
-  bool get isUnlocked => status == AccountStatus.unlocked;
-
-  List<LocalAccountSummary> get localAccounts =>
-      sortedLocalAccountSummaries(_accounts);
-
-  bool hasActiveLocalAccount(String accountId) =>
-      isActiveLocalAccount(_accounts[accountId]);
+  String? get activationSerial => selectedRecord?.activationSerial;
+  bool get isActivated => syncSnapshot?.hasCredentials == true;
 
   LocalDeviceRemovalSnapshot? localDeviceRemovalSnapshot(
     String accountId,
   ) {
     final id = requireValidAccountId(accountId);
-    final record = _accounts[id];
+    final record = accounts[id];
     if (record == null) return null;
     return LocalDeviceRemovalSnapshot(
       state: record.syncState,
@@ -85,15 +60,12 @@ class AccountStore extends ChangeNotifier {
   }
 
   List<String> get revokedLocalAccountIds => <String>[
-    for (final entry in _accounts.entries)
+    for (final entry in accounts.entries)
       if (entry.value.syncState.isRevoked(entry.value.currentDeviceId))
         entry.key,
   ];
 
-  List<AccountDevice> get activeDevices =>
-      sortedActiveAccountDevices(_syncState);
-
-  int get revokedDeviceCount => _syncState?.revocations.length ?? 0;
+  int get revokedDeviceCount => syncSnapshot?.revocations.length ?? 0;
 
   Future<File> _file() async {
     final directory = await getApplicationSupportDirectory();
@@ -199,7 +171,7 @@ class AccountStore extends ChangeNotifier {
           throw const FormatException('本机账号数据版本不匹配。');
         }
 
-        _accounts.clear();
+        accounts.clear();
 
         final rawAccounts = json['accounts'];
         final migrated = schemaVersion != 4;
@@ -216,10 +188,10 @@ class AccountStore extends ChangeNotifier {
               allowMissingPassword: schemaVersion < 4,
             );
             final accountId = record.syncState.accountId;
-            if (_accounts.containsKey(accountId)) {
+            if (accounts.containsKey(accountId)) {
               throw const FormatException('本机账号数据包含重复账号。');
             }
-            _accounts[accountId] = record;
+            accounts[accountId] = record;
           }
         } else if (schemaVersion < 4) {
           final rawSync = json['syncState'];
@@ -248,13 +220,13 @@ class AccountStore extends ChangeNotifier {
               },
             );
           }
-          _accounts[syncState.accountId] = LocalAccountRecord(
+          accounts[syncState.accountId] = LocalAccountRecord(
             syncState: syncState,
             currentDeviceId: legacyDeviceId,
             activationSerial: json['activationSerial'] as String?,
             stayLoggedIn: json['stayLoggedIn'] as bool? ?? true,
           );
-          _selectedAccountId = syncState.accountId;
+          selectedId = syncState.accountId;
         } else {
           throw const FormatException('账号数据不是当前多账号格式。');
         }
@@ -263,34 +235,34 @@ class AccountStore extends ChangeNotifier {
           throw const FormatException('本机账号选择状态格式无效。');
         }
         if (rawAccounts is List) {
-          _selectedAccountId = selectedAccountId as String?;
+          selectedId = selectedAccountId as String?;
         }
 
-        if (_selectedAccountId != null &&
-            !_accounts.containsKey(_selectedAccountId)) {
+        if (selectedId != null &&
+            !accounts.containsKey(selectedId)) {
           throw const FormatException('本机当前账号不存在。');
         }
 
         // Any account that already exists locally has completed activation.
         // Remove stale retry claims left behind by an interrupted cleanup so
         // they cannot later be reused after the local account is removed.
-        for (final accountId in _accounts.keys) {
+        for (final accountId in accounts.keys) {
           await _clearActivationClaim(accountId);
         }
 
         await _restoreSelectedStatus();
         if (migrated &&
-            _accounts.values.every(
+            accounts.values.every(
               (record) => record.syncState.hasCredentials,
             )) {
-          await _save();
+          await persistAccounts();
         }
         notifyListeners();
         return;
       }
     } catch (_) {
-      _accounts.clear();
-      _selectedAccountId = null;
+      accounts.clear();
+      selectedId = null;
       needsRecovery = true;
     }
 
@@ -318,8 +290,8 @@ class AccountStore extends ChangeNotifier {
     }
     if (unique.isEmpty) return false;
 
-    _accounts.clear();
-    _selectedAccountId = null;
+    accounts.clear();
+    selectedId = null;
 
     for (final state in unique.values) {
       final currentDeviceId = await _readDeviceIdentity(state);
@@ -329,7 +301,7 @@ class AccountStore extends ChangeNotifier {
         continue;
       }
 
-      _accounts[state.accountId] = LocalAccountRecord(
+      accounts[state.accountId] = LocalAccountRecord(
         syncState: state,
         currentDeviceId: currentDeviceId,
         activationSerial: null,
@@ -337,11 +309,11 @@ class AccountStore extends ChangeNotifier {
       );
     }
 
-    if (_accounts.isEmpty) return false;
+    if (accounts.isEmpty) return false;
 
-    if (_accounts.length == 1) {
-      _selectedAccountId = _accounts.keys.single;
-      final record = _selectedRecord!;
+    if (accounts.length == 1) {
+      selectedId = accounts.keys.single;
+      final record = selectedRecord!;
       status = record.syncState.isRevoked(record.currentDeviceId)
           ? AccountStatus.revoked
           : AccountStatus.locked;
@@ -349,12 +321,12 @@ class AccountStore extends ChangeNotifier {
       status = AccountStatus.unactivated;
     }
 
-    await _save();
+    await persistAccounts();
     return true;
   }
 
   Future<void> _restoreSelectedStatus() async {
-    status = accountStatusForRecord(_selectedRecord);
+    status = accountStatusForRecord(selectedRecord);
     if (status == AccountStatus.unlocked) {
       await touchCurrentDevice(notify: false);
     }
@@ -371,7 +343,7 @@ class AccountStore extends ChangeNotifier {
       password: password,
       verifier: _verifier,
       activationApi: _activationApi,
-      hasLocalAccount: _accounts.containsKey,
+      hasLocalAccount: accounts.containsKey,
       claimFor: _activationClaimFor,
       clearClaim: _clearActivationClaim,
     );
@@ -388,90 +360,28 @@ class AccountStore extends ChangeNotifier {
           platform: descriptor.platform, installationId: installationId,
         );
       },
-      accounts: _accounts,
-      selectAccount: (id) => _selectedAccountId = id,
+      accounts: accounts,
+      selectAccount: (id) => selectedId = id,
       setStatus: (value) => status = value,
-      persist: _save,
+      persist: persistAccounts,
       clearClaim: _clearActivationClaim,
       notify: notifyListeners,
     );
   }
 
-  Future<void> selectLocalAccount(String accountId) =>
-      _sessionController().selectLocalAccount(accountId);
-
-  Future<bool> unlock({
-    required String accountName,
-    required String password,
-  }) =>
-      _sessionController().unlock(
-        accountName: accountName,
-        password: password,
-      );
-
-  Future<void> renameDevice(String deviceId, String name) =>
-      _sessionController().renameDevice(deviceId, name);
-
-  Future<void> renameCurrentDevice(String name) =>
-      _sessionController().renameCurrentDevice(name);
-
-  Future<void> renameAccount(String name) =>
-      _sessionController().renameAccount(name);
-
-  Future<void> setAccountAvatarBytes(List<int> bytes) =>
-      _sessionController().setAccountAvatarBytes(bytes);
-
-  Future<void> changePassword({
-    required String currentPassword,
-    required String newPassword,
-  }) =>
-      _sessionController().changePassword(
-        currentPassword: currentPassword,
-        newPassword: newPassword,
-      );
-
-  Future<void> revokeDevice(String deviceId) =>
-      _sessionController().revokeDevice(deviceId);
-
-  Future<void> lock() => _sessionController().lock();
-
-  Future<void> returnToAccountChooser() =>
-      _sessionController().returnToAccountChooser();
-
-  AccountSessionController _sessionController() {
-    return AccountSessionController(
-      accounts: _accounts,
-      getSelectedAccountId: () => _selectedAccountId,
-      setSelectedAccountId: (value) => _selectedAccountId = value,
-      getStatus: () => status,
-      setStatus: (value) => status = value,
-      persist: _save,
-      notify: notifyListeners,
-      touchForLogin: (record) async {
-        final installationId = await _installationIdentity();
-        return touchAccountDeviceState(
-          record.syncState,
-          deviceId: record.currentDeviceId,
-          createIfMissing: false,
-          installationId: installationId,
-        );
-      },
+  @override
+  Future<AccountSyncState> touchForLogin(LocalAccountRecord record) async {
+    final installationId = await _installationIdentity();
+    return touchAccountDeviceState(
+      record.syncState,
+      deviceId: record.currentDeviceId,
+      createIfMissing: false,
+      installationId: installationId,
     );
   }
 
   Future<void> touchCurrentDevice({bool notify = true}) =>
-      _sessionController().touchCurrentDevice(
-        notifyChange: notify,
-        touch: (record) async {
-          final installationId = await _installationIdentity();
-          return touchAccountDeviceState(
-            record.syncState,
-            deviceId: record.currentDeviceId,
-            createIfMissing: false,
-            installationId: installationId,
-          );
-        },
-      );
+      recordDeviceActivity(notifyChange: notify, touch: touchForLogin);
 
   void validateSyncTransportBinding({
     required String appDeviceId,
@@ -486,7 +396,7 @@ class AccountStore extends ChangeNotifier {
       throw const FormatException('同步设备 ID 格式无效。');
     }
 
-    final record = _selectedRecord;
+    final record = selectedRecord;
     if (record == null) return;
 
     if (record.syncState.isRevoked(normalizedAppDeviceId)) {
@@ -516,7 +426,7 @@ class AccountStore extends ChangeNotifier {
       throw const FormatException('同步设备 ID 格式无效。');
     }
 
-    final record = _selectedRecord;
+    final record = selectedRecord;
     if (record == null) return null;
     final currentId = record.currentDeviceId;
     if (record.syncState.isRevoked(currentId)) return currentId;
@@ -556,10 +466,10 @@ class AccountStore extends ChangeNotifier {
         syncTransportId: normalizedTransportId,
         lastSeenAt: DateTime.now().toUtc(),
       );
-      _accounts[record.syncState.accountId] = record.copyWith(
+      accounts[record.syncState.accountId] = record.copyWith(
         syncState: record.syncState.copyWith(devices: devices),
       );
-      await _save();
+      await persistAccounts();
       return currentId;
     }
 
@@ -591,7 +501,7 @@ class AccountStore extends ChangeNotifier {
       );
     }
 
-    _accounts[record.syncState.accountId] = record.copyWith(
+    accounts[record.syncState.accountId] = record.copyWith(
       currentDeviceId: canonical.id,
       syncState: record.syncState.copyWith(
         devices: devices,
@@ -599,7 +509,7 @@ class AccountStore extends ChangeNotifier {
       ),
     );
 
-    await _save();
+    await persistAccounts();
     notifyListeners();
     return canonical.id;
   }
@@ -622,7 +532,7 @@ class AccountStore extends ChangeNotifier {
       syncTransportId: normalizedTransportId,
     );
 
-    final record = _selectedRecord;
+    final record = selectedRecord;
     if (record == null) return;
 
     final now = DateTime.now().toUtc();
@@ -652,11 +562,11 @@ class AccountStore extends ChangeNotifier {
             lastSeenAt: now,
           );
 
-    _accounts[record.syncState.accountId] = record.copyWith(
+    accounts[record.syncState.accountId] = record.copyWith(
       syncState: record.syncState.copyWith(devices: devices),
     );
 
-    await _save();
+    await persistAccounts();
     notifyListeners();
   }
 
@@ -674,7 +584,7 @@ class AccountStore extends ChangeNotifier {
       throw const FormatException('网页设备信息不完整。');
     }
 
-    final record = _selectedRecord;
+    final record = selectedRecord;
     if (record == null) return;
 
     final now = DateTime.now().toUtc();
@@ -694,10 +604,10 @@ class AccountStore extends ChangeNotifier {
             lastSeenAt: now,
           );
 
-    _accounts[record.syncState.accountId] = record.copyWith(
+    accounts[record.syncState.accountId] = record.copyWith(
       syncState: record.syncState.copyWith(devices: devices),
     );
-    await _save();
+    await persistAccounts();
     notifyListeners();
   }
 
@@ -705,7 +615,7 @@ class AccountStore extends ChangeNotifier {
     AccountSyncState incoming, {
     String? preferredDeviceId,
   }) async {
-    await _sessionController().adoptAccount(
+    await adoptAccount(
       incoming,
       preferredDeviceId: preferredDeviceId,
       newDeviceId: _randomId,
@@ -732,12 +642,12 @@ class AccountStore extends ChangeNotifier {
   }
 
   Future<void> mergeSyncedState(AccountSyncState incoming) =>
-      _sessionController().mergeSelectedAccountState(incoming, skipUnchanged: true);
+      mergeSelectedAccountState(incoming, skipUnchanged: true);
 
   Future<void> removeLocalAccount({
     required Future<void> Function(String accountId) deleteAccountData,
   }) {
-    final id = _selectedAccountId;
+    final id = selectedId;
     if (id == null) return Future<void>.value();
     return removeLocalAccountById(
       accountId: id,
@@ -750,7 +660,7 @@ class AccountStore extends ChangeNotifier {
     required Future<void> Function(String accountId) deleteAccountData,
     bool retainDeviceIdentity = true,
   }) async {
-    await _sessionController().removeLocalAccountById(
+    await removeAccountRecord(
       accountId,
       deleteLocalData: (record) async {
         final id = record.syncState.accountId;
@@ -769,7 +679,8 @@ class AccountStore extends ChangeNotifier {
     );
   }
 
-  Future<void> _save() {
+  @override
+  Future<void> persistAccounts() {
     final operation = _saveTail.then<void>((_) => _writeState());
     _saveTail = operation.then<void>(
       (_) {},
@@ -784,13 +695,13 @@ class AccountStore extends ChangeNotifier {
 
     final payload = <String, dynamic>{
       'schemaVersion': 4,
-      'selectedAccountId': _selectedAccountId,
-      'accounts': [for (final record in _accounts.values) record.toJson()],
+      'selectedAccountId': selectedId,
+      'accounts': [for (final record in accounts.values) record.toJson()],
     };
 
     await atomicWriteString(file, jsonEncode(payload));
 
-    for (final record in _accounts.values) {
+    for (final record in accounts.values) {
       final marker = await _deviceIdentityFile(record.syncState.accountId);
       await marker.parent.create(recursive: true);
       await atomicWriteString(marker, record.currentDeviceId);

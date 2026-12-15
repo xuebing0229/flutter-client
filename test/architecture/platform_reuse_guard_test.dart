@@ -69,7 +69,8 @@ void main() {
         'lib/core/account/account_store.dart',
         'lib/core/account/web_account_store.dart',
       ]) {
-        expect(source(path), contains('isActiveLocalAccount('));
+        expect(source(path), contains('extends AccountSessionController'));
+        expect(source(path), isNot(contains('bool hasActiveLocalAccount(')));
       }
     });
 
@@ -82,9 +83,10 @@ void main() {
         expect(text, contains('verifyAndRedeemAccountActivation('));
         expect(text, contains('completeLocalAccountActivation('));
         expect(text, contains('recoverOrCreateActivationClaim('));
-        expect(text, contains('_sessionController().mergeSelectedAccountState('));
-        expect(text, contains('_sessionController().touchCurrentDevice('));
-        expect(text, contains('AccountSessionController'));
+        expect(text, contains('mergeSelectedAccountState('));
+        expect(text, contains('recordDeviceActivity('));
+        expect(text, contains('extends AccountSessionController'));
+        expect(text, isNot(contains('_sessionController()')));
         expect(text, contains('accountStatusForRecord'));
       }
 
@@ -92,6 +94,8 @@ void main() {
           source('lib/core/account/account_session_controller.dart');
       expect(sharedSession, isNot(contains('mixin AccountSessionActions')));
       expect(sharedSession, contains('accountCredentialsMatch'));
+      expect(sharedSession, contains('isActiveLocalAccount('));
+      expect(sharedSession, contains('extends ChangeNotifier'));
       expect(sharedSession, contains('accountStatusForRecord'));
 
       expect(
@@ -191,7 +195,7 @@ void main() {
       }
       expect(
         source('lib/features/home/presentation/quick_start_guide_helpers.dart'),
-        contains('final createdId = findNewGuideOrderId(beforeIds, orderStore);'),
+        contains('onCreated: (id) => createdId = id,'),
       );
       for (final token in ['buildGuildWorkspaceTabs(', 'buildGuildWorkspaceTabStack(', 'GuildWorkspaceMenus(', 'buildGuildWorkspaceAddAction(']) {
         expect(web, contains(token));
@@ -263,7 +267,16 @@ void main() {
         expect(form, contains('readCommissionPrice('));
         expect(form, contains('ReferenceImageDraft<'));
         expect(form, contains('buildDraftPricingSelector()'));
-        expect(form, contains('buildDraftReferenceImagesSection()'));
+        if (path.contains('/orders/')) {
+          expect(form, contains('OrderDraftFields<'));
+          expect(form, contains('...buildOrderDraftFields('));
+          expect(
+            source('lib/features/orders/presentation/order_draft_fields.dart'),
+            contains('buildDraftReferenceImagesSection()'),
+          );
+        } else {
+          expect(form, contains('buildDraftReferenceImagesSection()'));
+        }
         expect(form, isNot(contains('pickDraftReferenceImages(')));
         expect(form, isNot(contains('PricingPresetSelector(')));
         expect(form, isNot(contains('CommissionSettingsEditor(')));
@@ -284,7 +297,7 @@ void main() {
         'lib/core/account/account_store.dart',
         'lib/core/account/web_account_store.dart',
       ]) {
-        expect(source(path), contains('_sessionController().removeLocalAccountById('));
+        expect(source(path), contains('removeAccountRecord('));
       }
       expect(source('lib/app/app_web.dart'),
           isNot(contains('await store.selectLocalAccount(account.accountId);')));
@@ -720,7 +733,7 @@ void main() {
         'lib/core/account/account_store.dart',
         'lib/core/account/web_account_store.dart',
       ]) {
-        expect(source(path), contains('_sessionController().adoptAccount('));
+        expect(source(path), contains('adoptAccount('));
       }
       expect(source('lib/core/account/account_session_controller.dart'),
           contains('selectAccountAdoptionDeviceId('));
