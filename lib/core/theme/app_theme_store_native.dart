@@ -62,6 +62,7 @@ class AppThemeStore extends AppThemeStoreCore {
             'imageBackgroundMode',
             'imageFitMode',
             'imageBackgroundOpacity',
+            'imageBackgroundDarkBase',
             'imageBackgroundBase64',
             'imageBackgroundName',
             'imageFontColorValue',
@@ -109,6 +110,7 @@ class AppThemeStore extends AppThemeStoreCore {
                   value['imageBackgroundMode']?.toString() ?? 'glass',
               'imageFitMode': value['imageFitMode']?.toString() ?? 'fit',
               'imageBackgroundOpacity': value['imageBackgroundOpacity'] ?? 1.0,
+              'imageBackgroundDarkBase': value['imageBackgroundDarkBase'],
               if (value['imageBackgroundBase64'] != null)
                 'imageBackgroundBase64': value['imageBackgroundBase64'],
               if (value['imageBackgroundName'] != null)

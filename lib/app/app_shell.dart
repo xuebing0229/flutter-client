@@ -77,9 +77,7 @@ class GuildMaterialApp extends StatelessWidget {
                 Positioned.fill(
                   child: RepaintBoundary(
                     child: ColoredBox(
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? const Color(0xFF121212)
-                          : const Color(0xFFF4F4F4),
+                      color: themeStore.imageBackgroundBaseColor,
                       child: Image.memory(
                         bytes,
                         opacity: AlwaysStoppedAnimation(themeStore.imageBackgroundOpacity),

@@ -29,6 +29,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
   AppImageBackgroundMode _imageBackgroundMode = AppImageBackgroundMode.glass;
   AppImageFitMode _imageFitMode = AppImageFitMode.fit;
   double _imageBackgroundOpacity = 1.0;
+  bool _imageBackgroundDarkBase = true;
   String? _imageBackgroundBase64;
   String? _imageBackgroundName;
   int _imageFontColorValue = defaultImageFontColorValue;
@@ -47,6 +48,9 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
   AppImageBackgroundMode get imageBackgroundMode => _imageBackgroundMode;
   AppImageFitMode get imageFitMode => _imageFitMode;
   double get imageBackgroundOpacity => _imageBackgroundOpacity;
+  bool get imageBackgroundDarkBase => _imageBackgroundDarkBase;
+  Color get imageBackgroundBaseColor =>
+      _imageBackgroundDarkBase ? Colors.black : Colors.white;
   _BackgroundSlot _backgroundFor(AppBackgroundTarget target) =>
       _scopedBackgrounds[target] ?? (
         base64: _imageBackgroundBase64,
@@ -104,6 +108,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
           'imageBackgroundMode': _imageBackgroundMode.id,
           'imageFitMode': _imageFitMode.id,
           'imageBackgroundOpacity': _imageBackgroundOpacity,
+          'imageBackgroundDarkBase': _imageBackgroundDarkBase,
           'imageFontColorValue': _imageFontColorValue,
           'asset': _workspaceBackground?.toJson(),
         };
@@ -216,6 +221,9 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
       final imageFont = raw['imageFontColorValue'];
       _imageFontColorValue =
           imageFont is int ? imageFont : defaultImageFontColorValue;
+      _imageBackgroundDarkBase = _readImageDarkBase(
+        raw['imageBackgroundDarkBase'], _imageFontColorValue,
+      );
     } catch (_) {
       _mode = ThemeMode.system;
       _paletteId = AppThemePalettes.guildOriginal.id;
@@ -224,6 +232,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
       _imageBackgroundMode = AppImageBackgroundMode.glass;
       _imageFitMode = AppImageFitMode.fit;
       _imageBackgroundOpacity = 1.0;
+      _imageBackgroundDarkBase = true;
       _imageBackgroundBase64 = null;
       _imageBackgroundName = null;
       _imageFontColorValue = defaultImageFontColorValue;
@@ -306,6 +315,19 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
     final opacity = _readImageOpacity(value);
     if (_imageBackgroundOpacity == opacity) return;
     _imageBackgroundOpacity = opacity;
+    _workspaceImageThemeKnown = true;
+    notifyListeners();
+    await persistTheme(_snapshot());
+  }
+
+  // Legacy image themes selected their backing color from the font.
+  // Preserve that initial choice when the independent setting is absent.
+  static bool _readImageDarkBase(Object? value, int font) =>
+      value is bool ? value : Color(font).computeLuminance() > 0.55;
+
+  Future<void> setImageBackgroundDarkBase(bool value) async {
+    if (_imageBackgroundDarkBase == value) return;
+    _imageBackgroundDarkBase = value;
     _workspaceImageThemeKnown = true;
     notifyListeners();
     await persistTheme(_snapshot());
@@ -430,6 +452,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
     _imageBackgroundMode = AppImageBackgroundMode.glass;
     _imageFitMode = AppImageFitMode.fit;
     _imageBackgroundOpacity = 1.0;
+    _imageBackgroundDarkBase = true;
     _imageFontColorValue = defaultImageFontColorValue;
     _imageBackgroundBase64 = null;
     _imageBackgroundName = null;
@@ -452,12 +475,14 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
     final fit = AppImageFitMode.byId(raw['imageFitMode'] as String);
     final font = raw['imageFontColorValue'] as int;
     final opacity = _readImageOpacity(raw['imageBackgroundOpacity']);
+    final darkBase = _readImageDarkBase(raw['imageBackgroundDarkBase'], font);
     if (_workspaceImageThemeKnown && sameAsset &&
         asset?.name == _workspaceBackground?.name &&
         asset?.sizeBytes == _workspaceBackground?.sizeBytes &&
         appearance == _appearanceMode && mode == _imageBackgroundMode &&
         fit == _imageFitMode && font == _imageFontColorValue &&
-        opacity == _imageBackgroundOpacity) {
+        opacity == _imageBackgroundOpacity &&
+        darkBase == _imageBackgroundDarkBase) {
       await refreshWorkspaceImageTheme();
       return;
     }
@@ -466,6 +491,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
     _imageBackgroundMode = mode;
     _imageFitMode = fit;
     _imageBackgroundOpacity = opacity;
+    _imageBackgroundDarkBase = darkBase;
     _imageFontColorValue = font;
     _workspaceBackground = asset;
     if (!sameAsset || asset == null) _imageBackgroundBase64 = null;
@@ -641,6 +667,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
         'imageBackgroundMode': _imageBackgroundMode.id,
         'imageFitMode': _imageFitMode.id,
         'imageBackgroundOpacity': _imageBackgroundOpacity,
+        'imageBackgroundDarkBase': _imageBackgroundDarkBase,
         // Only the pre-upgrade local image needs this legacy cache. Account
         // images already have a durable file in the existing asset store.
         if (_imageThemeAccountId == null && _imageBackgroundBase64 != null)

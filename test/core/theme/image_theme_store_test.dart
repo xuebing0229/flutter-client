@@ -329,6 +329,25 @@ void main() {
     );
   });
 
+  test('background base color migrates once and remains independent of font', () async {
+    for (final font in [0xFFFFFFFF, 0xFF000000]) {
+      final store = _MemoryThemeStore()
+        ..initial = {'imageFontColorValue': font};
+      addTearDown(store.dispose);
+      await store.load();
+      expect(store.imageBackgroundDarkBase, font == 0xFFFFFFFF);
+      await store.setImageBackgroundDarkBase(false);
+      await store.setImageFontColorValue(0xFFFFFFFF);
+      await store.setMode(ThemeMode.dark);
+      expect(store.imageBackgroundBaseColor, Colors.white);
+      expect(store.saved!['imageBackgroundDarkBase'], isFalse);
+      final reopened = _MemoryThemeStore()..initial = store.saved;
+      addTearDown(reopened.dispose);
+      await reopened.load();
+      expect(reopened.imageBackgroundBaseColor, Colors.white);
+    }
+  });
+
   testWidgets('background transparency previews continuously and saves on release', (
     tester,
   ) async {
@@ -356,6 +375,17 @@ void main() {
     expect(store.imageBackgroundOpacity, 0.6);
     expect(store.saved!['imageBackgroundOpacity'], 0.6);
 
+    final backdrop = find.byWidgetPredicate(
+      (widget) => widget is ColoredBox && widget.child is Image,
+    );
+    expect(tester.widget<ColoredBox>(backdrop).color, Colors.black);
+    await tester.ensureVisible(find.text('白底'));
+    await tester.tap(find.text('白底'));
+    await tester.pump();
+    expect(store.imageBackgroundDarkBase, isFalse);
+    expect(tester.widget<ColoredBox>(backdrop).color, Colors.white);
+    expect(store.imageBackgroundOpacity, 0.6);
+
     for (final mode in AppImageBackgroundMode.values) {
       await store.setImageBackgroundMode(mode);
       await tester.pumpWidget(GuildMaterialApp(
@@ -364,6 +394,7 @@ void main() {
       ));
       await tester.pump();
       expect(tester.widget<Image>(find.byType(Image)).opacity!.value, 0.6);
+      expect(tester.widget<ColoredBox>(backdrop).color, Colors.white);
     }
     await tester.pumpWidget(const SizedBox.shrink());
   });

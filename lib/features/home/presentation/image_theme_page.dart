@@ -170,6 +170,7 @@ class _ImageThemePageState extends State<ImageThemePage> {
                 fitMode: fitMode,
                 fontColor: font,
                 opacity: opacity,
+                baseColor: widget.store.imageBackgroundBaseColor,
               ),
               const SizedBox(height: 14),
               FilledButton.tonalIcon(
@@ -215,6 +216,23 @@ class _ImageThemePageState extends State<ImageThemePage> {
                     widget.store.setImageBackgroundOpacity((100 - value) / 100);
                     setState(() => _previewOpacity = null);
                   },
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  '背景底色',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: true, label: Text('黑底')),
+                    ButtonSegment(value: false, label: Text('白底')),
+                  ],
+                  selected: {widget.store.imageBackgroundDarkBase},
+                  onSelectionChanged: (value) =>
+                      widget.store.setImageBackgroundDarkBase(value.first),
                 ),
               ],
               const SizedBox(height: 22),
@@ -325,6 +343,7 @@ class _ImageThemePreview extends StatelessWidget {
     required this.fitMode,
     required this.fontColor,
     required this.opacity,
+    required this.baseColor,
   });
 
   final MemoryImage? image;
@@ -332,6 +351,7 @@ class _ImageThemePreview extends StatelessWidget {
   final AppImageFitMode fitMode;
   final Color fontColor;
   final double opacity;
+  final Color baseColor;
 
   @override
   Widget build(BuildContext context) {
@@ -374,9 +394,7 @@ class _ImageThemePreview extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 ColoredBox(
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0xFF121212)
-                      : const Color(0xFFF4F4F4),
+                  color: baseColor,
                   child: Image(
                     image: image,
                     opacity: AlwaysStoppedAnimation(opacity),
