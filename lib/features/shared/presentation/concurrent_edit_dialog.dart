@@ -52,7 +52,8 @@ Future<void> saveAfterConflictReview<T extends Object>({
   // snapshot that was reviewed. A synced choice always keeps the latest value.
   final keepLocal = <String, T>{};
   final useSynced = <String>{};
-  while (context.mounted) {
+  while (true) {
+    if (!context.mounted) return;
     final current = readCurrent();
     if (current == null) return;
     final conflicts = concurrentFields(current);

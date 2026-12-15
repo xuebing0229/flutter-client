@@ -2,7 +2,7 @@ name: flutter_app
 description: Private local-first application.
 publish_to: "none"
 version: 0.0.1+276
-# beta-276: shared workspace refactor, artist editions and concurrency fixes.
+# beta-276: shared workspace refactor, artist editions and conflict lifecycle checks.
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
