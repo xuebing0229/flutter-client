@@ -1,8 +1,8 @@
 name: flutter_app
 description: Private local-first application.
 publish_to: "none"
-version: 0.0.1+277
-# beta-277: restore Beta 275 visuals; verify original search reset and reviewed data fixes.
+version: 0.0.1+278
+# beta-278: shared background transparency control and account sync.
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
