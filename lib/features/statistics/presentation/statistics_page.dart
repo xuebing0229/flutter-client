@@ -853,19 +853,22 @@ class _DonutPainter extends CustomPainter {
   }
 }
 
-/// The image theme uses its font color for the UI's semantic accents.
-/// Data categories need independent, stable colors so the legend, progress
-/// bars and distribution ring remain distinguishable for every platform.
+/// Image themes use a single font color for all semantic accents. Derive
+/// nearby hues and separate tones from that same color for data categories.
+/// Fixed tone spacing also distinguishes categories for black and white fonts.
 Color statisticsPlatformColor(ThemeData theme, CommissionPlatform platform) {
   if (theme.extension<GuildStyleTheme>()?.background.a == 0) {
-    return switch (platform) {
-      CommissionPlatform.mihuashi => const Color(0xFF4E79A7),
-      CommissionPlatform.huajia => const Color(0xFFE18A35),
-      CommissionPlatform.bilibiliWorkshop => const Color(0xFF399B91),
-      CommissionPlatform.linjie => const Color(0xFF9A69B2),
-      CommissionPlatform.offline => const Color(0xFFCB5B62),
-      CommissionPlatform.archivedOffline => const Color(0xFF78964A),
-    };
+    final seed = HSLColor.fromColor(theme.colorScheme.onSurface);
+    const hueOffsets = <double>[0, 12, -16, 20, -24, 5];
+    const lightTones = <double>[0.24, 0.64, 0.40, 0.76, 0.32, 0.52];
+    final index = platform.index;
+    final tone = lightTones[index];
+    return seed
+        .withAlpha(1)
+        .withHue((seed.hue + hueOffsets[index] + 360) % 360)
+        .withSaturation(seed.saturation.clamp(0.0, 0.80).toDouble())
+        .withLightness(theme.brightness == Brightness.dark ? 1 - tone : tone)
+        .toColor();
   }
   final scheme = theme.colorScheme;
   final colors = <Color>[

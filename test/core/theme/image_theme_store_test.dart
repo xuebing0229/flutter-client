@@ -712,7 +712,7 @@ void main() {
 
 
 
-  test('image statistics keep six distinct platform colors independent of font', () async {
+  test('image statistics derive distinct platform tones from the font color', () async {
     final store = _MemoryThemeStore();
     addTearDown(store.dispose);
     await store.load();
@@ -721,22 +721,39 @@ void main() {
       name: 'background.png',
     );
     await store.setAppearanceMode(AppAppearanceMode.image);
-    List<Color>? reference;
+    final byFont = <int, List<Color>>{};
     for (final mode in AppImageBackgroundMode.values) {
       await store.setImageBackgroundMode(mode);
-      for (final font in [0xFF15102E, 0xFFFFFFFF, 0xFF000000, 0xFFDB478B]) {
+      for (final font in [
+        0xFF15102E, 0xFFFFFFFF, 0xFF000000, 0xFFDB478B, 0xFF165A42,
+      ]) {
         await store.setImageFontColorValue(font);
         final theme = GuildAppTheme.light(store);
         final colors = [
           for (final platform in CommissionPlatform.values)
             statisticsPlatformColor(theme, platform),
         ];
-        expect(colors.toSet(), hasLength(CommissionPlatform.values.length));
-        reference ??= colors;
+        expect(colors.map((color) => color.toARGB32()).toSet(),
+            hasLength(CommissionPlatform.values.length));
+        expect(colors.every((color) => color.a == 1), isTrue);
+        final reference = byFont.putIfAbsent(font, () => colors);
         expect(colors, reference);
         expect(theme.colorScheme.onSurface, Color(font));
+        final seed = HSLColor.fromColor(Color(font));
+        for (final color in colors) {
+          final actual = HSLColor.fromColor(color);
+          if (seed.saturation == 0) {
+            expect(actual.saturation, closeTo(0, 0.01));
+          } else {
+            final delta = (actual.hue - seed.hue).abs();
+            final hueDistance = delta > 180 ? 360 - delta : delta;
+            expect(hueDistance, lessThanOrEqualTo(27));
+          }
+        }
       }
     }
+    expect(byFont[0xFF15102E], isNot(equals(byFont[0xFFDB478B])));
+    expect(byFont[0xFF000000], isNot(equals(byFont[0xFFFFFFFF])));
     await store.setAppearanceMode(AppAppearanceMode.color);
     final theme = GuildAppTheme.light(store);
     final scheme = theme.colorScheme;
