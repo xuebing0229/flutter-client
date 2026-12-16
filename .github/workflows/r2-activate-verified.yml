@@ -1,0 +1,109 @@
+name: Activate verified Internal R2 release
+on:
+  push:
+    branches: [publish/internal-r2-verified]
+    paths: ['.github/workflows/r2-activate-verified.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: guild-r2-publish
+  cancel-in-progress: false
+jobs:
+  activate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      AWS_DEFAULT_REGION: auto
+      AWS_EC2_METADATA_DISABLED: 'true'
+      AWS_MAX_ATTEMPTS: '2'
+      AWS_PAGER: ''
+      VERIFIED_RUN: '49303514952'
+      VERIFIED_SHA: b37a72789fa7eadd586f37b7b88ca26e553bab32
+    steps:
+      - uses: actions/checkout@v6
+      - name: Require successful exact validation build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFIED_RUN" | jq -e --arg sha "$VERIFIED_SHA" '.head_sha==$sha and .head_branch=="prepare/internal-r2-transition" and .status=="completed" and .conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFIED_RUN/jobs?per_page=100" | jq -e '(.jobs | map(.name) | sort) == ["android","check","publish","web","windows"] and all(.jobs[]; .conclusion=="success")'
+          gh run download "$VERIFIED_RUN" --repo "$GITHUB_REPOSITORY" --name r2-verified-manifest --dir verified
+      - name: Verify staged manifest and public downloads without rebuilding
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, hashlib
+          from pathlib import Path
+          from tool.internal_r2_release import public_open, get
+          p=Path("verified/r2-version.json")
+          m=json.loads(p.read_text())
+          assert (m["schema"],m["channel"],m["version"],m["build"],m["source_test_build"],m["published"])==(1,"internal","0.2.3",16,275,True)
+          get("releases/16/version.json", Path("staged.json"))
+          assert Path("staged.json").read_bytes()==p.read_bytes()
+          entries=list(m["android_apks"].values())+[dict(download_url=m[k+"_download_url"],size_bytes=m[k+"_size_bytes"],sha256=m[k+"_sha256"]) for k in ("windows","pwa")]+[dict(download_url=m["windows_installer_url"],size_bytes=m["windows_installer_size_bytes"],sha256=m["windows_installer_sha256"])]
+          for e in entries:
+              assert e["download_url"].startswith("https://guild-download.apixb.top/releases/16/")
+              with public_open(e["download_url"]) as res:
+                  h=hashlib.sha256()
+                  size=0
+                  while chunk:=res.read(1024*1024):
+                      h.update(chunk)
+                      size+=len(chunk)
+                  assert res.status==200 and size==e["size_bytes"] and h.hexdigest()==e["sha256"]
+              print("Verified",e["download_url"].rsplit("/",1)[-1])
+          PY
+      - name: Prepare original download page using verified R2 metadata
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_FILES_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          gh repo clone xuebing0229/release-files "$RUNNER_TEMP/release-files"
+          cd "$RUNNER_TEMP/release-files"
+          git fetch origin deploy/internal-pwa prepare/internal-r2
+          git checkout deploy/internal-pwa
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          legacy=json.loads(Path("version.json").read_text())
+          assert legacy["channel"]=="internal" and legacy["build"]==15
+          p=Path("r2-version.json")
+          if p.exists():
+              assert json.loads(p.read_text())["build"]<16
+          PY
+          legacy_sha=$(sha256sum version.json | cut -d' ' -f1)
+          if ! git merge-base --is-ancestor 5287e88f6294340ed4bcc83b4d145c08219b711d HEAD; then
+            git merge --no-edit 5287e88f6294340ed4bcc83b4d145c08219b711d
+          fi
+          cp "$GITHUB_WORKSPACE/verified/r2-version.json" r2-version.json
+          python3 cloudflare-pages-build.py
+          test "$(sha256sum version.json | cut -d' ' -f1)" = "$legacy_sha"
+          grep -Fq 'https://guild-download.apixb.top/releases/16/' dist/download/index.html
+          git add r2-version.json
+          git commit -m "internal: activate verified 0.2.3 R2 release without rebuilding"
+      - name: Activate R2 manifest and publish existing download site
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_FILES_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 tool/internal_r2_release.py activate --manifest verified/r2-version.json
+          git -C "$RUNNER_TEMP/release-files" push origin deploy/internal-pwa
+      - name: Verify deployed original download site before pruning
+        run: |
+          set -euo pipefail
+          for attempt in {1..36}; do
+            if curl -fsS --max-time 15 -A 'adventurers-guild-release-verifier/1' https://guild.apixb.top/build-meta.json | jq -e '.build==16 and .version=="0.2.3" and .channel=="internal"' >/dev/null && curl -fsS --max-time 15 -A 'adventurers-guild-release-verifier/1' https://guild.apixb.top/download -o live-download.html && grep -Fq 'https://guild-download.apixb.top/releases/16/' live-download.html; then
+              python3 tool/internal_r2_release.py prune --manifest verified/r2-version.json
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Download site deployment not yet verified; no previous packages removed."
+          exit 1
