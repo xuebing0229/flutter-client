@@ -301,8 +301,11 @@ class _BackgroundInk extends InkFeature {
     required this.direction,
     required this.tint,
   }) {
+    (_layers[controller] ??= <_BackgroundInk>{}).add(this);
     controller.addInkFeature(this);
   }
+
+  static final _layers = Expando<Set<_BackgroundInk>>();
 
   final _ImageBackdropScope backdrop;
   final ShapeBorder shape;
@@ -318,6 +321,7 @@ class _BackgroundInk extends InkFeature {
 
   @override
   void paintFeature(Canvas canvas, Matrix4 transform) {
+    if (_layers[controller]?.firstOrNull != this) return;
     final root = backdrop.windowKey.currentContext?.findRenderObject();
     if (root is! RenderBox || !root.attached || !referenceBox.attached) return;
     final rootToLocal = referenceBox.getTransformTo(root);
@@ -349,6 +353,7 @@ class _BackgroundInk extends InkFeature {
 
   @override
   void dispose() {
+    _layers[controller]?.remove(this);
     _info?.dispose();
     super.dispose();
   }

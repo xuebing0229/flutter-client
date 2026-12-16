@@ -295,3 +295,43 @@ Future<T?> showGuildModalBottomSheet<T>({
   sheetAnimationStyle: sheetAnimationStyle,
   requestFocus: requestFocus,
 );
+
+
+/// Dropdown items are also used to render the closed selector. Only attach
+/// the backdrop in the menu route, never in the closed selector or its form.
+class GuildDropdownMenuItem<T> extends DropdownMenuItem<T> {
+  const GuildDropdownMenuItem({
+    super.key,
+    super.onTap,
+    super.value,
+    super.enabled,
+    super.alignment,
+    required super.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    var inButton = false;
+    context.visitAncestorElements((element) {
+      if (element.widget is DropdownButton ||
+          element.widget is DropdownButtonFormField) {
+        inButton = true;
+        return false;
+      }
+      return true;
+    });
+    final menu = !inButton &&
+        ModalRoute.of(context) is PopupRoute &&
+        context.findAncestorWidgetOfExactType<Material>()?.type ==
+            MaterialType.transparency;
+    return DropdownMenuItem<T>(
+      onTap: onTap,
+      value: value,
+      enabled: enabled,
+      alignment: alignment,
+      child: menu && GuildImageOverlay.available(context)
+          ? _backdrop(child)
+          : child,
+    );
+  }
+}
