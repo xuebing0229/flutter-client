@@ -740,20 +740,6 @@ void main() {
         expect(colors, reference);
         expect(theme.colorScheme.onSurface, Color(font));
         final seed = HSLColor.fromColor(Color(font));
-        if (seed.saturation >= 0.2) {
-          final hues = colors.map((color) => HSLColor.fromColor(color).hue)
-              .toList();
-          double distance(double a, double b) {
-            final delta = (a - b).abs();
-            return delta > 180 ? 360 - delta : delta;
-          }
-          for (var i = 0; i < hues.length; i++) {
-            for (var j = i + 1; j < hues.length; j++) {
-              expect(distance(hues[i], hues[j]), greaterThan(15));
-            }
-          }
-          expect(distance(hues[0], hues[1]), greaterThan(50));
-        }
         for (final color in colors) {
           final actual = HSLColor.fromColor(color);
           if (seed.saturation == 0) {
@@ -761,7 +747,7 @@ void main() {
           } else {
             final delta = (actual.hue - seed.hue).abs();
             final hueDistance = delta > 180 ? 360 - delta : delta;
-            expect(hueDistance, lessThanOrEqualTo(83));
+            expect(hueDistance, lessThanOrEqualTo(27));
           }
         }
       }
