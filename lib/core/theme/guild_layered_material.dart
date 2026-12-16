@@ -103,9 +103,6 @@ class GuildSimpleDialog extends SimpleDialog {
       title: enabled && title != null ? _backdrop(title!) : title,
       titlePadding: titlePadding,
       titleTextStyle: titleTextStyle,
-      children: enabled && title == null && children != null
-          ? [for (var i = 0; i < children!.length; i++) i == 0 ? _backdrop(children![i]) : children![i]]
-          : children,
       contentPadding: contentPadding,
       contentTextStyle: contentTextStyle,
       backgroundColor: backgroundColor,
@@ -118,6 +115,9 @@ class GuildSimpleDialog extends SimpleDialog {
       shape: shape,
       alignment: alignment,
       constraints: constraints,
+      children: enabled && title == null && children != null
+          ? [for (var i = 0; i < children!.length; i++) i == 0 ? _backdrop(children![i]) : children![i]]
+          : children,
     );
   }
 }
@@ -152,9 +152,9 @@ class GuildDialog extends Dialog {
     clipBehavior: clipBehavior,
     shape: shape,
     alignment: alignment,
-    child: GuildImageOverlay.available(context) && child != null ? _backdrop(child!) : child,
     semanticsRole: semanticsRole,
     constraints: constraints,
+    child: GuildImageOverlay.available(context) && child != null ? _backdrop(child!) : child,
   );
 }
 
@@ -226,7 +226,6 @@ PopupMenuButton<T> guildPopupMenuButton<T>({
   surfaceTintColor: surfaceTintColor,
   padding: padding,
   menuPadding: menuPadding,
-  child: child,
   borderRadius: borderRadius,
   splashRadius: splashRadius,
   icon: icon,
@@ -245,6 +244,7 @@ PopupMenuButton<T> guildPopupMenuButton<T>({
   routeSettings: routeSettings,
   style: style,
   requestFocus: requestFocus,
+  child: child,
 );
 
 Future<T?> showGuildModalBottomSheet<T>({

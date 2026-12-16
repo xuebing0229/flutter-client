@@ -2,7 +2,6 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderBox;
 
 /// The single window-sized background and its coordinate space. Floating
 /// surfaces reuse this image provider and paint settings, not a screenshot
@@ -266,7 +265,7 @@ class _GuildMaterialBackdropState extends State<GuildMaterialBackdrop> {
     );
     final ink = _BackgroundInk(
       controller: controller,
-      referenceBox: controller,
+      referenceBox: controller as RenderBox,
       backdrop: backdrop,
       shape: shape,
       direction: Directionality.of(context),
