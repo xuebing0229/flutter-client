@@ -164,9 +164,17 @@ void main() {
     Navigator.of(tester.element(find.text('弹窗内容'))).pop();
     await tester.pumpAndSettle();
 
+    final menuButton = tester.widget<PopupMenuButton<int>>(
+      find.byType(PopupMenuButton<int>),
+    );
+    expect(menuButton.popUpAnimationStyle, AnimationStyle.noAnimation);
     await tester.tap(find.text('打开菜单'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump();
     expect(find.byType(GuildMaterialBackdrop), findsOneWidget);
+    final menuContext = tester.element(find.text('菜单内容'));
+    expect(ModalRoute.of(menuContext)!.animation!.status,
+        AnimationStatus.completed);
     await tester.tap(find.text('菜单内容'));
     await tester.pumpAndSettle();
 
@@ -176,6 +184,37 @@ void main() {
     expect(tester.takeException(), isNull);
     Navigator.of(tester.element(find.text('底部弹层'))).pop();
     await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('ordinary color themes keep native popup animation', (tester) async {
+    const custom = AnimationStyle(duration: Duration(milliseconds: 200));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Column(
+          children: [
+            guildPopupMenuButton<int>(
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 1, child: Text('Default item')),
+              ],
+              child: const Text('Default menu'),
+            ),
+            guildPopupMenuButton<int>(
+              popUpAnimationStyle: custom,
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 1, child: Text('Custom item')),
+              ],
+              child: const Text('Custom menu'),
+            ),
+          ],
+        ),
+      ),
+    ));
+    final buttons = tester.widgetList<PopupMenuButton<int>>(
+      find.byType(PopupMenuButton<int>),
+    ).toList();
+    expect(buttons[0].popUpAnimationStyle, isNull);
+    expect(buttons[1].popUpAnimationStyle, custom);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

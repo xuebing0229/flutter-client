@@ -177,7 +177,7 @@ class _BackdropMenuEntryState<T> extends State<_BackdropMenuEntry<T>> {
   Widget build(BuildContext context) => _backdrop(widget.entry);
 }
 
-PopupMenuButton<T> guildPopupMenuButton<T>({
+Widget guildPopupMenuButton<T>({
   Key? key,
   required PopupMenuItemBuilder<T> itemBuilder,
   T? initialValue,
@@ -209,42 +209,52 @@ PopupMenuButton<T> guildPopupMenuButton<T>({
   RouteSettings? routeSettings,
   ButtonStyle? style,
   bool? requestFocus,
-}) => PopupMenuButton<T>(
+}) => Builder(
+  builder: (context) {
+    final imageTheme = GuildImageOverlay.available(context);
+    // Flutter fades the entire menu Material while its bounds expand. That
+    // also fades the background-only occlusion layer and briefly reveals
+    // underlying UI. Present the image-themed menu at its final bounds.
+    return PopupMenuButton<T>(
   key: key,
-  itemBuilder: (context) {
-    final items = itemBuilder(context);
-    if (items.isEmpty || !GuildImageOverlay.available(context)) return items;
-    return [_BackdropMenuEntry<T>(items.first), ...items.skip(1)];
+      itemBuilder: (context) {
+        final items = itemBuilder(context);
+        if (items.isEmpty || !imageTheme) return items;
+        return [_BackdropMenuEntry<T>(items.first), ...items.skip(1)];
+      },
+      initialValue: initialValue,
+      onOpened: onOpened,
+      onSelected: onSelected,
+      onCanceled: onCanceled,
+      tooltip: tooltip,
+      elevation: elevation,
+      shadowColor: shadowColor,
+      surfaceTintColor: surfaceTintColor,
+      padding: padding,
+      menuPadding: menuPadding,
+      borderRadius: borderRadius,
+      splashRadius: splashRadius,
+      icon: icon,
+      iconSize: iconSize,
+      offset: offset,
+      enabled: enabled,
+      shape: shape,
+      color: color,
+      iconColor: iconColor,
+      enableFeedback: enableFeedback,
+      constraints: constraints,
+      position: position,
+      clipBehavior: clipBehavior,
+      useRootNavigator: useRootNavigator,
+      popUpAnimationStyle: imageTheme
+          ? AnimationStyle.noAnimation
+          : popUpAnimationStyle,
+      routeSettings: routeSettings,
+      style: style,
+      requestFocus: requestFocus,
+      child: child,
+    );
   },
-  initialValue: initialValue,
-  onOpened: onOpened,
-  onSelected: onSelected,
-  onCanceled: onCanceled,
-  tooltip: tooltip,
-  elevation: elevation,
-  shadowColor: shadowColor,
-  surfaceTintColor: surfaceTintColor,
-  padding: padding,
-  menuPadding: menuPadding,
-  borderRadius: borderRadius,
-  splashRadius: splashRadius,
-  icon: icon,
-  iconSize: iconSize,
-  offset: offset,
-  enabled: enabled,
-  shape: shape,
-  color: color,
-  iconColor: iconColor,
-  enableFeedback: enableFeedback,
-  constraints: constraints,
-  position: position,
-  clipBehavior: clipBehavior,
-  useRootNavigator: useRootNavigator,
-  popUpAnimationStyle: popUpAnimationStyle,
-  routeSettings: routeSettings,
-  style: style,
-  requestFocus: requestFocus,
-  child: child,
 );
 
 Future<T?> showGuildModalBottomSheet<T>({
