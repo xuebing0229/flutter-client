@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 import '../../../core/user_error_message.dart';
 import 'package:flutter/services.dart';
 
@@ -92,7 +93,7 @@ class AccountEntryView extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               const Icon(Icons.chevron_right_rounded),
-                              PopupMenuButton<String>(
+                              guildPopupMenuButton<String>(
                                 tooltip: '账号操作',
                                 onSelected: (value) {
                                   if (value == 'remove') {
@@ -925,7 +926,7 @@ class _AccountCredentialCardState extends State<AccountCredentialCard> {
               Navigator.of(dialogContext).pop((current.text, next.text));
             }
 
-            return AlertDialog(
+            return GuildAlertDialog(
               scrollable: true,
               title: const Text('修改密码'),
               content: SizedBox(
@@ -1223,7 +1224,7 @@ class _DeviceTile extends StatelessWidget {
         ],
       ),
       subtitle: Text('最后使用 ${formatAccountDeviceTime(device.lastSeenAt.toLocal())}'),
-      trailing: PopupMenuButton<String>(
+      trailing: guildPopupMenuButton<String>(
         onSelected: (value) {
           if (value == 'rename') _rename(context);
           if (value == 'revoke') onRevoke?.call();
@@ -1353,7 +1354,7 @@ Future<bool?> confirmLocalAccountRemoval(
       context: context,
       builder: (dialogContext) {
         final colors = Theme.of(dialogContext).colorScheme;
-        return AlertDialog(
+        return GuildAlertDialog(
           title: Text(title),
           content: Text(message),
           actions: [

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 
 class GuideSection {
   const GuideSection({
@@ -107,7 +108,7 @@ Future<void> showGuildGuideDialog(
     barrierDismissible: !forced,
     builder: (dialogContext) => PopScope(
       canPop: !forced,
-      child: Dialog(
+      child: GuildDialog(
         insetPadding: EdgeInsets.symmetric(
           horizontal: size.width < 600 ? 16 : 48,
           vertical: 24,

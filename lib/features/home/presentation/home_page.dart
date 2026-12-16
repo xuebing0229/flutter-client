@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 
 import '../../../app/app_theme.dart';
 import '../../../core/account/account_models.dart';
@@ -701,7 +702,7 @@ class _HomePageState extends State<HomePage>
 
       final openSyncPage = await showDialog<bool>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
+        builder: (dialogContext) => GuildAlertDialog(
           title: const Text('发现同步冲突'),
           content: Text('检测到 $count 项数据在不同设备上被同时修改，需要你确认保留哪一版。'),
           actions: [

@@ -1,13 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 
 Future<Color?> showThemeColorPicker({
   required BuildContext context,
   required Color initialColor,
   required String title,
 }) {
-  return showModalBottomSheet<Color>(
+  return showGuildModalBottomSheet<Color>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,

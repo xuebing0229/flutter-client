@@ -1,5 +1,6 @@
 import 'spotlight_guide.dart';
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 import 'money.dart';
 
 import '../../orders/domain/queue_order.dart';
@@ -309,7 +310,7 @@ class _ReceiptCenterPageState extends State<ReceiptCenterPage> {
                       ),
                       items: [
                         for (final filter in _ArchiveFilter.values)
-                          DropdownMenuItem(
+                          GuildDropdownMenuItem(
                             value: filter,
                             child: Text(filter.label),
                           ),
@@ -331,7 +332,7 @@ class _ReceiptCenterPageState extends State<ReceiptCenterPage> {
                       ),
                       items: [
                         for (final filter in _ContentFilter.values)
-                          DropdownMenuItem(
+                          GuildDropdownMenuItem(
                             value: filter,
                             child: Text(filter.label),
                           ),
@@ -470,7 +471,7 @@ class _ReceiptCenterPageState extends State<ReceiptCenterPage> {
                     hint: const Text('年份'),
                     items: [
                       for (final year in allYears)
-                        DropdownMenuItem(
+                        GuildDropdownMenuItem(
                           value: year,
                           child: Text('$year 年'),
                         ),

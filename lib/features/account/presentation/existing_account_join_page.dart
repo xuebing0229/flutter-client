@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 import '../../../core/user_error_message.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -177,7 +178,7 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
       final bootstrapOnly = backup.settings['bootstrapOnly'] == true;
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => GuildAlertDialog(
           title: const Text('加入这个账号？'),
           content: Text(
             '账号：${account.accountName}\n\n'

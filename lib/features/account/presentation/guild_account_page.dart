@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 import '../../../core/user_error_message.dart';
 
 import '../../../core/account/account_models.dart';
@@ -70,7 +71,7 @@ class _GuildAccountPageState extends State<GuildAccountPage> {
     final canForce = widget.forceFinalizeRevokedDevice != null;
     final action = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => GuildAlertDialog(
         title: const Text('解绑这台设备？'),
         content: Text(
           canForce ? '“${device.name}”会从使用中设备移除。\n\n'

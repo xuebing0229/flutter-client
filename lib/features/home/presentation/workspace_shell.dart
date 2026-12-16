@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 
 import '../../../core/settings/workspace_navigation_model.dart';
 
@@ -13,7 +14,7 @@ enum GuildAddMethod { manual, screenshot }
 
 Future<GuildAddMethod?> showGuildAddMethodPicker(BuildContext context) {
   FocusManager.instance.primaryFocus?.unfocus();
-  return showModalBottomSheet<GuildAddMethod>(
+  return showGuildModalBottomSheet<GuildAddMethod>(
     context: context,
     showDragHandle: true,
     builder: (dialogContext) => SafeArea(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 
 enum ConcurrentEditChoice { cancel, useSynced, keepLocal }
 
@@ -9,7 +10,7 @@ Future<ConcurrentEditChoice> showConcurrentEditDialog({
 }) async {
   final choice = await showDialog<ConcurrentEditChoice>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
+    builder: (dialogContext) => GuildAlertDialog(
       scrollable: true,
       title: Text('$subject已在另一处更新'),
       content: Text(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 
 import '../domain/screenshot_import_kind.dart';
 import '../domain/screenshot_import_kind_detection.dart';
@@ -24,7 +25,7 @@ Future<ScreenshotImportKind?> offerScreenshotImportKindSwitch({
   final currentLabel = currentKind.label;
   final accepted = await showDialog<bool>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
+    builder: (dialogContext) => GuildAlertDialog(
       title: Text('检测到更像$targetLabel截图'),
       content: Text(
         '当前正在$currentLabel导入，但这张截图具有明确的$targetLabel页面特征。'

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 import '../../../core/user_error_message.dart';
 import '../../shared/presentation/collection_widgets.dart';
 import 'package:flutter/services.dart';
@@ -91,7 +92,7 @@ class SharedThemeColorPage extends StatelessWidget {
     BuildContext context,
     AppThemePalette palette,
   ) async {
-    final action = await showModalBottomSheet<String>(
+    final action = await showGuildModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
@@ -150,7 +151,7 @@ class SharedThemeColorPage extends StatelessWidget {
   }
 
   Future<void> _showImportOptions(BuildContext context) async {
-    final action = await showModalBottomSheet<String>(
+    final action = await showGuildModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
@@ -231,7 +232,7 @@ class SharedThemeColorPage extends StatelessWidget {
     );
     final result = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => GuildAlertDialog(
         title: const Text('粘贴配色分享码'),
         content: TextField(
           controller: controller,
@@ -264,7 +265,7 @@ class SharedThemeColorPage extends StatelessWidget {
     final preview = preset.toPalette();
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => GuildAlertDialog(
         title: const Text('导入这套主题色？'),
         content: Column(
           mainAxisSize: MainAxisSize.min,

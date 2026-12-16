@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 import '../../shared/presentation/money.dart';
 
 import '../../shared/domain/receipt_style_store.dart';
@@ -148,7 +149,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
     final next = await showDialog<Set<String>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, refreshDialog) => AlertDialog(
+        builder: (context, refreshDialog) => GuildAlertDialog(
           title: const Text('筛选自定义标签'),
           content: SizedBox(
             width: 320,
@@ -434,7 +435,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) {
-          return AlertDialog(
+          return GuildAlertDialog(
             title: const Text('确认节点'),
             content: Text(
               completesOrder
@@ -490,7 +491,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
       if (updated.isCompleted) {
         final archiveNow = await showDialog<bool>(
           context: context,
-          builder: (dialogContext) => AlertDialog(
+          builder: (dialogContext) => GuildAlertDialog(
             icon: const Icon(Icons.inventory_2_outlined),
             title: const Text('提示'),
             content: const Text('成稿归档后计入收入统计。'),
@@ -635,7 +636,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
       _showStaleArchiveMessage();
       return;
     }
-    final mode = await showModalBottomSheet<_BulkOrderArchiveMode>(
+    final mode = await showGuildModalBottomSheet<_BulkOrderArchiveMode>(
       context: context,
       showDragHandle: true,
       builder: (sheetContext) {
@@ -758,7 +759,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
   }
 
   Future<void> _showArchiveOptions(QueueOrder order) async {
-    final outcome = await showModalBottomSheet<OrderArchiveOutcome>(
+    final outcome = await showGuildModalBottomSheet<OrderArchiveOutcome>(
       context: context,
       showDragHandle: true,
       builder: (sheetContext) {
@@ -842,7 +843,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
     String? title,
     _TerminationSettlementMode? savedMode,
   }) {
-    return showModalBottomSheet<_TerminationSettlementMode>(
+    return showGuildModalBottomSheet<_TerminationSettlementMode>(
       context: context,
       showDragHandle: true,
       builder: (sheetContext) {
@@ -907,7 +908,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
           builder: (context, setDialogState) {
             final finalIncome = order.realIncome - previewRefund;
 
-            return AlertDialog(
+            return GuildAlertDialog(
               scrollable: true,
               title: Text(title ?? '自定义退款'),
               content: SizedBox(
@@ -1019,7 +1020,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
             final node = selectedNode();
             final finalIncome = order.incomeAtProgress(node.progressPercent);
 
-            return AlertDialog(
+            return GuildAlertDialog(
               title: Text(title ?? '中止合作'),
               content: SizedBox(
                 width: 320,
@@ -1032,7 +1033,7 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
                       decoration: const InputDecoration(labelText: '最终结算节点'),
                       items: [
                         for (final item in order.nodePresetSnapshot.nodes)
-                          DropdownMenuItem(
+                          GuildDropdownMenuItem(
                             value: item.id,
                             child: Text(
                               '${item.name} · ${item.progressPercent}%',

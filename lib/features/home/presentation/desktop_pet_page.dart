@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 import '../../../core/user_error_message.dart';
 import '../../shared/presentation/workspace_stats_card.dart';
 import '../../shared/presentation/collection_widgets.dart';
@@ -95,7 +96,7 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
           : (active.orderTitleSnapshot ?? '原排单');
       final action = await showDialog<String>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
+        builder: (dialogContext) => GuildAlertDialog(
           title: const Text('当前专注已锁定'),
           content: Text(
             '这次专注开始时锁定的是“$lockedTitle”。\n'
@@ -798,7 +799,7 @@ class _DesktopPetPlacementDialogState
     final guideFile = widget.guidePath == null ? null : File(widget.guidePath!);
     final hasGuide = guideFile?.existsSync() == true;
 
-    return Dialog(
+    return GuildDialog(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 620, maxHeight: 760),
         child: Padding(

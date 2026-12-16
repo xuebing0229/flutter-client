@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 
 import '../../../core/theme/app_theme_palette.dart';
 import '../../../core/theme/app_theme_store.dart';
@@ -50,7 +51,7 @@ class ThemeColorPageBody extends StatelessWidget {
                   palette: palette,
                   selected: palette.id == store.paletteId,
                   onTap: () => store.setPaletteId(palette.id),
-                  trailing: PopupMenuButton<String>(
+                  trailing: guildPopupMenuButton<String>(
                     tooltip: '配色操作',
                     onSelected: (value) {
                       if (value == 'edit') {

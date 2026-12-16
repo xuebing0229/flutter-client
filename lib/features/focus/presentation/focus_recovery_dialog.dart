@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 
 import '../state/focus_store.dart';
 
@@ -21,7 +22,7 @@ Future<void> showFocusRecoveryDialog(
     final action = await showDialog<String>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => GuildAlertDialog(
         title: const Text('发现未结束的专注'),
         content: Text(
           '上次离开公会时，这次专注还在计时。'

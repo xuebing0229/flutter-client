@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 
 import '../../../core/changelog/adventurer_news.dart';
 
@@ -46,7 +47,7 @@ Future<bool> showAdventurerNewsDialog(
           final theme = Theme.of(dialogContext);
           final colors = theme.colorScheme;
           final size = MediaQuery.sizeOf(dialogContext);
-          return AlertDialog(
+          return GuildAlertDialog(
             title: Row(
               children: [
                 Icon(Icons.auto_stories_rounded, color: colors.primary),

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 import '../../shared/presentation/collection_widgets.dart';
 
 import '../../../core/desktop_pet/desktop_pet_service.dart';
@@ -117,7 +118,7 @@ class _FocusPanelState extends State<FocusPanel> {
     final orders = _activeOrders;
     return showDialog<_FocusTarget>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => GuildAlertDialog(
         title: const Text('选择本次专注'),
         content: SizedBox(
           width: 640,
@@ -220,7 +221,7 @@ class _FocusPanelState extends State<FocusPanel> {
     if (active == null) return;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => GuildAlertDialog(
         title: const Text('结束本次专注？'),
         content: Text(
           '${_targetLabel(active)}\n'
@@ -331,7 +332,7 @@ class _FocusPanelState extends State<FocusPanel> {
     if (!widget.orderStore.contains(orderId)) {
       await showDialog<void>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
+        builder: (dialogContext) => GuildAlertDialog(
           title: const Text('无法跳转'),
           content: const Text('排单记录已删除，无法跳转。'),
           actions: [
@@ -348,7 +349,7 @@ class _FocusPanelState extends State<FocusPanel> {
     final order = widget.orderStore.byId(orderId);
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => GuildAlertDialog(
         title: const Text('打开排单详情？'),
         content: Text(
           '将跳转到“${order.title.isEmpty ? fallbackTitle : order.title}”'
@@ -386,7 +387,7 @@ class _FocusPanelState extends State<FocusPanel> {
               ? widget.focusStore.finishedIdsInRange(start: start!, end: end!)
               : const <String>{};
           final count = reviewedIds.length;
-          return AlertDialog(
+          return GuildAlertDialog(
             title: const Text('清理专注记录'),
             content: SizedBox(
               width: 460,
@@ -450,7 +451,7 @@ class _FocusPanelState extends State<FocusPanel> {
                     : () async {
                         final confirmed = await showDialog<bool>(
                           context: dialogContext,
-                          builder: (confirmContext) => AlertDialog(
+                          builder: (confirmContext) => GuildAlertDialog(
                             title: const Text('确认清理？'),
                             content: Text('将永久删除 $count 条专注历史记录。'),
                             actions: [
@@ -640,15 +641,15 @@ class _FocusPanelState extends State<FocusPanel> {
                       value: _scope,
                       isExpanded: true,
                       items: const [
-                        DropdownMenuItem(
+                        GuildDropdownMenuItem(
                           value: _FocusScope.all,
                           child: Text('全部专注'),
                         ),
-                        DropdownMenuItem(
+                        GuildDropdownMenuItem(
                           value: _FocusScope.orders,
                           child: Text('排单专注'),
                         ),
-                        DropdownMenuItem(
+                        GuildDropdownMenuItem(
                           value: _FocusScope.free,
                           child: Text('自由专注'),
                         ),
@@ -666,11 +667,11 @@ class _FocusPanelState extends State<FocusPanel> {
                         value: _sessionSortField,
                         isExpanded: true,
                         items: const [
-                          DropdownMenuItem(
+                          GuildDropdownMenuItem(
                             value: _FocusSessionSortField.startedAt,
                             child: Text('按开始时间'),
                           ),
-                          DropdownMenuItem(
+                          GuildDropdownMenuItem(
                             value: _FocusSessionSortField.duration,
                             child: Text('按时长'),
                           ),
@@ -713,15 +714,15 @@ class _FocusPanelState extends State<FocusPanel> {
                         value: _groupSortField,
                         isExpanded: true,
                         items: const [
-                          DropdownMenuItem(
+                          GuildDropdownMenuItem(
                             value: _FocusGroupSortField.totalDuration,
                             child: Text('按累计时长'),
                           ),
-                          DropdownMenuItem(
+                          GuildDropdownMenuItem(
                             value: _FocusGroupSortField.sessionCount,
                             child: Text('按专注次数'),
                           ),
-                          DropdownMenuItem(
+                          GuildDropdownMenuItem(
                             value: _FocusGroupSortField.recentFocus,
                             child: Text('按最近时间'),
                           ),

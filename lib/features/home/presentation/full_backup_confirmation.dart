@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 import '../../../core/user_error_message.dart';
 
 import '../../../core/portability/app_backup_data.dart';
@@ -51,7 +52,7 @@ Future<bool> confirmFullBackupRestore(BuildContext context, {
     context: context,
     builder: (context) {
       final exported = backup.exportedAt.toLocal();
-      return AlertDialog(
+      return GuildAlertDialog(
         title: const Text('导入完整备份？'),
         content: Text(
           '备份时间：${formatBackupDateTime(exported)}\n'

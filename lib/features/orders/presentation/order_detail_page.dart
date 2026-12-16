@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 import '../../shared/presentation/money.dart';
 import 'package:flutter/foundation.dart';
 
@@ -551,12 +552,12 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                     if (!widget.nodePresetStore.presets.any(
                       (preset) => preset.id == _presetId,
                     ))
-                      DropdownMenuItem(
+                      GuildDropdownMenuItem(
                         value: _presetId,
                         child: Text('${_presetSnapshot.name}（旧订单快照）'),
                       ),
                     ...widget.nodePresetStore.presets.map(
-                      (preset) => DropdownMenuItem(
+                      (preset) => GuildDropdownMenuItem(
                         value: preset.id,
                         child: Text(preset.name),
                       ),

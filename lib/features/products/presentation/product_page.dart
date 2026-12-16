@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 
 import '../../shared/domain/receipt_style_store.dart';
 import '../../shared/presentation/layout_spacing.dart';
@@ -215,7 +216,7 @@ class _ProductPageState extends State<ProductPage> {
 
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => GuildAlertDialog(
         title: Text(
           '归档 ${ids.length} 个成品？',
         ),
@@ -273,7 +274,7 @@ class _ProductPageState extends State<ProductPage> {
       final clientName = await showDialog<String>(
         context: context,
         builder: (dialogContext) {
-          return AlertDialog(
+          return GuildAlertDialog(
             scrollable: true,
             title: const Text('确认售出'),
             content: Column(

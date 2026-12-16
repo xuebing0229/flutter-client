@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 
 import '../../../core/finance/pricing_adjustments.dart';
 import '../../../core/finance/pricing_preset_store.dart';
@@ -108,7 +109,7 @@ class CommissionSettingsEditor extends StatelessWidget {
                 initialValue: platform,
                 items: CommissionPlatform.values
                     .map(
-                      (item) => DropdownMenuItem(
+                      (item) => GuildDropdownMenuItem(
                         value: item,
                         child: Text(item.label),
                       ),
@@ -148,7 +149,7 @@ class CommissionSettingsEditor extends StatelessWidget {
             initialValue: huajiaLoveLevel,
             items: HuajiaLoveLevel.values
                 .map(
-                  (level) => DropdownMenuItem(
+                  (level) => GuildDropdownMenuItem(
                     value: level,
                     child: Text(
                       level == HuajiaLoveLevel.none
@@ -378,7 +379,7 @@ class _DeadlinePickerDialogState extends State<_DeadlinePickerDialog> {
     final colors = theme.colorScheme;
     final selected = _selected;
 
-    return Dialog(
+    return GuildDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 430),

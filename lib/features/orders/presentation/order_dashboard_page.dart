@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 
 import '../../shared/presentation/summary_card_widgets.dart';
 import '../domain/order_dashboard.dart';
@@ -62,7 +63,7 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
       final result = await showDialog<int>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
+          builder: (context, setDialogState) => GuildAlertDialog(
             title: const Text('自定义截稿范围'),
             content: Row(
               children: [
@@ -77,8 +78,8 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
                 DropdownButton<bool>(
                   value: days,
                   items: const [
-                    DropdownMenuItem(value: false, child: Text('小时')),
-                    DropdownMenuItem(value: true, child: Text('天')),
+                    GuildDropdownMenuItem(value: false, child: Text('小时')),
+                    GuildDropdownMenuItem(value: true, child: Text('天')),
                   ],
                   onChanged: (value) => setDialogState(() => days = value!),
                 ),
@@ -239,7 +240,7 @@ class _OrderDashboardPanelState extends State<OrderDashboardPanel> {
                       return Text('${index + 1}/$deadlinePages', style: controlStyle);
                     },
                   ),
-                PopupMenuButton<int>(
+                guildPopupMenuButton<int>(
                   tooltip: '设置截稿统计范围',
                   padding: EdgeInsets.zero,
                   onSelected: _setRange,

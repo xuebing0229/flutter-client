@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 import '../../orders/domain/queue_order.dart';
 import 'money.dart';
 import 'help_tooltip.dart';
@@ -124,7 +125,7 @@ Future<AdjustmentDialogResult?> showAdjustmentDialog({
     builder: (dialogContext) {
       return StatefulBuilder(
         builder: (context, setDialogState) {
-          return AlertDialog(
+          return GuildAlertDialog(
             scrollable: true,
             title: Text('设置$label'),
             content: SizedBox(

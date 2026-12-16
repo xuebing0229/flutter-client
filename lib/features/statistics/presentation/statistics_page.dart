@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 
 import '../../shared/presentation/workspace_stats_card.dart';
 
@@ -43,7 +44,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
     final picked = await showDialog<DateTime>(
       context: context,
       builder: (context) {
-        return AlertDialog(
+        return GuildAlertDialog(
           title: const Text('选择月份'),
           scrollable: true,
           content: StatefulBuilder(

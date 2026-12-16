@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 import '../../shared/presentation/collection_widgets.dart';
 
 import '../../../core/theme/app_theme_palette.dart';
@@ -73,7 +74,7 @@ class _CustomThemeColorPageState extends State<CustomThemeColorPage> {
         title: Text(_editingId == null ? '自定义调色' : '编辑配色'),
         actions: [
           if (_editingId != null)
-            PopupMenuButton<String>(
+            guildPopupMenuButton<String>(
               onSelected: (value) {
                 if (value == 'copy') {
                   _save(copy: true);

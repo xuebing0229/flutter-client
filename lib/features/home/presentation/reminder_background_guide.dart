@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 
 import '../../../core/notifications/order_deadline_reminder_service.dart';
 
@@ -55,7 +56,7 @@ Future<void> showReminderBackgroundGuide({
   final action = await showDialog<_ReminderGuideAction>(
     context: context,
     builder: (dialogContext) {
-      return AlertDialog(
+      return GuildAlertDialog(
         title: const Text('让截稿提醒更稳'),
         content: Text(
           '$deviceHint'

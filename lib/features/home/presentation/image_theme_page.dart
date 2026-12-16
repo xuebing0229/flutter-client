@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 import '../../../core/user_error_message.dart';
 
 import '../../../core/theme/app_theme_background.dart';
@@ -40,7 +41,7 @@ class _ImageThemePageState extends State<ImageThemePage> {
       if (!mounted) return;
       final targets = await showDialog<List<AppBackgroundTarget>>(
         context: context,
-        builder: (context) => SimpleDialog(
+        builder: (context) => GuildSimpleDialog(
           title: const Text('应用于'),
           children: [
             for (final target in AppBackgroundTarget.values)

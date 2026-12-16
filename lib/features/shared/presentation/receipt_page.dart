@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 import 'money.dart';
 import '../../../core/user_error_message.dart';
 import 'package:flutter/rendering.dart';
@@ -674,7 +675,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
 
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
+        builder: (dialogContext) => GuildAlertDialog(
           title: const Text('导入这个小票预设？'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -728,7 +729,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
     }
   }
   Future<void> _showStylePresets() async {
-    await showModalBottomSheet<void>(
+    await showGuildModalBottomSheet<void>(
       context: context,
       useSafeArea: true,
       builder: (sheetContext) => AnimatedBuilder(
@@ -774,7 +775,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
                             radius: 13,
                           ),
                           title: Text(preset.name),
-                          trailing: PopupMenuButton<String>(
+                          trailing: guildPopupMenuButton<String>(
                             tooltip: '预设操作',
                             onSelected: (value) {
                               if (value == 'share') {

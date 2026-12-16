@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 import '../../../core/user_error_message.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -74,7 +75,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
     if (_cleaningRevokedResidue) return;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => GuildAlertDialog(
         title: const Text('确认清理旧设备残留？'),
         content: Text(
           '仅当“${device.name}”上的冒险者公会已经被卸载、设备丢失，'

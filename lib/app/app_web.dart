@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../core/theme/guild_layered_material.dart';
 import '../core/user_error_message.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -643,7 +644,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     if (!mounted) return;
     final restore = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => GuildAlertDialog(
         title: const Text('没有找到旧版数据'),
         content: const Text(
           '新版没有找到这个账号的旧数据。'
@@ -694,7 +695,7 @@ class _WebWorkspaceState extends State<_WebWorkspace>
     if (!mounted) return;
     final backupNow = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => GuildAlertDialog(
         title: const Text('今天备份了吗？'),
         content: const Text(
           '网页版数据保存在当前设备。建议定期导出完整备份，'
@@ -1437,7 +1438,7 @@ class _WebSettingsPage extends StatelessWidget {
     if (state == 'installed') {
       await showDialog<void>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
+        builder: (dialogContext) => GuildAlertDialog(
           title: const Text('网页版应用已安装'),
           content: const Text(
             '浏览器已经确认冒险者公会安装完成。Android 是否自动把图标放到桌面，'
@@ -1480,7 +1481,7 @@ class _WebSettingsPage extends StatelessWidget {
     final ios = webPwaInstallState() == 'ios';
     await showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => GuildAlertDialog(
         title: const Text('安装网页版应用'),
         content: Text(
           ios

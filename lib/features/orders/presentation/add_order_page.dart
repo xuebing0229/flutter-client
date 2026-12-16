@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 
 import '../../../core/features/app_feature_store.dart';
 import '../../shared/presentation/detail_form_widgets.dart';
@@ -272,7 +273,7 @@ class _AddOrderPageState extends State<AddOrderPage>
             initialValue: _presetId,
             items: widget.nodePresetStore.presets
                 .map(
-                  (preset) => DropdownMenuItem(
+                  (preset) => GuildDropdownMenuItem(
                     value: preset.id,
                     child: Text(preset.name),
                   ),

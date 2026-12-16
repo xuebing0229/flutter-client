@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 
 import 'guide_dialog_common.dart';
 
@@ -652,7 +653,7 @@ Future<void> showFirstRunGuide(
           final step = steps[index];
           final isLast = index == steps.length - 1;
 
-          return AlertDialog(
+          return GuildAlertDialog(
             icon: Icon(step.icon, size: 34),
             title: Text(step.title),
             content: Column(

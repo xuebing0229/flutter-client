@@ -4,6 +4,7 @@ import '../../shared/presentation/spotlight_guide.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 import '../../../core/user_error_message.dart';
 import 'package:flutter/services.dart';
 
@@ -125,7 +126,7 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
     ];
     return showDialog<CommissionPlatform>(
       context: context,
-      builder: (dialogContext) => SimpleDialog(
+      builder: (dialogContext) => GuildSimpleDialog(
         title: const Text('选择截图平台'),
         children: [
           for (final platform in platforms)
@@ -148,7 +149,7 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
     }
     final accepted = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => GuildAlertDialog(
         title: const Text('复制识别诊断？'),
         content: const Text(
           '报告包含截图里识别到的文字及位置，包括图名、单主、价格、日期。'
@@ -855,7 +856,7 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
     if (!mounted || choice == null) return;
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => GuildAlertDialog(
         title: const Text('批量补全截稿时间'),
         content: Text(
           '将为 ${targets.length} 条仅识别到日期的排单设置 '
@@ -897,7 +898,7 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
     final imageHeight = row.sourceImageHeight;
     await showDialog<void>(
       context: context,
-      builder: (dialogContext) => Dialog(
+      builder: (dialogContext) => GuildDialog(
         child: SizedBox(
           width: math.min(MediaQuery.sizeOf(dialogContext).width * 0.93, 740),
           height: math.min(MediaQuery.sizeOf(dialogContext).height * 0.84, 820),
@@ -1073,7 +1074,7 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
     }
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => GuildAlertDialog(
         title: const Text('确认批量导入？'),
         content: Text('将新增 ' + selected.length.toString() +
             ' 条' + (_products ? '成品' : '排单') +
@@ -1291,7 +1292,7 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
                       onPressed: () => unawaited(_bulkCompleteMissingTimes()),
                       child: const Text('批量补时间'),
                     ),
-                  PopupMenuButton<String>(
+                  guildPopupMenuButton<String>(
                     tooltip: '批量修改平台、预设和手续费',
                     onSelected: (value) => setState(() {
                       if (value.startsWith('platform:')) {
@@ -1629,7 +1630,7 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
                     hint: const Text('请选择'),
                     items: [
                       for (final p in CommissionPlatform.values)
-                        DropdownMenuItem(
+                        GuildDropdownMenuItem(
                           value: p, child: Text(p.label),
                         ),
                     ],
@@ -1653,7 +1654,7 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
                     isDense: true,
                     items: [
                       for (final type in ProductSaleType.values)
-                        DropdownMenuItem(
+                        GuildDropdownMenuItem(
                           value: type, child: Text(type.label),
                         ),
                     ],
@@ -1715,7 +1716,7 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
                       ),
                       items: [
                         for (final choice in widget.presetStore.presets)
-                          DropdownMenuItem(
+                          GuildDropdownMenuItem(
                             value: choice.id, child: Text(choice.name),
                           ),
                       ],
@@ -1740,14 +1741,14 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
                       ),
                       items: [
                         for (final node in preset.nodes)
-                          DropdownMenuItem(
+                          GuildDropdownMenuItem(
                             value: node.id,
                             child: Text(node.name + ' ' +
                                 node.progressPercent.toString() + '%'),
                           ),
                         if (isScreenshotOcrNodeId(row.nodeId) &&
                             (row.recognizedNodeLabel?.trim().isNotEmpty ?? false))
-                          DropdownMenuItem(
+                          GuildDropdownMenuItem(
                             value: row.nodeId,
                             child: Text(
                               row.recognizedNodeLabel!.trim() + '（截图识别）',

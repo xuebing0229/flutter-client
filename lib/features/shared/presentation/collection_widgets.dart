@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/material.dart';
+import '../../../core/theme/guild_layered_material.dart';
 
 import '../../../core/theme/app_ui_style.dart';
 import '../../../core/theme/guild_visual_theme.dart';
@@ -96,7 +97,7 @@ class _CollectionSearchFieldState extends State<CollectionSearchField> {
             icon: const Icon(Icons.close_rounded),
           ),
         if (hasFilters)
-          PopupMenuButton<String>(
+          guildPopupMenuButton<String>(
             tooltip: '选择搜索范围',
             initialValue: widget.selectedFilter,
             onSelected: (value) => widget.onFilterChanged?.call(value),
@@ -371,7 +372,7 @@ Future<void> showCollectionQuickActions({
 }) {
   FocusManager.instance.primaryFocus?.unfocus();
 
-  return showModalBottomSheet<void>(
+  return showGuildModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
@@ -489,7 +490,7 @@ Future<bool> confirmDeleteDialog({
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) {
-      return AlertDialog(
+      return GuildAlertDialog(
         title: Text(title),
         content: Text(message),
         actions: [
@@ -526,7 +527,7 @@ Future<Set<String>?> showCollectionBulkPicker({
       if (items.any((item) => item.id == id)) id,
   };
 
-  return showModalBottomSheet<Set<String>>(
+  return showGuildModalBottomSheet<Set<String>>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -645,7 +646,7 @@ Widget collectionSortMenu<T>({
   required Iterable<T> modes,
   required String Function(T) label,
   required ValueChanged<T> onSelected,
-}) => PopupMenuButton<T>(
+}) => guildPopupMenuButton<T>(
   tooltip: '选择排序方式',
   initialValue: selected,
   onSelected: onSelected,
@@ -674,7 +675,7 @@ Widget collectionViewMenu({
   required bool useCardView,
   required ValueChanged<bool> onCardViewChanged,
   ValueChanged<bool>? onOverviewViewChanged,
-}) => PopupMenuButton<String>(
+}) => guildPopupMenuButton<String>(
                         tooltip: '切换视图',
                         initialValue: useOverviewView
                             ? 'overview'
@@ -818,7 +819,7 @@ Future<String?> showNameInputDialog({
         Navigator.of(dialogContext).pop(requireNonEmpty ? value.trim() : value);
       }
 
-      return AlertDialog(
+      return GuildAlertDialog(
         scrollable: true,
         title: Text(title),
         content: TextFormField(
