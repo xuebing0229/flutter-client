@@ -854,12 +854,12 @@ class _DonutPainter extends CustomPainter {
 }
 
 /// Image themes use a single font color for all semantic accents. Derive
-/// nearby hues and separate tones from that same color for data categories.
+/// a broader family of related hues and separate tones for data categories.
 /// Fixed tone spacing also distinguishes categories for black and white fonts.
 Color statisticsPlatformColor(ThemeData theme, CommissionPlatform platform) {
   if (theme.extension<GuildStyleTheme>()?.background.a == 0) {
     final seed = HSLColor.fromColor(theme.colorScheme.onSurface);
-    const hueOffsets = <double>[0, 12, -16, 20, -24, 5];
+    const hueOffsets = <double>[0, 58, -58, 80, -80, 29];
     const lightTones = <double>[0.24, 0.64, 0.40, 0.76, 0.32, 0.52];
     final index = platform.index;
     final tone = lightTones[index];
