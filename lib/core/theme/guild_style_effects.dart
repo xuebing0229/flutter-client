@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import 'app_ui_style.dart';
+import 'guild_image_backdrop.dart';
 
 enum GuildEffectRole { content, chrome, inset, emphasized }
 
@@ -79,7 +80,15 @@ class GuildSurfaceEffect extends StatelessWidget {
 
     inner = DecoratedBox(decoration: decoration, child: inner);
 
-    if (style == AppUiStyle.glass && backdropAvailable && glassBlur > 0) {
+    final isolateChrome = background.a == 0 &&
+        role == GuildEffectRole.chrome &&
+        GuildImageOverlay.available(context);
+    if (isolateChrome) {
+      inner = GuildImageOverlay(
+        blur: style == AppUiStyle.glass && backdropAvailable ? glassBlur : 0,
+        child: inner,
+      );
+    } else if (style == AppUiStyle.glass && backdropAvailable && glassBlur > 0) {
       // The supplied Liquid Glass reference does not blur every component at
       // the same strength: panels use 12/16px while controls and inputs use
       // 8px. Keep content itself sharp; only the backdrop is filtered.

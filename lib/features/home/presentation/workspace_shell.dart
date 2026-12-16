@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/settings/workspace_navigation_model.dart';
 
 import '../../../core/theme/guild_visual_theme.dart';
+import '../../../core/theme/guild_image_backdrop.dart';
 import '../../shared/presentation/spotlight_guide.dart';
 import 'app_drawer.dart';
 
@@ -239,7 +240,15 @@ class GuildWorkspaceShell extends StatelessWidget {
       ),
       floatingActionButton:
           ready && contentAvailable && !toolSelected
-              ? floatingActionButton
+              ? (floatingActionButton == null
+                  ? null
+                  : GuildImageOverlay(
+                      shape: Theme.of(context).floatingActionButtonTheme.shape
+                          ?? RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                      child: floatingActionButton!,
+                    ))
               : null,
       bottomNavigationBar:
           !ready || !contentAvailable || tabs.length <= 1 || useDesktopLayout

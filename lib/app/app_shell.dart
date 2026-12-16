@@ -8,6 +8,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../core/theme/app_theme_background.dart';
 import '../core/theme/app_theme_store.dart';
+import '../core/theme/guild_image_backdrop.dart';
 import 'app_theme.dart';
 
 class GuildMaterialApp extends StatelessWidget {
@@ -71,31 +72,15 @@ class GuildMaterialApp extends StatelessWidget {
           Widget content;
           try {
             final bytes = base64Decode(encoded);
-            content = Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned.fill(
-                  child: RepaintBoundary(
-                    child: ColoredBox(
-                      color: themeStore.imageBackgroundBaseColor,
-                      child: Image.memory(
-                        bytes,
-                        opacity: AlwaysStoppedAnimation(themeStore.imageBackgroundOpacity),
-                        fit: switch (themeStore.imageFitMode) {
-                          AppImageFitMode.fit => BoxFit.contain,
-                          AppImageFitMode.fill => BoxFit.cover,
-                        },
-                        alignment: Alignment.center,
-                        gaplessPlayback: true,
-                        filterQuality: FilterQuality.medium,
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned.fill(
-                  child: child ?? const SizedBox.shrink(),
-                ),
-              ],
+            content = GuildImageBackground(
+              bytes: bytes,
+              baseColor: themeStore.imageBackgroundBaseColor,
+              opacity: themeStore.imageBackgroundOpacity,
+              fit: switch (themeStore.imageFitMode) {
+                AppImageFitMode.fit => BoxFit.contain,
+                AppImageFitMode.fill => BoxFit.cover,
+              },
+              child: child ?? const SizedBox.shrink(),
             );
           } catch (_) {
             content = child ?? const SizedBox.shrink();

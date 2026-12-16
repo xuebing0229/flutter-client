@@ -10,6 +10,8 @@ import 'package:flutter_app/core/theme/app_theme_palette.dart';
 import 'package:flutter_app/core/theme/app_theme_store.dart';
 import 'package:flutter_app/core/theme/app_ui_style.dart';
 import 'package:flutter_app/core/theme/guild_visual_theme.dart';
+import 'package:flutter_app/core/theme/guild_image_backdrop.dart';
+import 'package:flutter_app/features/home/presentation/app_drawer.dart';
 import 'package:flutter_app/core/theme/guild_style_effects.dart';
 import 'package:flutter_app/features/home/presentation/workspace_shell.dart';
 import 'package:flutter_app/features/home/presentation/image_theme_page.dart';
@@ -557,6 +559,90 @@ void main() {
         reason: '${mode.label} must show the imported image directly',
       );
     }
+  });
+
+  testWidgets('image theme drawer and navigation reuse the window backdrop', (
+    tester,
+  ) async {
+    final store = _MemoryThemeStore();
+    addTearDown(store.dispose);
+    await store.load();
+    await store.setImageBackground(
+      base64:
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      name: 'overlay.png',
+    );
+    await store.setAppearanceMode(AppAppearanceMode.image);
+    await store.setImageBackgroundDarkBase(false);
+    final tabs = <GuildWorkspaceTab>[
+      for (var index = 0; index < 4; index++)
+        GuildWorkspaceTab(
+          id: 'tab$index',
+          label: 'Tab $index',
+          icon: Icons.circle_outlined,
+          selectedIcon: Icons.circle,
+          page: const SizedBox.expand(),
+        ),
+    ];
+    final scaffoldKey = GlobalKey<ScaffoldState>();
+    for (final mode in AppImageBackgroundMode.values) {
+      await store.setImageBackgroundMode(mode);
+      await tester.pumpWidget(GuildMaterialApp(
+        themeStore: store,
+        home: Builder(builder: (context) {
+          return Scaffold(
+            key: scaffoldKey,
+            extendBody: true,
+            body: const ColoredBox(
+              color: Colors.red,
+              child: SizedBox.expand(),
+            ),
+            drawer: AppDrawer(
+              onSelectTool: (_) {},
+              onShowTutorial: () {},
+              showFeatureToggle: true,
+              showPetFocusEntry: true,
+              showDesktopPet: false,
+            ),
+            bottomNavigationBar: GuildStyledSurface(
+              role: GuildSurfaceRole.chrome,
+              backdropAvailable: mode == AppImageBackgroundMode.glass,
+              child: NavigationBar(
+                backgroundColor: Colors.transparent,
+                destinations: [
+                  for (final tab in tabs)
+                    NavigationDestination(icon: Icon(tab.icon), label: tab.label),
+                ],
+              ),
+            ),
+          );
+        }),
+      ));
+      await tester.pumpAndSettle();
+      final target = tester.widget<CompositedTransformTarget>(
+        find.byType(CompositedTransformTarget),
+      );
+      final bottom = find.descendant(
+        of: find.byType(GuildImageOverlay),
+        matching: find.byType(CompositedTransformFollower),
+      );
+      expect(bottom, findsOneWidget);
+      expect(tester.widget<CompositedTransformFollower>(bottom).link, target.link);
+      scaffoldKey.currentState!.openDrawer();
+      await tester.pumpAndSettle();
+      final followers = tester.widgetList<CompositedTransformFollower>(
+        find.byType(CompositedTransformFollower),
+      );
+      expect(followers, hasLength(2));
+      expect(followers.every((item) => identical(item.link, target.link)), isTrue);
+      final images = tester.widgetList<Image>(find.byType(Image)).toList();
+      expect(images, hasLength(3));
+      expect(images.every((item) => item.image == images.first.image), isTrue);
+      expect(tester.takeException(), isNull);
+      scaffoldKey.currentState!.closeDrawer();
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('image theme keeps the four-tab bottom navigation on the image', (
