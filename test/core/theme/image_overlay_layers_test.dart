@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flutter_app/core/theme/guild_image_backdrop.dart';
+import 'package:flutter_app/core/theme/guild_layered_material.dart';
 
 void main() {
   testWidgets('image overlay hides lower UI pixels and respects layer order', (
@@ -93,4 +94,89 @@ void main() {
     ]);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('native modal controls attach only to their own Material', (
+    tester,
+  ) async {
+    final imageBytes = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    );
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(
+        dialogTheme: const DialogThemeData(
+          backgroundColor: Colors.transparent,
+        ),
+        popupMenuTheme: const PopupMenuThemeData(color: Colors.transparent),
+        bottomSheetTheme: const BottomSheetThemeData(
+          backgroundColor: Colors.transparent,
+          modalBackgroundColor: Colors.transparent,
+        ),
+      ),
+      builder: (context, child) => GuildImageBackground(
+        bytes: imageBytes,
+        baseColor: Colors.white,
+        opacity: 0,
+        fit: BoxFit.cover,
+        child: child!,
+      ),
+      home: Scaffold(
+        body: Builder(builder: (context) {
+          return Column(
+            children: [
+              TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => const GuildAlertDialog(
+                    title: Text('测试弹窗'),
+                    content: Text('弹窗内容'),
+                  ),
+                ),
+                child: const Text('打开弹窗'),
+              ),
+              guildPopupMenuButton<int>(
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 1, child: Text('菜单内容')),
+                ],
+                child: const Text('打开菜单'),
+              ),
+              TextButton(
+                onPressed: () => showGuildModalBottomSheet<void>(
+                  context: context,
+                  builder: (_) => const SizedBox(
+                    height: 100,
+                    child: Center(child: Text('底部弹层')),
+                  ),
+                ),
+                child: const Text('打开弹层'),
+              ),
+            ],
+          );
+        }),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(GuildMaterialBackdrop), findsNothing);
+    await tester.tap(find.text('打开弹窗'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.byType(GuildMaterialBackdrop), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    Navigator.of(tester.element(find.text('弹窗内容'))).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('打开菜单'));
+    await tester.pumpAndSettle();
+    expect(find.byType(GuildMaterialBackdrop), findsOneWidget);
+    await tester.tap(find.text('菜单内容'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('打开弹层'));
+    await tester.pumpAndSettle();
+    expect(find.byType(GuildMaterialBackdrop), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    Navigator.of(tester.element(find.text('底部弹层'))).pop();
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
 }
