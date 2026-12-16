@@ -119,6 +119,7 @@ class GuildWorkspaceShell extends StatelessWidget {
       extendBody:
           (uiStyle.isGlass || imageThemeActive) && !useDesktopLayout,
       drawer: ready && contentAvailable ? drawer : null,
+      drawerScrimColor: imageThemeActive ? Colors.transparent : null,
       appBar: showAppBar
           ? AppBar(
               leading: useDesktopLayout

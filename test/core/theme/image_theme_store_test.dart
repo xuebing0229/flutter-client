@@ -710,6 +710,62 @@ void main() {
 
 
 
+  testWidgets('image workspace drawer keeps outside dismissal without dimming', (
+    tester,
+  ) async {
+    final store = _MemoryThemeStore();
+    addTearDown(store.dispose);
+    await store.load();
+    await store.setImageBackground(
+      base64: 'aW1hZ2U=',
+      name: 'background.png',
+    );
+
+    Future<void> verify({required bool image}) async {
+      await store.setAppearanceMode(
+        image ? AppAppearanceMode.image : AppAppearanceMode.color,
+      );
+      await tester.pumpWidget(MaterialApp(
+        theme: GuildAppTheme.light(store),
+        home: GuildWorkspaceShell(
+          tabs: const [],
+          selectedIndex: 0,
+          onTabSelected: (_) {},
+          title: '排单',
+          ready: true,
+          contentAvailable: true,
+          mobileBody: const SizedBox.expand(),
+          desktopBody: const SizedBox.expand(),
+          drawer: const Drawer(width: 300, child: SizedBox.expand()),
+          desktopToolMenu: const SizedBox.shrink(),
+          desktopNavigationOpen: false,
+          onDesktopNavigationChanged: (_) {},
+          toolSelected: false,
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final scaffold = find.byType(Scaffold);
+      expect(
+        tester.widget<Scaffold>(scaffold).drawerScrimColor,
+        image ? Colors.transparent : null,
+      );
+      final state = tester.state<ScaffoldState>(scaffold);
+      state.openDrawer();
+      await tester.pumpAndSettle();
+      expect(state.isDrawerOpen, isTrue);
+      await tester.tapAt(const Offset(700, 300));
+      await tester.pumpAndSettle();
+      expect(state.isDrawerOpen, isFalse);
+    }
+
+    for (final mode in AppImageBackgroundMode.values) {
+      await store.setImageBackgroundMode(mode);
+      await verify(image: true);
+    }
+    await verify(image: false);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('image theme component surfaces preserve the image surface alpha', () async {
     final store = _MemoryThemeStore();
     await store.load();
