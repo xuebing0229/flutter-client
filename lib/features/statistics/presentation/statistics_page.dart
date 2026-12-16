@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import '../../../core/theme/guild_layered_material.dart';
+import '../../../core/theme/guild_visual_theme.dart';
 
 import '../../shared/presentation/workspace_stats_card.dart';
 
@@ -396,9 +397,9 @@ class _PlatformCategoryCard extends StatelessWidget {
                     platform: entry.key,
                     amount: entry.value,
                     total: total,
-                    color: _platformColor(
-                      context,
-                      CommissionPlatform.values.indexOf(entry.key),
+                    color: statisticsPlatformColor(
+                      Theme.of(context),
+                      entry.key,
                     ),
                   );
                 },
@@ -496,9 +497,9 @@ class _DistributionCard extends StatelessWidget {
           _DistributionItem(
             platform: entry.key,
             amount: entry.value,
-            color: _platformColor(
-              context,
-              CommissionPlatform.values.indexOf(entry.key),
+            color: statisticsPlatformColor(
+              Theme.of(context),
+              entry.key,
             ),
           ),
         );
@@ -852,8 +853,21 @@ class _DonutPainter extends CustomPainter {
   }
 }
 
-Color _platformColor(BuildContext context, int index) {
-  final scheme = Theme.of(context).colorScheme;
+/// The image theme uses its font color for the UI's semantic accents.
+/// Data categories need independent, stable colors so the legend, progress
+/// bars and distribution ring remain distinguishable for every platform.
+Color statisticsPlatformColor(ThemeData theme, CommissionPlatform platform) {
+  if (theme.extension<GuildStyleTheme>()?.background.a == 0) {
+    return switch (platform) {
+      CommissionPlatform.mihuashi => const Color(0xFF4E79A7),
+      CommissionPlatform.huajia => const Color(0xFFE18A35),
+      CommissionPlatform.bilibiliWorkshop => const Color(0xFF399B91),
+      CommissionPlatform.linjie => const Color(0xFF9A69B2),
+      CommissionPlatform.offline => const Color(0xFFCB5B62),
+      CommissionPlatform.archivedOffline => const Color(0xFF78964A),
+    };
+  }
+  final scheme = theme.colorScheme;
   final colors = <Color>[
     scheme.primary,
     scheme.secondary,
@@ -862,7 +876,7 @@ Color _platformColor(BuildContext context, int index) {
     Color.lerp(scheme.secondary, scheme.tertiary, 0.5)!,
     Color.lerp(scheme.tertiary, scheme.primary, 0.5)!,
   ];
-  return colors[index % colors.length];
+  return colors[platform.index % colors.length];
 }
 
 String _money(double value) {

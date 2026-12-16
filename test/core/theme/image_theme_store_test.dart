@@ -18,6 +18,8 @@ import 'package:flutter_app/features/home/presentation/image_theme_page.dart';
 import 'package:flutter_app/features/shared/presentation/summary_card_widgets.dart';
 import 'package:flutter_app/features/orders/presentation/order_dashboard_page.dart';
 import 'package:flutter_app/features/orders/state/order_store.dart';
+import 'package:flutter_app/features/orders/domain/queue_order.dart';
+import 'package:flutter_app/features/statistics/presentation/statistics_page.dart';
 
 class _MemoryThemeStore extends AppThemeStore {
   Map<String, dynamic>? initial;
@@ -709,6 +711,47 @@ void main() {
   });
 
 
+
+  test('image statistics keep six distinct platform colors independent of font', () async {
+    final store = _MemoryThemeStore();
+    addTearDown(store.dispose);
+    await store.load();
+    await store.setImageBackground(
+      base64: 'aW1hZ2U=',
+      name: 'background.png',
+    );
+    await store.setAppearanceMode(AppAppearanceMode.image);
+    List<Color>? reference;
+    for (final mode in AppImageBackgroundMode.values) {
+      await store.setImageBackgroundMode(mode);
+      for (final font in [0xFF15102E, 0xFFFFFFFF, 0xFF000000, 0xFFDB478B]) {
+        await store.setImageFontColorValue(font);
+        final theme = GuildAppTheme.light(store);
+        final colors = [
+          for (final platform in CommissionPlatform.values)
+            statisticsPlatformColor(theme, platform),
+        ];
+        expect(colors.toSet(), hasLength(CommissionPlatform.values.length));
+        reference ??= colors;
+        expect(colors, reference);
+        expect(theme.colorScheme.onSurface, Color(font));
+      }
+    }
+    await store.setAppearanceMode(AppAppearanceMode.color);
+    final theme = GuildAppTheme.light(store);
+    final scheme = theme.colorScheme;
+    expect([
+      for (final platform in CommissionPlatform.values)
+        statisticsPlatformColor(theme, platform),
+    ], [
+      scheme.primary,
+      scheme.secondary,
+      scheme.tertiary,
+      Color.lerp(scheme.primary, scheme.secondary, 0.5)!,
+      Color.lerp(scheme.secondary, scheme.tertiary, 0.5)!,
+      Color.lerp(scheme.tertiary, scheme.primary, 0.5)!,
+    ]);
+  });
 
   test('image theme component surfaces preserve the image surface alpha', () async {
     final store = _MemoryThemeStore();
