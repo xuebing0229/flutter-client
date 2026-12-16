@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderBox;
 
 /// The single window-sized background and its coordinate space. Floating
 /// surfaces reuse this image provider and paint settings, not a screenshot
@@ -29,6 +30,7 @@ class GuildImageBackground extends StatefulWidget {
 
 class _GuildImageBackgroundState extends State<GuildImageBackground> {
   final _link = LayerLink();
+  final _windowKey = GlobalKey();
   late MemoryImage _image = MemoryImage(widget.bytes);
 
   @override
@@ -42,6 +44,7 @@ class _GuildImageBackgroundState extends State<GuildImageBackground> {
     builder: (context, constraints) {
       final backdrop = _ImageBackdropScope(
         link: _link,
+        windowKey: _windowKey,
         windowSize: constraints.biggest,
         image: _image,
         baseColor: widget.baseColor,
@@ -52,6 +55,7 @@ class _GuildImageBackgroundState extends State<GuildImageBackground> {
           children: [
             Positioned.fill(
               child: CompositedTransformTarget(
+                key: _windowKey,
                 link: _link,
                 child: RepaintBoundary(
                   child: _BackgroundImage(
@@ -103,6 +107,7 @@ class _BackgroundImage extends StatelessWidget {
 class _ImageBackdropScope extends InheritedWidget {
   const _ImageBackdropScope({
     required this.link,
+    required this.windowKey,
     required this.windowSize,
     required this.image,
     required this.baseColor,
@@ -112,6 +117,7 @@ class _ImageBackdropScope extends InheritedWidget {
   });
 
   final LayerLink link;
+  final GlobalKey windowKey;
   final Size windowSize;
   final MemoryImage image;
   final Color baseColor;
@@ -206,5 +212,144 @@ class GuildImageOverlay extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             child: surface,
           );
+  }
+}
+
+
+/// Native Material dialogs, sheets and popup menus own their layout and ink.
+/// Install the same window image in their existing Material paint layer,
+/// below their own content and above all previously painted page widgets.
+class GuildMaterialBackdrop extends StatefulWidget {
+  const GuildMaterialBackdrop({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  State<GuildMaterialBackdrop> createState() => _GuildMaterialBackdropState();
+}
+
+class _GuildMaterialBackdropState extends State<GuildMaterialBackdrop> {
+  _BackgroundInk? _ink;
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+  Animation<double>? _animation;
+
+  void _detach() {
+    _animation?.removeListener(_repaint);
+    _animation = null;
+    if (_listener != null) _stream?.removeListener(_listener!);
+    _listener = null;
+    _stream = null;
+    _ink?.dispose();
+    _ink = null;
+  }
+
+  void _repaint() => _ink?.controller.markNeedsPaint();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _detach();
+    final backdrop = _ImageBackdropScope.maybeOf(context);
+    if (backdrop == null) return;
+    final material = context.findAncestorWidgetOfExactType<Material>();
+    final controller = Material.maybeOf(context);
+    if (controller == null || controller is! RenderBox || material == null) return;
+
+    final tint = controller.color ?? Colors.transparent;
+    if (tint.a == 1) return;
+    final shape = material.shape ?? RoundedRectangleBorder(
+      borderRadius: material.borderRadius ??
+          (material.type == MaterialType.card
+              ? BorderRadius.circular(2)
+              : BorderRadius.zero),
+    );
+    final ink = _BackgroundInk(
+      controller: controller,
+      referenceBox: controller,
+      backdrop: backdrop,
+      shape: shape,
+      direction: Directionality.of(context),
+      tint: tint,
+    );
+    _ink = ink;
+    _animation = ModalRoute.of(context)?.animation;
+    _animation?.addListener(_repaint);
+    _stream = backdrop.image.resolve(createLocalImageConfiguration(context));
+    _listener = ImageStreamListener((info, _) {
+      ink.setImage(info);
+    });
+    _stream!.addListener(_listener!);
+  }
+
+  @override
+  void dispose() {
+    _detach();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+class _BackgroundInk extends InkFeature {
+  _BackgroundInk({
+    required super.controller,
+    required super.referenceBox,
+    required this.backdrop,
+    required this.shape,
+    required this.direction,
+    required this.tint,
+  }) {
+    controller.addInkFeature(this);
+  }
+
+  final _ImageBackdropScope backdrop;
+  final ShapeBorder shape;
+  final TextDirection direction;
+  final Color tint;
+  ImageInfo? _info;
+
+  void setImage(ImageInfo info) {
+    _info?.dispose();
+    _info = info;
+    controller.markNeedsPaint();
+  }
+
+  @override
+  void paintFeature(Canvas canvas, Matrix4 transform) {
+    final root = backdrop.windowKey.currentContext?.findRenderObject();
+    if (root is! RenderBox || !root.attached || !referenceBox.attached) return;
+    final rootToLocal = referenceBox.getTransformTo(root);
+    if (rootToLocal.invert() == 0) return;
+    final rect = Offset.zero & referenceBox.size;
+    canvas.save();
+    canvas.transform(transform.storage);
+    canvas.clipPath(shape.getOuterPath(rect, textDirection: direction));
+    canvas.drawRect(rect, Paint()..color = backdrop.baseColor);
+    final info = _info;
+    if (info != null && backdrop.opacity > 0) {
+      canvas.save();
+      canvas.transform(rootToLocal.storage);
+      paintImage(
+        canvas: canvas,
+        rect: Offset.zero & backdrop.windowSize,
+        image: info.image,
+        scale: info.scale,
+        fit: backdrop.fit,
+        alignment: Alignment.center,
+        opacity: backdrop.opacity,
+        filterQuality: FilterQuality.medium,
+      );
+      canvas.restore();
+    }
+    canvas.drawRect(rect, Paint()..color = tint);
+    canvas.restore();
+  }
+
+  @override
+  void dispose() {
+    _info?.dispose();
+    super.dispose();
   }
 }
