@@ -2,7 +2,7 @@ name: flutter_app
 description: Private local-first application.
 publish_to: "none"
 version: 0.0.1+280
-# beta-280: validate layered image surfaces after analyzer fixes.
+# beta-280: compare exact rendered RGBA colors in layer regression test.
 
 environment:
   sdk: ">=3.10.0 <4.0.0"

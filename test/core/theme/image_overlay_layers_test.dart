@@ -89,7 +89,7 @@ void main() {
     expect(samples, [
       Colors.white,
       Colors.white,
-      Colors.red,
+      const Color(0xFFF44336),
       const Color(0xFFCCCCFF),
     ]);
     await tester.pumpWidget(const SizedBox.shrink());
