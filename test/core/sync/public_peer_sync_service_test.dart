@@ -133,6 +133,63 @@ void main() {
     },
   );
 
+  test('unchanged relay checks stay idle and real deltas report transmission', () async {
+    final hub = _RelayHub();
+    final device = AccountDevice(
+      id: 'native-device',
+      name: '手机',
+      platform: 'android',
+      firstSeenAt: DateTime.utc(2026, 1, 1),
+      lastSeenAt: DateTime.utc(2026, 1, 1),
+    );
+    final peer = AccountDevice(
+      id: 'web-device',
+      name: '网页设备',
+      platform: 'web',
+      firstSeenAt: DateTime.utc(2026, 1, 2),
+      lastSeenAt: DateTime.utc(2026, 1, 2),
+    );
+    final state = _state(devices: {device.id: device, peer.id: peer});
+    final records = <Map<String, dynamic>>[
+      {'kind': 'order', 'id': 'order-1', 'value': 1},
+    ];
+    final service = PublicPeerSyncService(
+      accountId: state.accountId,
+      deviceId: device.id,
+      captureAccountState: () => state,
+      mergeAccountState: (_) async {},
+      exportRecords: () async => [
+        for (final record in records) Map<String, dynamic>.from(record),
+      ],
+      mergeRecords: (_) async {},
+      relayFactory: hub.createClient,
+      heartbeatInterval: const Duration(milliseconds: 20),
+    );
+    addTearDown(service.dispose);
+    await service.start();
+    final busyStates = <bool>[];
+    service.addListener(() => busyStates.add(service.syncing));
+    final baseline = hub.publishCount;
+
+    for (var i = 0; i < 3; i++) {
+      service.requestSync(immediate: true);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(busyStates, isNot(contains(true)));
+    expect(hub.publishCount, baseline);
+
+    records.single['value'] = 2;
+    service.requestSync(immediate: true);
+    final deadline = DateTime.now().add(const Duration(seconds: 1));
+    while (hub.publishCount == baseline && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(hub.publishCount, greaterThan(baseline));
+    expect(busyStates, contains(true));
+    expect(service.syncing, isFalse);
+  });
+
   test('manual reconciliation repairs a missed handshake without local edits',
       () async {
     final hub = _RelayHub()..dropMessages = true;

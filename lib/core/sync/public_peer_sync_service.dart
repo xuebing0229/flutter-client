@@ -111,6 +111,7 @@ class PublicPeerSyncService extends ChangeNotifier {
   bool _disposed = false;
   bool _starting = false;
   bool _syncing = false;
+  bool _transmitting = false;
   bool _reconciliationPending = false;
   final _pendingManifestReplies = <String>{};
   Set<String> _knownTargets = <String>{};
@@ -122,7 +123,9 @@ class PublicPeerSyncService extends ChangeNotifier {
   DateTime? _lastSuccessfulSyncAt;
 
   bool get connected => _connected && _relay?.connected == true;
-  bool get syncing => _syncing;
+  // The internal send lock also covers local fingerprint comparison. Only
+  // an actual transfer should change the user-visible busy status.
+  bool get syncing => _transmitting;
   String? get lastError => _receiveError ?? _lastError;
   DateTime? get lastPeerResponseAt => _lastPeerResponseAt;
   DateTime? get lastSuccessfulSyncAt => _lastSuccessfulSyncAt;
@@ -260,8 +263,15 @@ class PublicPeerSyncService extends ChangeNotifier {
     unawaited(_publishManifest());
   }
 
+  void _beginTransmission() {
+    if (_disposed || _transmitting) return;
+    _transmitting = true;
+    notifyListeners();
+  }
+
   void _finishSending() {
     _syncing = false;
+    _transmitting = false;
     if (_disposed) return;
     notifyListeners();
     if (_pendingManifestReplies.isNotEmpty) {
@@ -439,6 +449,7 @@ class PublicPeerSyncService extends ChangeNotifier {
           'importHistoryFingerprint':
               await _importHistoryFingerprint(importHistory),
       };
+      _beginTransmission();
       for (final target in targets) {
         await _sendEncrypted(target, payload);
       }
@@ -493,6 +504,7 @@ class PublicPeerSyncService extends ChangeNotifier {
         if (addedImportHistory.isNotEmpty)
           'importHistoryAdded': addedImportHistory.toList(growable: false),
       };
+      _beginTransmission();
       for (final target in targets) {
         await _sendEncrypted(target, payload);
       }
@@ -508,7 +520,6 @@ class PublicPeerSyncService extends ChangeNotifier {
   }) async {
     if (_disposed || _syncing) return;
     _syncing = true;
-    notifyListeners();
     try {
       if (_roomAnchorId != _currentRoomAnchor()) {
         // Imported device history can reveal the original account anchor.
@@ -570,7 +581,7 @@ class PublicPeerSyncService extends ChangeNotifier {
     }
 
     _syncing = true;
-    notifyListeners();
+    _beginTransmission();
     try {
       final records = await _exportAllRecords();
       final assets = <String>{
