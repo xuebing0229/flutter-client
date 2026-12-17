@@ -465,7 +465,7 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
                   ],
                 ],
               ),
-              if (selected.imageA != null) ...[
+              if (selected != null && selected.imageA != null) ...[
               const SizedBox(height: 14),
               _Section(
                 title: '桌面显示',
@@ -530,7 +530,7 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
                     },
                   ),
                   const SizedBox(height: 12),
-                  if (selected != null && selected.imageA != null) ...[
+                  if (selected.imageA != null) ...[
                     _DesktopPetOverlayPreview(
                       imagePath: selected.imageA!,
                       placement: selected.placementA,
