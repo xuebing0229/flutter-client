@@ -7,10 +7,10 @@ import 'package:flutter/material.dart';
 import '../../../core/user_error_message.dart';
 
 import '../../../core/account/account_transfer_protocol.dart';
+import '../../../core/account/account_join_connection.dart';
 import '../../../core/account/account_package_adoption.dart';
 import '../../../core/account/web_account_transfer_client.dart';
 import '../../../core/account/web_account_store.dart';
-import '../../../core/portability/app_backup_data.dart';
 import '../../../core/portability/web_backup_restore.dart';
 import 'account_pairing_widgets.dart';
 
@@ -37,78 +37,64 @@ class _WebExistingAccountJoinPageState
   final TextEditingController _deviceCodeController =
       TextEditingController();
 
-  WebAccountTransferClientSession? _session;
-  bool _starting = false;
-  bool _receiving = false;
-  bool _finished = false;
+  AccountJoinConnection get _connection => widget.store.joinConnection;
   String? _error;
+  bool _autoAttempted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _connection.addListener(_onConnectionChanged);
+    _scheduleAutoFinish();
+  }
+
+  void _onConnectionChanged() {
+    if (!mounted) return;
+    setState(() {});
+    _scheduleAutoFinish();
+  }
+
+  void _scheduleAutoFinish() {
+    if (_autoAttempted || _connection.received == null || _connection.busy) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true ||
+          _autoAttempted || _connection.received == null || _connection.busy) return;
+      _autoAttempted = true;
+      unawaited(_finishJoin());
+    });
+  }
 
   Future<void> _startJoin() async {
-    if (_starting || _receiving || _finished) return;
-    final raw = _deviceCodeController.text.trim();
-    if (raw.isEmpty) {
-      setState(() => _error = '请先粘贴原设备复制的设备码。');
-      return;
-    }
-
-    setState(() {
-      _starting = true;
-      _error = null;
-    });
-
-    WebAccountTransferClientSession? session;
+    if (_connection.busy || _connection.received != null) return;
     try {
-      final descriptor = AccountTransferDescriptor.decode(
-        AddDeviceCode.accountTransferFrom(raw),
-      );
-      session = await _client.start(
-        descriptor,
-        receiverName: _browserDeviceName(),
-      );
-      if (!mounted) {
-        await session.close();
-        return;
-      }
+      final raw = _deviceCodeController.text.trim();
+      if (raw.isEmpty) throw const FormatException('请先粘贴原设备复制的设备码。');
+      final descriptor = AccountTransferDescriptor.decode(AddDeviceCode.accountTransferFrom(raw));
       setState(() {
-        _session = session;
-        _receiving = true;
+        _error = null;
+        _autoAttempted = false;
       });
-      unawaited(_receive(session));
-    } on FormatException catch (error) {
-      await session?.close();
-      if (mounted) setState(() => _error = userErrorMessage(error));
+      unawaited(_connection.start((_) =>
+        _client.start(descriptor, receiverName: _browserDeviceName())));
     } catch (error) {
-      await session?.close();
       if (mounted) setState(() => _error = userErrorMessage(error, action: '网页设备加入失败'));
-    } finally {
-      if (mounted) setState(() => _starting = false);
     }
   }
 
-  Future<void> _receive(
-    WebAccountTransferClientSession session,
-  ) async {
+  Future<void> _finishJoin() async {
+    if (!_connection.beginCommit()) return;
+    var success = false;
     try {
-      final source = await session.receive();
-      if (!mounted || !identical(_session, session)) return;
-
-      final backup = AppBackupData.decode(source);
+      final backup = _connection.received!;
       final account = validateAccountPackage(backup);
       await ensureAccountPackageCanAdopt(
         hasActiveLocalAccount: widget.store.hasActiveLocalAccount(account.accountId),
-        hasReadableWorkspace: () async =>
-            readWebWorkspaceBackup(account.accountId) != null,
+        hasReadableWorkspace: () async => readWebWorkspaceBackup(account.accountId) != null,
       );
-      if (!mounted || !identical(_session, session)) return;
-
-      final appDeviceId = session.response.receiverAppDeviceId?.trim();
-      if (appDeviceId == null || appDeviceId.length < 16) {
+      final appDeviceId = backup.settings['joinDeviceId'];
+      if (appDeviceId is! String || appDeviceId.length < 16) {
         throw const FormatException('网页设备身份无效，请重新加入。');
       }
-
-      // Keep the bootstrap package as the initial local workspace. It is
-      // intentionally small; after password login the existing web peer-sync
-      // service pulls the real CRDT workspace and assets from online devices.
       await commitWebAccountPackage(
         accountId: account.accountId, backup: backup,
         adoptAccount: () => widget.store.importAccountState(
@@ -116,41 +102,23 @@ class _WebExistingAccountJoinPageState
           select: true, stayLoggedIn: false,
         ),
       );
-
-      _finished = true;
-      await session.close();
-      if (!mounted) return;
-      Navigator.of(context).popUntil((route) => route.isFirst);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('网页设备已加入账号，请输入账号密码登录。'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    } on FormatException catch (error) {
-      await session.close();
-      if (mounted && identical(_session, session)) {
-        setState(() {
-          _session = null;
-          _receiving = false;
-          _error = userErrorMessage(error);
-        });
+      success = true;
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('网页设备已加入账号，请输入账号密码登录。')),
+        );
       }
     } catch (error) {
-      await session.close();
-      if (mounted && identical(_session, session)) {
-        setState(() {
-          _session = null;
-          _receiving = false;
-          _error = userErrorMessage(error, action: '接收账号信息失败');
-        });
-      }
+      if (mounted) setState(() => _error = userErrorMessage(error, action: '接收账号信息失败'));
+    } finally {
+      _connection.finishCommit(success: success);
     }
   }
 
   Future<void> _copyResponse() => copyPairingResponse(
     context,
-    _session?.response.encode(),
+    _connection.response,
     message: '回应码已复制，请粘贴回原设备确认',
   );
 
@@ -168,16 +136,14 @@ class _WebExistingAccountJoinPageState
   @override
   void dispose() {
     _deviceCodeController.dispose();
-    if (!_finished) {
-      unawaited(_session?.close());
-    }
+    _connection.removeListener(_onConnectionChanged);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final response = _session?.response.encode();
+    final response = _connection.response;
 
     return Scaffold(
       appBar: AppBar(title: const Text('从设备加入账号')),
@@ -197,11 +163,27 @@ class _WebExistingAccountJoinPageState
                 ),
               ),
               const SizedBox(height: 18),
-              GuildPairingCodeCard(
-                controller: _deviceCodeController,
-                busy: _starting || _receiving,
-                onJoin: _startJoin,
+              GuildConnectionStatus(
+                status: _connection.stopping ? '正在停止'
+                    : _connection.committing ? '正在加入账号'
+                    : _connection.received != null ? '连接完成 · 等待加入'
+                    : _connection.starting ? '正在准备连接'
+                    : _connection.active ? '连接中 · 等待原设备确认'
+                    : '未连接',
+                onStop: !_connection.stopping && !_connection.committing &&
+                    (_connection.active || _connection.received != null)
+                    ? () => unawaited(_connection.stop()) : null,
               ),
+              if (!_connection.busy && _connection.received == null) ...[
+                const SizedBox(height: 14),
+                GuildPairingCodeCard(controller: _deviceCodeController,
+                  busy: false, onJoin: _startJoin),
+              ],
+              if (_connection.received != null)
+                FilledButton(
+                  onPressed: _connection.busy ? null : _finishJoin,
+                  child: const Text('确认加入'),
+                ),
               if (response != null) ...[
                 const SizedBox(height: 16),
                 Card(
@@ -215,7 +197,7 @@ class _WebExistingAccountJoinPageState
                         const LinearProgressIndicator(),
                         const SizedBox(height: 10),
                         Text(
-                          '确认后会通过加密在线连接接收账号信息。'
+                          '确认后会通过加密连接接收账号信息，可以离开本页。'
                           '随后登录账号，排单、成品和参考图会继续自动同步。',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: colors.onSurfaceVariant),
@@ -228,13 +210,13 @@ class _WebExistingAccountJoinPageState
               if (widget.onImportBackup != null) ...[
                 const SizedBox(height: 16),
                 GuildBackupJoinOption(
-                  enabled: !_starting && !_receiving,
+                  enabled: !_connection.busy && _connection.received == null,
                   onTap: () => widget.onImportBackup!.call(),
                 ),
               ],
-              if (_error != null) ...[
+              if (_error != null || _connection.error != null) ...[
                 const SizedBox(height: 16),
-                GuildPairingError(message: _error!),
+                GuildPairingError(message: _error ?? _connection.error!),
               ],
             ],
           ),

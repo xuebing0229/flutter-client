@@ -39,6 +39,7 @@ class AccountEntryPage extends StatelessWidget {
         MaterialPageRoute<void>(
           builder: (_) => ExistingAccountJoinPage(
             onAdoptBackup: onAdoptBackup,
+            connection: store.joinConnection,
           ),
         ),
       ),
