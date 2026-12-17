@@ -83,7 +83,7 @@ class FeatureTogglePage extends StatelessWidget {
             children: [
               WorkspaceInfoCard(
                 child: Text(
-                  '关闭只会隐藏功能和入口，不会删除已有数据。以后重新打开，原来的内容还会保留。',
+                  '关闭功能不删除数据。',
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -100,56 +100,48 @@ class FeatureTogglePage extends StatelessWidget {
                     feature: AppFeature.orderDashboard,
                     icon: Icons.dashboard_outlined,
                     title: '排单概况',
-                    subtitle: '显示排单顶部的订单数量和近期截稿。',
                   ),
                   _FeatureSwitch(
                     store: store,
                     feature: AppFeature.clientInfo,
                     icon: Icons.person_outline_rounded,
                     title: '单主信息',
-                    subtitle: '关闭后新增、详情和卡片不再显示单主。',
                   ),
                   _FeatureSwitch(
                     store: store,
                     feature: AppFeature.customTags,
                     icon: Icons.label_outline_rounded,
                     title: '自定义标签',
-                    subtitle: '创建和编辑排单时添加标签，并在排单页按标签筛选。关闭后隐藏入口，保留原标签。',
                   ),
                   _FeatureSwitch(
                     store: store,
                     feature: AppFeature.referenceImages,
                     icon: Icons.collections_outlined,
                     title: '参考图',
-                    subtitle: '控制排单和成品的参考图入口。关闭只隐藏功能，已有参考图不会删除。',
                   ),
                   _FeatureSwitch(
                     store: store,
                     feature: AppFeature.nodeProgress,
                     icon: Icons.stacked_line_chart_rounded,
                     title: '节点小进度',
-                    subtitle: '控制节点内 0%～100% 的 ±10 进度条。',
                   ),
                   _FeatureSwitch(
                     store: store,
                     feature: AppFeature.search,
                     icon: Icons.search_rounded,
                     title: '搜索',
-                    subtitle: '控制排单和成品页顶部的搜索框。',
                   ),
                   _FeatureSwitch(
                     store: store,
                     feature: AppFeature.sorting,
                     icon: Icons.sort_rounded,
                     title: '排序',
-                    subtitle: '控制排单和成品页的排序入口。',
                   ),
                   _FeatureSwitch(
                     store: store,
                     feature: AppFeature.viewSwitch,
                     icon: Icons.grid_view_rounded,
                     title: '视图切换',
-                    subtitle: '控制列表视图与卡片视图之间的切换入口。',
                   ),
                   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
                     _FeatureSwitch(
@@ -157,7 +149,7 @@ class FeatureTogglePage extends StatelessWidget {
                       feature: AppFeature.deadlineReminders,
                       icon: Icons.notifications_active_outlined,
                       title: '截稿通知提醒',
-                      subtitle: '截稿前 7 天和 1 天本地提醒。开启时会引导完成通知与后台设置。',
+                      subtitle: '截稿前 7 天、1 天提醒。',
                       onChanged: (value) =>
                           _setDeadlineReminders(context, value),
                     ),
@@ -173,21 +165,18 @@ class FeatureTogglePage extends StatelessWidget {
                     feature: AppFeature.products,
                     icon: Icons.image_outlined,
                     title: '成品',
-                    subtitle: '关闭后隐藏成品板块和成品归档内容。',
                   ),
                   _FeatureSwitch(
                     store: store,
                     feature: AppFeature.schedule,
                     icon: Icons.calendar_month_outlined,
                     title: '日程',
-                    subtitle: '关闭后底部不再显示日程入口。',
                   ),
                   _FeatureSwitch(
                     store: store,
                     feature: AppFeature.statistics,
                     icon: Icons.bar_chart_outlined,
                     title: '统计',
-                    subtitle: '关闭后底部不再显示统计入口。',
                   ),
                 ],
               ),
@@ -201,15 +190,13 @@ class FeatureTogglePage extends StatelessWidget {
                     icon: Icons.pets_outlined,
                     title: '桌宠（电脑端）',
                     subtitle: !kIsWeb && defaultTargetPlatform == TargetPlatform.windows
-                        ? '控制 A/B 桌宠和文字泡。开启专注时两者共用同一个左侧板块；单独关闭桌宠不会影响专注。'
-                        : '桌宠形象仅在电脑端显示；这个开关会随账号同步到电脑。',
+                        ? null : '仅电脑显示，设置双端同步。',
                   ),
                   _FeatureSwitch(
                     store: store,
                     feature: AppFeature.focus,
                     icon: Icons.timer_outlined,
                     title: '专注计时',
-                    subtitle: '控制专注计时和专注记录入口。关闭只隐藏功能，不删除已有记录。',
                   ),
                 ],
               ),
@@ -223,7 +210,7 @@ class FeatureTogglePage extends StatelessWidget {
                       feature: AppFeature.abstractEffects,
                       icon: Icons.auto_awesome_rounded,
                       title: '抽象版表现',
-                      subtitle: '控制抽象版里的趣味表现；关闭后仅保留抽象版美化。',
+                      subtitle: '关闭后仅保留美化。',
                     ),
                     if (store.abstractEffects && onHideFeatureToggle != null)
                       SwitchListTile(
@@ -242,13 +229,7 @@ class FeatureTogglePage extends StatelessWidget {
                   ],
                 ),
               ],
-              const SizedBox(height: 16),
-              Text(
-                '排单名、稿费、节点、截稿日期、备注、平台手续费、补款减款和归档属于基础功能，始终保留。',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
+
             ],
           );
         },
@@ -294,7 +275,7 @@ class _FeatureSwitch extends StatelessWidget {
     required this.feature,
     required this.icon,
     required this.title,
-    required this.subtitle,
+    this.subtitle,
     this.onChanged,
   });
 
@@ -302,7 +283,7 @@ class _FeatureSwitch extends StatelessWidget {
   final AppFeature feature;
   final IconData icon;
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final Future<void> Function(bool value)? onChanged;
 
   @override
@@ -311,7 +292,7 @@ class _FeatureSwitch extends StatelessWidget {
       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
       secondary: Icon(icon),
       title: Text(title),
-      subtitle: Text(subtitle),
+      subtitle: subtitle == null ? null : Text(subtitle!),
       value: store.enabled(feature),
       onChanged: (value) async {
         final custom = onChanged;

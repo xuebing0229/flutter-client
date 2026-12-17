@@ -102,19 +102,16 @@ class SharedThemeColorPage extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.image_outlined),
               title: const Text('生成分享图片'),
-              subtitle: const Text('生成带配色预览和二维码的图片，适合直接发给别人'),
               onTap: () => Navigator.of(sheetContext).pop('image'),
             ),
             ListTile(
               leading: const Icon(Icons.insert_drive_file_outlined),
               title: const Text('导出配色文件'),
-              subtitle: const Text('生成 .agtheme 文件，发给别人后可以直接导入'),
               onTap: () => Navigator.of(sheetContext).pop('file'),
             ),
             ListTile(
               leading: const Icon(Icons.content_copy_rounded),
               title: const Text('复制分享码'),
-              subtitle: const Text('适合直接粘贴到聊天里，对方在公会里粘贴导入'),
               onTap: () => Navigator.of(sheetContext).pop('code'),
             ),
             const SizedBox(height: 8),
@@ -162,26 +159,22 @@ class SharedThemeColorPage extends StatelessWidget {
               ListTile(
                 leading: const Icon(Icons.qr_code_scanner_rounded),
                 title: const Text('扫描分享图二维码'),
-                subtitle: const Text('用相机扫描别人分享图片里的二维码'),
                 onTap: () => Navigator.of(sheetContext).pop('scan'),
               ),
             if (importFromShareImage != null)
               ListTile(
                 leading: const Icon(Icons.photo_library_outlined),
                 title: const Text('从分享图片导入'),
-                subtitle: const Text('从相册或图片文件中识别配色二维码'),
                 onTap: () => Navigator.of(sheetContext).pop('image'),
               ),
             ListTile(
               leading: const Icon(Icons.insert_drive_file_outlined),
               title: const Text('从配色文件导入'),
-              subtitle: const Text('选择别人发来的 .agtheme 文件'),
               onTap: () => Navigator.of(sheetContext).pop('file'),
             ),
             ListTile(
               leading: const Icon(Icons.content_paste_rounded),
               title: const Text('粘贴分享码'),
-              subtitle: const Text('粘贴以 AGTHEME1: 开头的配色分享码'),
               onTap: () => Navigator.of(sheetContext).pop('code'),
             ),
             const SizedBox(height: 8),

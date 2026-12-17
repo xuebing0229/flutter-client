@@ -261,13 +261,7 @@ class _ImageThemePageState extends State<ImageThemePage> {
                 onSelectionChanged: (value) =>
                     widget.store.setImageBackgroundMode(value.first),
               ),
-              const SizedBox(height: 8),
-              Text(
-                mode.description,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
+
               const SizedBox(height: 18),
               Text(
                 '图片适配',
@@ -293,20 +287,13 @@ class _ImageThemePageState extends State<ImageThemePage> {
                 onSelectionChanged: (value) =>
                     widget.store.setImageFitMode(value.first),
               ),
-              const SizedBox(height: 8),
-              Text(
-                fitMode.description,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
+
               const SizedBox(height: 18),
               Card(
                 child: ListTile(
                   onTap: _pickFontColor,
                   leading: const Icon(Icons.format_color_text_rounded),
                   title: const Text('字体颜色'),
-                  subtitle: const Text('图片主题单独使用，不会改动彩色主题的文字颜色'),
                   trailing: Container(
                     width: 44,
                     height: 34,

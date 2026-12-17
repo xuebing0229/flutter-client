@@ -201,13 +201,7 @@ class GuildSettingsAppearanceCard extends StatelessWidget {
                 ),
                 const Divider(height: 24),
                 const Text('UI风格'),
-                const SizedBox(height: 6),
-                Text(
-                  '当前：${themeStore.style.label}',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
+
                 const SizedBox(height: 14),
                 _UiStyleSelector(store: themeStore),
                 const SizedBox(height: 8),
@@ -232,7 +226,6 @@ class GuildSettingsAppearanceCard extends StatelessWidget {
                     color: themeStore.imageFontColor,
                   ),
                   title: const Text('字体颜色'),
-                  subtitle: const Text('在图片主题页中单独设置'),
                   trailing: Container(
                     width: 42,
                     height: 30,
@@ -256,7 +249,6 @@ class GuildSettingsAppearanceCard extends StatelessWidget {
                     contentPadding: EdgeInsets.zero,
                     secondary: const Icon(Icons.auto_awesome_outlined),
                     title: const Text('抽象版'),
-                    subtitle: const Text('切换普通版与抽象版；首次进入抽象版会自动打开一次教程。'),
                     value: featureStore.abstractMode,
                     onChanged: (value) {
                       featureStore.setEnabled(
@@ -306,8 +298,7 @@ class GuildSettingsDataCard extends StatelessWidget {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.upload_file_rounded),
-              title: const Text('导出完整备份'),
-              subtitle: Text(exportSubtitle),
+              title: Row(children: [const Text('导出完整备份'), const SizedBox(width: 6), InlineHelpTooltip(message: exportSubtitle)]),
               trailing: exportBusy
                   ? const SizedBox.square(
                       dimension: 20,
@@ -320,8 +311,7 @@ class GuildSettingsDataCard extends StatelessWidget {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.download_for_offline_outlined),
-              title: const Text('导入完整备份'),
-              subtitle: Text(importSubtitle),
+              title: Row(children: [const Text('导入完整备份'), const SizedBox(width: 6), InlineHelpTooltip(message: importSubtitle)]),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: exportBusy ? null : onImport,
             ),

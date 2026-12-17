@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../../core/build/build_channel.dart';
 import '../../../core/user_error_message.dart';
 import '../../../core/account/account_store.dart';
 import '../../../core/desktop_pet/desktop_pet_service.dart';
@@ -241,14 +242,12 @@ class _SettingsPageState extends State<SettingsPage>
     final coreReady =
         notificationsEnabled && notificationChannelEnabled && exactAlarmGranted;
     final guidanceText = !loaded
-        ? '正在检查系统提醒状态…'
+        ? '正在检查'
         : !coreReady
-        ? '有系统权限尚未准备好，建议先按下面的状态逐项处理。'
-        : isAggressiveReminderVendor(_reminderDiagnostics)
-        ? '提醒链路本身正常。你的系统在手动划掉 App 后仍可能停止本地提醒，建议锁定最近任务并不要主动划掉。'
-        : batteryOptimizationIgnored
-        ? '本地提醒配置正常。'
-        : '提醒链路正常，但系统仍在对 App 做电池优化，可能导致后台提醒延迟。';
+        ? '权限未就绪'
+        : !batteryOptimizationIgnored
+        ? '后台提醒可能延迟'
+        : '提醒正常';
 
     return GuildSettingsSectionCard(
       title: '截稿提醒',
@@ -292,16 +291,18 @@ class _SettingsPageState extends State<SettingsPage>
           ),
           const SizedBox(height: 14),
           if (loaded) ...[
-            statusLine('通知权限', notificationsEnabled, '正常', '未开启'),
-            statusLine('提醒频道', notificationChannelEnabled, '正常', '被系统关闭'),
-            statusLine('精确闹钟', exactAlarmGranted, '可用', '不可用'),
-            statusLine('电池优化', batteryOptimizationIgnored, '已忽略限制', '仍受系统限制'),
+            if (!notificationsEnabled) statusLine('通知权限', false, '正常', '未开启'),
+            if (!notificationChannelEnabled) statusLine('提醒频道', false, '正常', '被系统关闭'),
+            if (!exactAlarmGranted) statusLine('精确闹钟', false, '可用', '不可用'),
+            if (!batteryOptimizationIgnored) statusLine('电池优化', false, '正常', '受限'),
           ],
           const SizedBox(height: 6),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
+              if (loaded && (!coreReady || !batteryOptimizationIgnored ||
+                  isAggressiveReminderVendor(_reminderDiagnostics)))
               OutlinedButton.icon(
                 onPressed: () => showReminderBackgroundGuide(
                   context: context,
@@ -311,13 +312,13 @@ class _SettingsPageState extends State<SettingsPage>
                 icon: const Icon(Icons.help_outline_rounded),
                 label: const Text('后台使用说明'),
               ),
-              if (!batteryOptimizationIgnored)
+              if (loaded && !batteryOptimizationIgnored)
                 OutlinedButton.icon(
                   onPressed: _openBatteryOptimizationSettings,
                   icon: const Icon(Icons.battery_saver_outlined),
                   label: const Text('电池优化设置'),
                 ),
-              if (!notificationChannelEnabled && loaded)
+              if (loaded && (!notificationsEnabled || !notificationChannelEnabled))
                 OutlinedButton.icon(
                   onPressed: _openNotificationSettings,
                   icon: const Icon(Icons.notifications_outlined),
@@ -332,11 +333,10 @@ class _SettingsPageState extends State<SettingsPage>
             ],
           ),
           const SizedBox(height: 8),
-          ExpansionTile(
+          if (isBetaBuild) ExpansionTile(
             tilePadding: EdgeInsets.zero,
             childrenPadding: EdgeInsets.zero,
             title: const Text('高级诊断'),
-            subtitle: const Text('只有提醒异常时才需要看这里'),
             children: [
               Align(
                 alignment: Alignment.centerLeft,
@@ -576,12 +576,10 @@ class _SettingsPageState extends State<SettingsPage>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('当前：$_currentVersion ($_currentBuild)'),
-                  const SizedBox(height: 6),
-                  Text(
-                    _latest == null
-                        ? '最新：尚未获取'
-                        : '最新：${_latest!.version} (${_latest!.build})',
-                  ),
+                  if (_latest != null) ...[
+                    const SizedBox(height: 6),
+                    Text('最新：${_latest!.version} (${_latest!.build})'),
+                  ],
                   const SizedBox(height: 10),
                   Text(
                     _status,
