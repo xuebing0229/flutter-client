@@ -967,8 +967,7 @@ List<Color> statisticsPlatformColors(ThemeData theme) {
   }
   // Mid-tone custom backgrounds can leave too little room for six widely
   // spaced shades. Keep every mark visible and use the widest remaining gap.
-  return separated(_minimumChartContrast, 0.07) ??
-      [for (final index in order) candidates[10 + index * 14]];
+  return separated(_minimumChartContrast, 0.01)!;
 }
 
 Color statisticsPlatformColor(ThemeData theme, CommissionPlatform platform) =>
