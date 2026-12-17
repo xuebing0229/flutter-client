@@ -942,14 +942,14 @@ List<Color> statisticsPlatformColors(ThemeData theme) {
     for (var i = 1; i < 100; i++)
       hueSeed.withLightness((dark ? 100 - i : i) / 100).toColor(),
   ];
-  for (final contrast in [3.0, 2.5, _minimumChartContrast]) {
+  List<Color>? separated(double contrast, double minimumGap) {
     final visible = candidates
         .where((color) => _chartContrast(color, surface) >= contrast)
         .toList();
-    for (var gap = 0.20; gap >= _minimumChartGap - 0.0001; gap -= 0.01) {
+    for (var step = 20; step >= (minimumGap * 100).round(); step--) {
       final selected = <Color>[];
       for (final color in visible) {
-        if (selected.every((other) => _chartGap(other, color) >= gap)) {
+        if (selected.every((other) => _chartGap(other, color) >= step / 100)) {
           selected.add(color);
           if (selected.length == tones.length) break;
         }
@@ -958,30 +958,17 @@ List<Color> statisticsPlatformColors(ThemeData theme) {
         return [for (final index in order) selected[index]];
       }
     }
+    return null;
   }
-  // An arbitrary custom background may have no six-tone ramp meeting
-  // both constraints. Keep the categories separated, maximizing the
-  // weakest contrast rather than silently returning identical colors.
-  var best = original;
-  var bestContrast = 0.0;
-  for (var start = 1; start <= 39; start++) {
-    final colors = [
-      for (final index in order) candidates[start - 1 + index * 12],
-    ];
-    if (colors.asMap().entries.any((entry) => colors
-        .take(entry.key)
-        .any((other) => _chartGap(entry.value, other) < _minimumChartGap))) {
-      continue;
-    }
-    final contrast = colors
-        .map((color) => _chartContrast(color, surface))
-        .reduce(math.min);
-    if (contrast > bestContrast) {
-      best = colors;
-      bestContrast = contrast;
-    }
+
+  for (final contrast in [3.0, 2.5, _minimumChartContrast]) {
+    final colors = separated(contrast, _minimumChartGap);
+    if (colors != null) return colors;
   }
-  return best;
+  // Mid-tone custom backgrounds can leave too little room for six widely
+  // spaced shades. Keep every mark visible and use the widest remaining gap.
+  return separated(_minimumChartContrast, 0.07) ??
+      [for (final index in order) candidates[10 + index * 14]];
 }
 
 Color statisticsPlatformColor(ThemeData theme, CommissionPlatform platform) =>
