@@ -1101,7 +1101,7 @@ class SyncthingAccountTransferClientSession implements AccountTransferClientSess
         _diagnostics.event('client.ack.timeout');
         throw const FormatException(
           '账号数据已经收到，但原设备没有完成最终确认。'
-          '请让原设备继续停留在“添加设备”页面后重试。',
+          '请确认原设备仍在连接中并保持联网后重试。',
         );
       }
 
@@ -1113,7 +1113,7 @@ class SyncthingAccountTransferClientSession implements AccountTransferClientSess
           'relayPayloadObserved': _relayReceiver.payloadObserved,
         });
         throw const FormatException(
-          '等待原设备确认超时。请确认两台设备都保持在设备加入页面并保持联网。',
+          '等待原设备确认超时。请确认两台设备仍在连接中并保持联网。',
         );
       }
 

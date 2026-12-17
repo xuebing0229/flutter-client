@@ -119,7 +119,7 @@ class AccountTransferRelayReceiver {
     }
     throw const FormatException(
       '账号数据已经通过备用连接收到，但原设备没有完成最终确认。'
-      '请让原设备继续停留在“添加设备”页面后重试。',
+      '请确认原设备仍在连接中并保持联网后重试。',
     );
   }
 
@@ -133,7 +133,7 @@ class AccountTransferRelayReceiver {
     }
     if (_closed) throw const FormatException('设备加入已取消。');
     throw const FormatException(
-      '等待原设备确认超时。请确认原设备仍停留在“添加设备”页面并保持联网。',
+      '等待原设备确认超时。请确认原设备仍在连接中并保持联网。',
     );
   }
 

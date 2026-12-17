@@ -233,7 +233,13 @@ class AccountShareConnection extends ChangeNotifier {
 
   Future<String> captureDiagnosticReport() async {
     final current = server;
-    return '${diagnostics ?? ''}\n${current == null ? '' : await current.captureDiagnosticReport()}';
+    var report = '';
+    if (current != null) {
+      try {
+        report = await current.captureDiagnosticReport().timeout(const Duration(seconds: 3));
+      } catch (_) {}
+    }
+    return '${diagnostics ?? ''}\n$report';
   }
 
   Future<void> stop({bool timedOut = false}) {
