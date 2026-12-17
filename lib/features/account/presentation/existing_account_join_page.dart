@@ -289,6 +289,7 @@ class _ReceiveAccountTransferPageState
 
   SyncthingAccountTransferClientSession? _session;
   AccountTransferStatus? _transferStatus;
+  String? _startupDiagnostics;
   String? _error;
   bool _finished = false;
   bool _folderReadyOnce = false;
@@ -302,7 +303,11 @@ class _ReceiveAccountTransferPageState
   Future<void> _start() async {
     SyncthingAccountTransferClientSession? session;
     try {
-      session = await _client.start(widget.descriptor);
+      session = await _client.start(widget.descriptor,
+        onDiagnostic: (report) {
+          _startupDiagnostics = report;
+        },
+      );
       if (!mounted) {
         await session.close();
         return;
@@ -337,7 +342,8 @@ class _ReceiveAccountTransferPageState
           settings: <String, dynamic>{
             ...backup.settings,
             'joinDeviceId': provisionalAppDeviceId,
-            'joinTransportId': session.response.receiverDeviceId,
+            if (!session.response.relayOnly)
+              'joinTransportId': session.response.receiverDeviceId,
           },
         ).encode(pretty: false);
       }
@@ -352,8 +358,10 @@ class _ReceiveAccountTransferPageState
       await session?.close();
       if (mounted) setState(() => _error = userErrorMessage(error));
     } catch (error) {
+      _startupDiagnostics = '${_startupDiagnostics ?? '冒险者公会设备加入诊断'}\nclient.error: $error';
       await session?.close();
-      if (mounted) setState(() => _error = userErrorMessage(error, action: '设备确认失败'));
+      if (mounted) setState(() => _error = userErrorMessage(error,
+        action: '设备确认失败', fallback: '设备加入初始化失败，请复制同步诊断。'));
     }
   }
 
@@ -365,7 +373,7 @@ class _ReceiveAccountTransferPageState
 
   Future<void> _copyDiagnostics() async {
     final session = _session;
-    if (session == null) {
+    if (session == null && _startupDiagnostics == null) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -375,7 +383,7 @@ class _ReceiveAccountTransferPageState
       );
       return;
     }
-    final report = await session.captureDiagnosticReport();
+    final report = session == null ? _startupDiagnostics! : await session.captureDiagnosticReport();
     await Clipboard.setData(ClipboardData(text: report));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -511,7 +519,7 @@ class _ReceiveAccountTransferPageState
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
-            onPressed: _session == null ? null : _copyDiagnostics,
+            onPressed: _session == null && _startupDiagnostics == null ? null : _copyDiagnostics,
             icon: const Icon(Icons.bug_report_outlined),
             label: const Text('复制本次加入同步诊断'),
           ),

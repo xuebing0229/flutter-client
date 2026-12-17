@@ -955,8 +955,14 @@ class SyncCoordinator extends ChangeNotifier {
       }
 
       final normalizedPlatform = platform.trim();
-      if (normalizedPlatform != 'web') {
-        throw const FormatException('当前设备需要使用正式同步通道加入。');
+      if (!const {'web', 'android', 'windows'}.contains(normalizedPlatform)) {
+        throw const FormatException('新设备平台无效。');
+      }
+      final account = accountStore.syncSnapshot;
+      if (account == null || account.accountId != accountId ||
+          account.isRevoked(deviceId) || account.isRevoked(appDeviceId) ||
+          appDeviceId == deviceId) {
+        throw const FormatException('当前账号或新设备身份无效。');
       }
 
       await accountStore.registerRelayOnlyDevice(
@@ -967,7 +973,7 @@ class SyncCoordinator extends ChangeNotifier {
 
       // Persist the browser device into the same account state graph before
       // acknowledging bootstrap. HomePage's existing PublicPeerSyncService
-      // will then discover platform=web and start normal encrypted CF sync.
+      // will then discover the new peer and start normal encrypted CF sync.
       await _syncAccountState();
       if (_transportPrepared) {
         try {

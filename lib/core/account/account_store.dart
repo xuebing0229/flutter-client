@@ -581,7 +581,7 @@ class AccountStore extends AccountSessionController {
     if (normalizedAppDeviceId.length < 16 ||
         normalizedName.isEmpty ||
         normalizedPlatform.isEmpty) {
-      throw const FormatException('网页设备信息不完整。');
+      throw const FormatException('新设备信息不完整。');
     }
 
     final record = selectedRecord;

@@ -39,6 +39,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
   SyncthingAccountTransferServer? _server;
   Timer? _pollTimer;
   String? _error;
+  String? _startupDiagnostics;
   bool _transferred = false;
   bool _receiverConfirmed = false;
   bool _usingRelayFallback = false;
@@ -124,6 +125,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
       final payload = await widget.buildTransferPackage();
       final server = await SyncthingAccountTransferServer.start(
         payload: payload,
+        onDiagnostic: (report) => _startupDiagnostics = report,
       );
       if (!mounted) {
         await server.close();
@@ -279,21 +281,28 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
       // relay-only peers and immediately fall into the existing CF web sync.
       final platform = server.acceptedReceiverPlatform?.trim();
       final appDeviceId = server.acceptedReceiverAppDeviceId?.trim();
-      if (platform == 'web') {
-        if (appDeviceId == null || appDeviceId.length < 16) {
-          throw StateError('网页设备身份尚未确认。');
+      var usedRelay = platform == 'web' ||
+          isAccountTransferRelayIdentity(deviceId);
+      if (!usedRelay) {
+        try {
+          await widget.syncCoordinator.bootstrapPeerTransport(
+            deviceId: deviceId, name: deviceName,
+            appDeviceId: appDeviceId, platform: platform,
+          );
+        } catch (error) {
+          // Only modern authenticated responses have an application identity
+          // that can be committed without a transport binding.
+          if (appDeviceId == null || platform == null) rethrow;
+          server.recordNativeFinalizationFailure(error);
+          usedRelay = true;
+        }
+      }
+      if (usedRelay) {
+        if (appDeviceId == null || appDeviceId.length < 16 || platform == null) {
+          throw StateError('新设备身份尚未确认。');
         }
         await widget.syncCoordinator.bootstrapRelayPeer(
-          appDeviceId: appDeviceId,
-          name: deviceName,
-          platform: platform!,
-        );
-      } else {
-        await widget.syncCoordinator.bootstrapPeerTransport(
-          deviceId: deviceId,
-          name: deviceName,
-          appDeviceId: appDeviceId,
-          platform: platform,
+          appDeviceId: appDeviceId, name: deviceName, platform: platform,
         );
       }
       await server.completeTransfer();
@@ -303,8 +312,8 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
           _transferred = true;
         });
         _message(
-          platform == 'web'
-              ? '账号信息已确认，网页设备可以继续登录并通过在线同步保持更新。'
+          usedRelay
+              ? '账号信息已确认，新设备可以继续登录并通过备用连接保持同步。'
               : '账号信息与正式同步通道都已确认，新设备可以继续登录。',
         );
       }
@@ -363,11 +372,11 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
 
   Future<void> _copyDiagnostics() async {
     final server = _server;
-    if (server == null) {
+    if (server == null && _startupDiagnostics == null) {
       _message('同步诊断还没准备好');
       return;
     }
-    final report = await server.captureDiagnosticReport();
+    final report = server == null ? _startupDiagnostics! : await server.captureDiagnosticReport();
     await Clipboard.setData(ClipboardData(text: report));
     if (mounted) _message('原设备同步诊断已复制');
   }
@@ -636,7 +645,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
               ),
               const SizedBox(height: 12),
               OutlinedButton.icon(
-                onPressed: server == null ? null : _copyDiagnostics,
+                onPressed: server == null && _startupDiagnostics == null ? null : _copyDiagnostics,
                 icon: const Icon(Icons.bug_report_outlined),
                 label: const Text('复制本次加入同步诊断'),
               ),

@@ -17,6 +17,8 @@ class AccountTransferDescriptor {
   final String sourceDeviceId;
   final String folderId;
 
+  bool get relayOnly => isAccountTransferRelayIdentity(sourceDeviceId);
+
   String encode() {
     if (decodeAccountTransferKey(encryptionKey) == null) {
       throw StateError('设备加入二维码必须包含有效的加密密钥。');
@@ -90,6 +92,10 @@ class AccountTransferResponseCode {
   final String? receiverAppDeviceId;
   final String? receiverPlatform;
   final String? bindingProof;
+
+  bool get relayOnly => receiverPlatform == 'web' ||
+      (isAccountTransferRelayIdentity(receiverDeviceId) &&
+       receiverDeviceId == receiverAppDeviceId);
 
   static Future<AccountTransferResponseCode> create({
     required AccountTransferDescriptor descriptor,
@@ -508,6 +514,9 @@ bool _validBootstrapFolderId(String value) {
     r'^artist-workbench-bootstrap-[A-Za-z0-9_-]{20,}$',
   ).hasMatch(value);
 }
+
+bool isAccountTransferRelayIdentity(String value) =>
+    value.startsWith('relay-') && value.length >= 20;
 
 String randomAccountTransferToken() {
   final random = Random.secure();

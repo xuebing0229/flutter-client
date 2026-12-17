@@ -57,6 +57,36 @@ void main() {
   });
 
 
+  test('native bootstrap preparation failures allow independent relay identity', () async {
+    final failures = <Object>[];
+    for (final prepare in <Future<bool> Function()>[
+      () async => false,
+      () async => throw StateError('native core failed'),
+      () async => true,
+    ]) {
+      expect(await prepareAccountTransferNativeIdentity(
+        prepare: prepare, readIdentity: () async => null,
+        onFailure: failures.add,
+      ), isNull);
+    }
+    expect(failures, hasLength(3));
+    expect(await prepareAccountTransferNativeIdentity(
+      prepare: () async => true,
+      readIdentity: () async => descriptor.sourceDeviceId,
+      onFailure: failures.add,
+    ), descriptor.sourceDeviceId);
+    final id = 'relay-${randomAccountTransferToken()}';
+    final response = await AccountTransferResponseCode.create(
+      descriptor: descriptor, receiverDeviceId: id, receiverName: '电脑',
+      receiverAppDeviceId: id, receiverPlatform: 'windows',
+    );
+    final decoded = AccountTransferResponseCode.decode(response.encode());
+    expect(decoded.relayOnly, isTrue);
+    expect(decoded.receiverPlatform, 'windows');
+    expect(await decoded.verifies(descriptor), isTrue);
+    expect(isAccountTransferRelayIdentity(descriptor.sourceDeviceId), isFalse);
+  });
+
   test('Android background service start rejection is retryable', () {
     expect(
       isDeferredSyncthingBackgroundStartError(

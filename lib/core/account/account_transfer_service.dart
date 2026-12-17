@@ -67,6 +67,26 @@ class _AccountTransferDiagnostics {
   }
 }
 
+Future<String?> prepareAccountTransferNativeIdentity({
+  required Future<bool> Function() prepare,
+  required Future<String?> Function() readIdentity,
+  required void Function(Object) onFailure,
+}) async {
+  try {
+    if (!await prepare()) {
+      throw StateError('临时同步目录尚未准备好。');
+    }
+    final id = (await readIdentity())?.trim();
+    if (id == null || id.length < 20 || isAccountTransferRelayIdentity(id)) {
+      throw const FormatException('无法读取本机同步设备身份。');
+    }
+    return id;
+  } catch (error) {
+    onFailure(error);
+    return null;
+  }
+}
+
 class SyncthingAccountTransferServer {
   SyncthingAccountTransferServer._({
     required this.descriptor,
@@ -122,6 +142,10 @@ class SyncthingAccountTransferServer {
   String? get acceptedReceiverPlatform => _acceptedReceiverPlatform;
   String get diagnosticReport => _diagnostics.report();
 
+  void recordNativeFinalizationFailure(Object error) {
+    _diagnostics.event('server.nativeFinalization.error', {'error': '$error'});
+  }
+
   Future<String> captureDiagnosticReport() async {
     try {
       final status = await _bridge.statusFolder(descriptor.folderId);
@@ -142,12 +166,9 @@ class SyncthingAccountTransferServer {
   static Future<SyncthingAccountTransferServer> start({
     required String payload,
     void Function()? onTransferred,
+    void Function(String)? onDiagnostic,
   }) async {
     const bridge = EmbeddedSyncthingBridge();
-    if (!bridge.supported) {
-      throw StateError('当前平台不支持无局域网设备加入。');
-    }
-
     final token = randomAccountTransferToken();
     final folderId = 'artist-workbench-bootstrap-$token';
     final diagnostics = _AccountTransferDiagnostics(role: 'source');
@@ -161,8 +182,6 @@ class SyncthingAccountTransferServer {
       '${support.path}${Platform.pathSeparator}account-bootstrap'
       '${Platform.pathSeparator}$folderId',
     );
-    await folder.create(recursive: true);
-
     try {
       final keyBytes = randomAccountTransferBytes(32);
       final payloadFile = File(
@@ -175,39 +194,34 @@ class SyncthingAccountTransferServer {
         '${folder.path}${Platform.pathSeparator}transfer.ack',
       );
 
-      // Configure the bootstrap folder before creating the payload. If the
-      // payload already exists before Syncthing starts watching this folder,
-      // some Android runs can keep an empty index until a later rescan. The
-      // receiver then connects successfully but waits forever for transfer.json.
-      await bridge.prepareFolder(
-        folderId: folderId,
-        label: '临时账号加入',
-        folderPath: folder.path,
-        force: true,
+      final encryptedPayload = await encryptAccountTransferPayload(payload, keyBytes);
+      final nativeId = await prepareAccountTransferNativeIdentity(
+        prepare: () async {
+          if (!bridge.supported) return false;
+          await folder.create(recursive: true);
+          final ready = await bridge.prepareFolder(
+            folderId: folderId, label: '临时账号加入',
+            folderPath: folder.path, force: true,
+          );
+          if (!ready) return false;
+          await payloadFile.writeAsString(encryptedPayload, flush: true);
+          await bridge.requestScanFolder(folderId);
+          return true;
+        },
+        readIdentity: () async {
+          final status = await bridge.statusFolder(folderId);
+          diagnostics.status('server.initialStatus', status,
+            folderId: folderId, force: true);
+          return status.deviceId;
+        },
+        onFailure: (error) => diagnostics.event('server.nativeBootstrap.error',
+          {'error': '$error'}),
       );
-      diagnostics.event('server.prepareFolder.ok');
-      final encryptedPayload = await encryptAccountTransferPayload(
-        payload,
-        keyBytes,
-      );
-      await payloadFile.writeAsString(
-        encryptedPayload,
-        flush: true,
-      );
-      await bridge.requestScanFolder(folderId);
-      diagnostics.event('server.initialScan.ok');
-
-      final status = await bridge.statusFolder(folderId);
-      diagnostics.status(
-        'server.initialStatus',
-        status,
-        folderId: folderId,
-        force: true,
-      );
-      final sourceDeviceId = status.deviceId?.trim();
-      if (sourceDeviceId == null || sourceDeviceId.length < 20) {
-        throw StateError('无法读取本机同步设备身份。');
+      final sourceDeviceId = nativeId ?? 'relay-$token';
+      if (nativeId == null) {
+        diagnostics.event('server.relayOnly');
       }
+      onDiagnostic?.call(diagnostics.report());
 
       return SyncthingAccountTransferServer._(
         descriptor: AccountTransferDescriptor(
@@ -224,7 +238,9 @@ class SyncthingAccountTransferServer {
         diagnostics: diagnostics,
         onTransferred: onTransferred,
       );
-    } catch (_) {
+    } catch (error) {
+      diagnostics.event('server.start.error', {'error': '$error'});
+      onDiagnostic?.call(diagnostics.report());
       await _cleanupBootstrapFolder(bridge, folderId, folder);
       rethrow;
     }
@@ -264,14 +280,14 @@ class SyncthingAccountTransferServer {
     // the app-device ID as the temporary relay address, so skip the native
     // handshake entirely and enter the same encrypted Cloudflare fallback that
     // native clients use when Syncthing cannot bootstrap in time.
-    if (response.receiverPlatform?.trim() == 'web') {
-      _diagnostics.event('server.webBootstrap.relayOnly', <String, Object?>{
+    if (descriptor.relayOnly || response.relayOnly) {
+      _diagnostics.event('server.bootstrap.relayOnly', <String, Object?>{
         'receiverDeviceId': response.receiverDeviceId,
         'receiverAppDeviceId': response.receiverAppDeviceId,
       });
       if (!await _activateRelayFallback(response)) {
         throw const FormatException(
-          '网页设备已确认，但备用连接暂时不可用，请保持两端联网后重试。',
+          '新设备已确认，但备用连接暂时不可用，请保持两端联网后重试。',
         );
       }
       return;
@@ -448,6 +464,7 @@ class SyncthingAccountTransferServer {
   Future<void> poll() async {
     if (_closed || _transferred) return;
 
+    if (!descriptor.relayOnly && _acceptedResponse?.relayOnly != true) {
     try {
       final status = await _bridge.statusFolder(descriptor.folderId);
       _diagnostics.status(
@@ -469,8 +486,11 @@ class SyncthingAccountTransferServer {
           'error': '$error',
           'relayFallbackActive': _relayFallbackActive,
         });
-        if (!_relayFallbackActive) rethrow;
+        if (!_relayFallbackActive && _acceptedResponse != null) {
+          await _activateRelayFallback(_acceptedResponse!);
+        }
       }
+    }
     }
 
     final acceptedResponse = _acceptedResponse;
@@ -498,7 +518,8 @@ class SyncthingAccountTransferServer {
       }
     }
 
-    if (!_receiverFinished && await _doneFile.exists()) {
+    if (!descriptor.relayOnly && _acceptedResponse?.relayOnly != true &&
+        !_receiverFinished && await _doneFile.exists()) {
       _receiverFinished = true;
       _diagnostics.event('server.receiverFinished.detected');
     }
@@ -515,6 +536,7 @@ class SyncthingAccountTransferServer {
     }
 
     _diagnostics.event('server.completeTransfer.begin');
+    if (!descriptor.relayOnly && _acceptedResponse?.relayOnly != true) {
     try {
       await _ackFile.writeAsString('ack', flush: true);
       _diagnostics.event('server.ackFile.write.ok');
@@ -525,7 +547,9 @@ class SyncthingAccountTransferServer {
         'error': '$error',
         'relayFallbackActive': _relayFallbackActive,
       });
-      if (!_relayFallbackActive) rethrow;
+      if (!_relayFallbackActive &&
+          !await _activateRelayFallback(_acceptedResponse!)) rethrow;
+    }
     }
 
     if (_relayFallbackActive) {
@@ -574,6 +598,8 @@ class SyncthingAccountTransferServer {
     try {
       await _bridge.removeFolderById(descriptor.folderId);
       _diagnostics.event('server.close.removeFolder.ok');
+    } catch (error) {
+      _diagnostics.event('server.close.removeFolder.error', {'error': '$error'});
     } finally {
       try {
         if (await _payloadFile.exists()) await _payloadFile.delete();
@@ -589,12 +615,10 @@ class SyncthingAccountTransferClient {
   const SyncthingAccountTransferClient();
 
   Future<SyncthingAccountTransferClientSession> start(
-    AccountTransferDescriptor descriptor,
-  ) async {
+    AccountTransferDescriptor descriptor, {
+    void Function(String)? onDiagnostic,
+  }) async {
     const bridge = EmbeddedSyncthingBridge();
-    if (!bridge.supported) {
-      throw const FormatException('当前平台不支持无局域网设备加入。');
-    }
 
     final diagnostics = _AccountTransferDiagnostics(role: 'receiver');
     diagnostics.event('client.start', <String, Object?>{
@@ -608,7 +632,6 @@ class SyncthingAccountTransferClient {
       '${support.path}${Platform.pathSeparator}account-bootstrap'
       '${Platform.pathSeparator}${descriptor.folderId}',
     );
-    await folder.create(recursive: true);
     try {
       final payloadFile = File(
         '${folder.path}${Platform.pathSeparator}transfer.json',
@@ -620,27 +643,30 @@ class SyncthingAccountTransferClient {
         '${folder.path}${Platform.pathSeparator}transfer.ack',
       );
 
-      await bridge.prepareFolder(
-        folderId: descriptor.folderId,
-        label: '临时账号加入',
-        folderPath: folder.path,
-        force: true,
-      );
-      diagnostics.event('client.prepareFolder.ok');
-      final status = await bridge.statusFolder(descriptor.folderId);
-      diagnostics.status(
-        'client.initialStatus',
-        status,
-        folderId: descriptor.folderId,
-        force: true,
-      );
-      final receiverDeviceId = status.deviceId?.trim();
-      if (receiverDeviceId == null || receiverDeviceId.length < 20) {
-        throw const FormatException('无法读取新设备的同步身份。');
-      }
-
       final device = await DeviceDescriptor.current();
-      final provisionalAppDeviceId = randomAccountTransferToken();
+      final token = randomAccountTransferToken();
+      final nativeId = descriptor.relayOnly ? null :
+          await prepareAccountTransferNativeIdentity(
+        prepare: () async {
+          if (!bridge.supported) return false;
+          await folder.create(recursive: true);
+          return bridge.prepareFolder(
+            folderId: descriptor.folderId, label: '临时账号加入',
+            folderPath: folder.path, force: true,
+          );
+        },
+        readIdentity: () async {
+          final status = await bridge.statusFolder(descriptor.folderId);
+          diagnostics.status('client.initialStatus', status,
+            folderId: descriptor.folderId, force: true);
+          return status.deviceId;
+        },
+        onFailure: (error) => diagnostics.event('client.nativeBootstrap.error',
+          {'error': '$error'}),
+      );
+      final provisionalAppDeviceId = nativeId == null ? 'relay-$token' : token;
+      final receiverDeviceId = nativeId ?? provisionalAppDeviceId;
+      if (nativeId == null) diagnostics.event('client.relayOnly');
       final response = await AccountTransferResponseCode.create(
         descriptor: descriptor,
         receiverDeviceId: receiverDeviceId,
@@ -666,6 +692,14 @@ class SyncthingAccountTransferClient {
         diagnostics: diagnostics,
       );
       final relayReady = await session._startRelayListener();
+      if (response.relayOnly) {
+        if (!relayReady) {
+          await session.close();
+          throw const FormatException('本机同步核心与备用连接均无法启动，请检查网络后重试。');
+        }
+        onDiagnostic?.call(diagnostics.report());
+        return session;
+      }
 
       diagnostics.event('client.pairSource.begin', <String, Object?>{
         'sourceDeviceId': descriptor.sourceDeviceId,
@@ -696,8 +730,11 @@ class SyncthingAccountTransferClient {
         }
       }
 
+      onDiagnostic?.call(diagnostics.report());
       return session;
-    } catch (_) {
+    } catch (error) {
+      diagnostics.event('client.start.error', {'error': '$error'});
+      onDiagnostic?.call(diagnostics.report());
       await _cleanupBootstrapFolder(bridge, descriptor.folderId, folder);
       rethrow;
     }
@@ -869,6 +906,9 @@ class SyncthingAccountTransferClientSession {
     Duration timeout = const Duration(minutes: 5),
     void Function(AccountTransferStatus status)? onStatus,
   }) async {
+    if (response.relayOnly) {
+      return _relayReceiver.receive(timeout: timeout);
+    }
     final overallDeadline = DateTime.now().add(timeout);
     DateTime? folderHandshakeDeadline;
     DateTime? payloadDeadline;
@@ -1112,6 +1152,8 @@ class SyncthingAccountTransferClientSession {
     try {
       await _bridge.removeFolderById(descriptor.folderId);
       _diagnostics.event('client.close.removeFolder.ok');
+    } catch (error) {
+      _diagnostics.event('client.close.removeFolder.error', {'error': '$error'});
     } finally {
       try {
         if (await _folder.exists()) await _folder.delete(recursive: true);
