@@ -29,7 +29,7 @@ class GuildPairingCodeCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '无法扫码时，在原设备「账号与设备 → 添加设备」里复制配对码并保持该页面打开。'
+                    '无法扫码时，在原设备「账号与设备 → 添加设备」里复制配对码。'
                     '粘贴后本机会生成一枚回应码，需要再填回原设备确认。',
                     style: TextStyle(color: colors.onSurfaceVariant),
                   ),
@@ -67,7 +67,7 @@ class GuildPairingCodeCard extends StatelessWidget {
                     width: double.infinity,
                     child: FilledButton.tonal(
                       onPressed: busy ? null : onJoin,
-                      child: const Text('使用配对码加入'),
+                      child: const Text('开始连接'),
                     ),
                   ),
                 ],
@@ -241,4 +241,44 @@ Future<void> copyPairingResponse(
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
   );
+}
+
+class GuildConnectionStatus extends StatelessWidget {
+  const GuildConnectionStatus({
+    required this.status, this.onStart, this.onStop, super.key,
+  });
+
+  final String status;
+  final VoidCallback? onStart;
+  final VoidCallback? onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surface,
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('连接状态：$status',
+              style: Theme.of(context).textTheme.titleMedium),
+            if (onStart != null || onStop != null) ...[
+              const SizedBox(height: 12),
+              if (onStart != null)
+                FilledButton.tonal(
+                  onPressed: onStart, child: const Text('开始连接'),
+                ),
+              if (onStop != null)
+                OutlinedButton(
+                  onPressed: onStop, child: const Text('停止连接'),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/account/account_store.dart';
+import '../../../core/account/account_share_connection.dart';
 import '../../../core/sync/sync_coordinator.dart';
 import '../../shared/presentation/spotlight_guide.dart';
 import 'guild_account_page.dart';
@@ -9,7 +10,7 @@ import 'share_account_device_page.dart';
 class AccountPage extends StatelessWidget {
   const AccountPage({
     required this.store,
-    required this.buildTransferPackage,
+    required this.shareConnection,
     required this.syncCoordinator,
     required this.onBeforeSignOut,
     required this.onRevokeDevice,
@@ -18,7 +19,7 @@ class AccountPage extends StatelessWidget {
   });
 
   final AccountStore store;
-  final Future<String> Function() buildTransferPackage;
+  final AccountShareConnection shareConnection;
   final SyncCoordinator syncCoordinator;
   final Future<void> Function() onBeforeSignOut;
   final Future<void> Function(String deviceId) onRevokeDevice;
@@ -42,7 +43,7 @@ class AccountPage extends StatelessWidget {
     onBeforeSignOut: onBeforeSignOut,
     returnToAccounts: store.returnToAccountChooser,
     buildAddDevicePage: (_) => ShareAccountDevicePage(
-      buildTransferPackage: buildTransferPackage, syncCoordinator: syncCoordinator),
+      connection: shareConnection, syncCoordinator: syncCoordinator),
     guideTargets: guideTargets,
   );
 }

@@ -7,6 +7,7 @@ import '../../../core/theme/guild_layered_material.dart';
 import '../../../app/app_theme.dart';
 import '../../../core/account/account_models.dart';
 import '../../../core/account/account_store.dart';
+import '../../../core/account/account_share_connection.dart';
 import '../../../core/changelog/adventurer_news.dart';
 import '../../../core/cloud_sync/public_peer_sync_factory.dart';
 import '../../../core/cloud_sync/workspace_peer_sync_session.dart';
@@ -117,6 +118,8 @@ class _HomePageState extends State<HomePage>
   final DesktopPetService _desktopPetService = DesktopPetService();
   late final DesktopPetAccountSync _desktopPetAccountSync;
   late final SyncCoordinator _syncCoordinator;
+  late final AccountShareConnection _shareConnection;
+  bool _shareKeptAlive = false;
   late final NativeSyncCoordinatorViewAdapter _syncCoordinatorView;
   final _peerSession = WorkspacePeerSyncSession();
   PublicPeerSyncService? get _publicPeerSync => _peerSession.service;
@@ -182,6 +185,11 @@ class _HomePageState extends State<HomePage>
       captureSettings: _captureSyncSettings,
       applySettings: _applySyncSettings,
     );
+    _shareConnection = AccountShareConnection(
+      coordinator: _syncCoordinator,
+      buildTransferPackage: () => _buildAccountTransferPackage(widget.accountStore),
+    );
+    _shareConnection.addListener(_onShareConnectionChanged);
     _syncCoordinator.addListener(_onSyncCoordinatorChanged);
     _syncCoordinatorView = NativeSyncCoordinatorViewAdapter(_syncCoordinator);
 
@@ -1041,12 +1049,25 @@ class _HomePageState extends State<HomePage>
   // background transition must never stop transport after a new resume.
   int _syncLifecycleGeneration = 0;
 
+  void _onShareConnectionChanged() {
+    final keepAlive = _shareConnection.keepsTransportAlive;
+    if (_shareKeptAlive == keepAlive) return;
+    _shareKeptAlive = keepAlive;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (!keepAlive && Platform.isAndroid && !_leavingAccount &&
+        (lifecycle == AppLifecycleState.paused ||
+         lifecycle == AppLifecycleState.hidden)) {
+      unawaited(_leaveForegroundSync(++_syncLifecycleGeneration));
+    }
+  }
+
   Future<void> _leaveForegroundSync(int generation) async {
     _saveDebounce?.cancel();
     try {
       await _flushSyncThenPersist();
     } finally {
-      if (mounted && generation == _syncLifecycleGeneration) {
+      if (mounted && generation == _syncLifecycleGeneration &&
+          !_shareConnection.keepsTransportAlive) {
         await _syncCoordinator.deactivateTransportForBackground();
       }
     }
@@ -1097,6 +1118,7 @@ class _HomePageState extends State<HomePage>
 
   Future<void> _prepareForSignOut() async {
     _leavingAccount = true;
+    await _shareConnection.stop();
     _saveDebounce?.cancel();
     _reminderDebounce?.cancel();
     _focusPersistenceHeartbeat?.cancel();
@@ -1159,6 +1181,8 @@ class _HomePageState extends State<HomePage>
     _peerSession.dispose();
     disposeWorkspaceDesktopNavigation();
     _desktopPetService.dispose();
+    _shareConnection.removeListener(_onShareConnectionChanged);
+    _shareConnection.dispose();
     _syncCoordinator.dispose();
     _orderStore.dispose();
     _productStore.dispose();
@@ -1256,8 +1280,7 @@ class _HomePageState extends State<HomePage>
       AppToolMenu.feedbackTool => const FeedbackPage(),
       AppToolMenu.accountTool => AccountPage(
           store: widget.accountStore,
-          buildTransferPackage: () =>
-              _buildAccountTransferPackage(widget.accountStore),
+          shareConnection: _shareConnection,
           syncCoordinator: _syncCoordinator,
           onBeforeSignOut: _prepareForSignOut,
           onRevokeDevice: _syncCoordinator.revokeDevice,

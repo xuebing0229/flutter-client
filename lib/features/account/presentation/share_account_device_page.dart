@@ -9,6 +9,9 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/account/account_models.dart';
+import '../../../core/account/account_share_connection.dart';
+import '../../../core/build/build_channel.dart';
+import 'account_pairing_widgets.dart';
 import '../../../core/account/account_transfer_service.dart';
 import '../../../core/account/qr_image_decoder.dart';
 import '../../../core/portability/data_portability_file_bridge.dart';
@@ -18,12 +21,12 @@ import '../../shared/presentation/workspace_stats_card.dart';
 
 class ShareAccountDevicePage extends StatefulWidget {
   const ShareAccountDevicePage({
-    required this.buildTransferPackage,
+    required this.connection,
     required this.syncCoordinator,
     super.key,
   });
 
-  final Future<String> Function() buildTransferPackage;
+  final AccountShareConnection connection;
   final SyncCoordinator syncCoordinator;
 
   @override
@@ -36,17 +39,13 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
 
   final TextEditingController _responseCodeController = TextEditingController();
 
-  SyncthingAccountTransferServer? _server;
-  Timer? _pollTimer;
-  String? _error;
-  String? _startupDiagnostics;
-  bool _transferred = false;
-  bool _receiverConfirmed = false;
-  bool _usingRelayFallback = false;
-  bool _responseBusy = false;
+  AccountShareConnection get _connection => widget.connection;
+  SyncthingAccountTransferServer? get _server => _connection.server;
+  String? get _error => _connection.error;
+  bool get _transferred => _connection.completed;
+  bool get _receiverConfirmed => _connection.receiverConfirmed;
+  bool get _responseBusy => _connection.responseBusy;
   bool _pairingBusy = false;
-  bool _pollBusy = false;
-  bool _finalizingPermanentPeer = false;
   bool _loadingRevokedResidue = true;
   bool _cleaningRevokedResidue = false;
   List<AccountDevice> _unacknowledgedRevokedDevices = const <AccountDevice>[];
@@ -55,7 +54,11 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
   void initState() {
     super.initState();
     unawaited(_loadRevokedResidue());
-    unawaited(_start());
+    _connection.addListener(_onConnectionChanged);
+  }
+
+  void _onConnectionChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadRevokedResidue() async {
@@ -110,61 +113,6 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
     }
   }
 
-  Future<void> _start() async {
-    if (widget.syncCoordinator.syncPaused) {
-      if (mounted) {
-        setState(() => _error = '同步已暂停，请先恢复同步后再添加设备。');
-      }
-      return;
-    }
-    try {
-      try {
-        await widget.syncCoordinator.activateTransport();
-      } catch (error) {
-        _startupDiagnostics = '原设备同步核心启动失败：$error';
-      }
-      if (widget.syncCoordinator.syncPaused) {
-        throw StateError('同步已暂停，请先恢复同步后再添加设备。');
-      }
-      final payload = await widget.buildTransferPackage();
-      final server = await SyncthingAccountTransferServer.start(
-        payload: payload,
-        onDiagnostic: (report) => _startupDiagnostics = report,
-      );
-      if (!mounted) {
-        await server.close();
-        return;
-      }
-      setState(() => _server = server);
-      _pollTimer?.cancel();
-      _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
-        unawaited(_pollServer(server));
-      });
-    } catch (error) {
-      _startupDiagnostics = '${_startupDiagnostics ?? '冒险者公会设备加入诊断'}\nserver.start.error: $error';
-      if (mounted) setState(() => _error = userErrorMessage(error,
-        fallback: '设备加入初始化失败，请复制同步诊断。'));
-    }
-  }
-
-  Future<void> _restart() async {
-    await _server?.close();
-    _pollTimer?.cancel();
-    if (!mounted) return;
-    setState(() {
-      _server = null;
-      _error = null;
-      _startupDiagnostics = null;
-      _transferred = false;
-      _receiverConfirmed = false;
-      _usingRelayFallback = false;
-      _pollBusy = false;
-      _finalizingPermanentPeer = false;
-      _responseCodeController.clear();
-    });
-    await _start();
-  }
-
   Future<String?> _scanOrPickCode() async {
     if (Platform.isWindows) {
       final path = await _fileBridge.pickQrImage();
@@ -204,130 +152,8 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
   }
 
   Future<void> _acceptResponseFromSource(String source) async {
-    if (_responseBusy || _transferred) return;
-    if (widget.syncCoordinator.syncPaused) {
-      _message('同步已暂停，请先恢复同步后再确认新设备。');
-      return;
-    }
-    final server = _server;
-    if (server == null) {
-      _message('添加设备通道还在准备，请稍后再试');
-      return;
-    }
-
-    setState(() => _responseBusy = true);
-    try {
-      final response = AccountTransferResponseCode.decode(source);
-      await server.acceptResponse(response);
-
-      if (!mounted) return;
-      setState(() {
-        _receiverConfirmed = true;
-        _usingRelayFallback = server.relayFallbackActive;
-        _responseCodeController.clear();
-      });
-      _message(
-        server.relayFallbackActive
-            ? '新设备已确认，原连接未能及时完成，已自动使用备用连接传输账号信息。'
-            : '新设备已确认，正在传输账号信息。请继续保持本页打开直到显示完成。',
-      );
-    } on FormatException catch (error) {
-      if (mounted) _message(userErrorMessage(error));
-    } catch (error) {
-      if (mounted) _message(userErrorMessage(error, action: '确认新设备失败'));
-    } finally {
-      if (mounted) setState(() => _responseBusy = false);
-    }
-  }
-
-  Future<void> _pollServer(SyncthingAccountTransferServer server) async {
-    if (_pollBusy || !mounted || !identical(_server, server)) return;
-    _pollBusy = true;
-    try {
-      await server.poll();
-      if (mounted &&
-          identical(_server, server) &&
-          server.relayFallbackActive &&
-          !_usingRelayFallback) {
-        setState(() => _usingRelayFallback = true);
-        _message('原连接未能及时传完账号信息，已自动切换备用连接。');
-      }
-      if (server.receiverFinished &&
-          !server.transferred &&
-          !_finalizingPermanentPeer) {
-        await _finalizePermanentPeer(server);
-      }
-      if (mounted &&
-          identical(_server, server) &&
-          server.transferred != _transferred) {
-        setState(() => _transferred = server.transferred);
-      }
-    } catch (error) {
-      if (mounted && identical(_server, server)) {
-        setState(() => _error = userErrorMessage(error, action: '完成设备加入失败'));
-      }
-    } finally {
-      _pollBusy = false;
-    }
-  }
-
-  Future<void> _finalizePermanentPeer(
-    SyncthingAccountTransferServer server,
-  ) async {
-    final deviceId = server.acceptedReceiverDeviceId;
-    final deviceName = server.acceptedReceiverName;
-    if (deviceId == null || deviceName == null) {
-      throw StateError('新设备身份尚未确认。');
-    }
-
-    _finalizingPermanentPeer = true;
-    try {
-      // Only after the receiver proves it actually received the encrypted
-      // bootstrap payload do we commit its permanent device identity. Native
-      // devices keep the Syncthing transport; browsers are registered as
-      // relay-only peers and immediately fall into the existing CF web sync.
-      final platform = server.acceptedReceiverPlatform?.trim();
-      final appDeviceId = server.acceptedReceiverAppDeviceId?.trim();
-      var usedRelay = platform == 'web' ||
-          isAccountTransferRelayIdentity(deviceId) ||
-          server.relayFallbackActive;
-      if (!usedRelay) {
-        try {
-          await widget.syncCoordinator.bootstrapPeerTransport(
-            deviceId: deviceId, name: deviceName,
-            appDeviceId: appDeviceId, platform: platform,
-          );
-        } catch (error) {
-          // Only modern authenticated responses have an application identity
-          // that can be committed without a transport binding.
-          if (appDeviceId == null || platform == null) rethrow;
-          server.recordNativeFinalizationFailure(error);
-          usedRelay = true;
-        }
-      }
-      if (usedRelay) {
-        if (appDeviceId == null || appDeviceId.length < 16 || platform == null) {
-          throw StateError('新设备身份尚未确认。');
-        }
-        await widget.syncCoordinator.bootstrapRelayPeer(
-          appDeviceId: appDeviceId, name: deviceName, platform: platform,
-        );
-      }
-      await server.completeTransfer();
-      if (mounted && identical(_server, server)) {
-        setState(() {
-          _error = null;
-          _transferred = true;
-        });
-        _message(
-          usedRelay
-              ? '账号信息已确认，新设备可以继续登录并通过备用连接保持同步。'
-              : '账号信息与正式同步通道都已确认，新设备可以继续登录。',
-        );
-      }
-    } finally {
-      _finalizingPermanentPeer = false;
-    }
+    await _connection.accept(source);
+    if (mounted && _receiverConfirmed) _responseCodeController.clear();
   }
 
   Future<void> _scanPairingCode() async {
@@ -362,11 +188,6 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
   }
 
   Future<void> _copyPairingCode(SyncthingAccountTransferServer server) async {
-    final pairing = widget.syncCoordinator.pairingPayload;
-    if (pairing == null || pairing.isEmpty) {
-      _message('设备连接还在准备，请稍后再试');
-      return;
-    }
     await Clipboard.setData(ClipboardData(text: _qrData(server)));
     if (mounted) _message('设备码已复制');
   }
@@ -379,12 +200,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
   }
 
   Future<void> _copyDiagnostics() async {
-    final server = _server;
-    if (server == null && _startupDiagnostics == null) {
-      _message('同步诊断还没准备好');
-      return;
-    }
-    final report = server == null ? _startupDiagnostics! : await server.captureDiagnosticReport();
+    final report = await _connection.captureDiagnosticReport();
     await Clipboard.setData(ClipboardData(text: report));
     if (mounted) _message('原设备同步诊断已复制');
   }
@@ -398,9 +214,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
   @override
   void dispose() {
     _responseCodeController.dispose();
-    _pollTimer?.cancel();
-    _pollTimer = null;
-    unawaited(_server?.close());
+    _connection.removeListener(_onConnectionChanged);
     super.dispose();
   }
 
@@ -442,6 +256,28 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
               right: 18,
             ),
             children: [
+              GuildConnectionStatus(
+                status: _connection.stopping ? '正在停止'
+                    : _connection.finalizing ? '正在确认设备'
+                    : _transferred ? '连接完成'
+                    : _connection.starting ? '正在准备连接'
+                    : _receiverConfirmed ? '连接中 · 正在传输账号信息'
+                    : _connection.active ? '连接中 · 等待新设备回应'
+                    : '未连接',
+                onStart: _connection.canStart ? () {
+                  _responseCodeController.clear();
+                  unawaited(_connection.start());
+                } : null,
+                onStop: _connection.canStop ? () {
+                  _responseCodeController.clear();
+                  unawaited(_connection.stop());
+                } : null,
+              ),
+              const SizedBox(height: 12),
+              if (_error != null) ...[
+                GuildPairingError(message: _error!),
+                const SizedBox(height: 12),
+              ],
               if (_loadingRevokedResidue ||
                   _unacknowledgedRevokedDevices.isNotEmpty) ...[
                 _AddDeviceCard(
@@ -499,24 +335,14 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
                 title: '第一步：让新设备扫描',
                 child: Column(
                   children: [
-                    if (_error != null)
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: colors.errorContainer,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Text(
-                          _error!,
-                          style: TextStyle(color: colors.onErrorContainer),
-                        ),
-                      )
-                    else if (server == null)
+                    if (_connection.starting)
                       const Padding(
-                        padding: EdgeInsets.all(48),
+                        padding: EdgeInsets.all(24),
                         child: CircularProgressIndicator(),
                       )
+                    else if (server == null || !_connection.active)
+                      Text(_transferred ? '账号信息已经传给新设备，首次绑定完成。'
+                          : '开始连接后，这里将显示设备二维码。')
                     else ...[
                       Container(
                         padding: const EdgeInsets.all(14),
@@ -534,33 +360,19 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
                       SizedBox(
                         width: double.infinity,
                         child: OutlinedButton.icon(
-                          onPressed: pairingReady
-                              ? () => _copyPairingCode(server)
-                              : null,
+                          onPressed: () => _copyPairingCode(server),
                           icon: const Icon(Icons.copy_rounded),
                           label: const Text('复制设备码'),
                         ),
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        _transferred
-                            ? '账号信息已经传给新设备，首次绑定完成。以后正常同步不需要再打开这个页面。'
-                            : _receiverConfirmed
-                            ? _usingRelayFallback
-                                ? '新设备已经确认，当前正在通过备用连接传输账号信息。完成后仍会回到原来的设备同步通道。'
-                                : '新设备已经确认，正在传输账号信息。请继续保持本页打开，直到这里显示完成。'
-                            : '让未登录的新设备扫描此码后，新设备会显示一枚“回应二维码”。请保持本页打开，不要返回或关闭应用。',
+                        _receiverConfirmed
+                            ? '新设备已经确认，正在传输账号信息。可以离开本页，连接将继续。'
+                            : '让未登录的新设备扫描此码，再扫描或粘贴新设备的回应码。连接期间可以离开本页。',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: colors.onSurfaceVariant),
                       ),
-                      if (_transferred) ...[
-                        const SizedBox(height: 12),
-                        FilledButton.tonalIcon(
-                          onPressed: _restart,
-                          icon: const Icon(Icons.refresh_rounded),
-                          label: const Text('添加下一台设备'),
-                        ),
-                      ],
                     ],
                   ],
                 ),
@@ -652,12 +464,14 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
                 ),
               ),
               const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: server == null && _startupDiagnostics == null ? null : _copyDiagnostics,
-                icon: const Icon(Icons.bug_report_outlined),
-                label: const Text('复制本次加入同步诊断'),
-              ),
-              const SizedBox(height: 12),
+              if (isBetaBuild) ...[
+                OutlinedButton.icon(
+                  onPressed: server == null && _connection.diagnostics == null ? null : _copyDiagnostics,
+                  icon: const Icon(Icons.bug_report_outlined),
+                  label: const Text('复制本次加入同步诊断'),
+                ),
+                const SizedBox(height: 12),
+              ],
               _AddDeviceCard(
                 icon: Icons.sync_alt_rounded,
                 title: '已登录设备互相配对',
