@@ -76,7 +76,16 @@ class _AppState extends State<App> {
   @override
   void initState() {
     super.initState();
+    _accountStore.addListener(_onAccountSessionChanged);
     unawaited(_initialize());
+  }
+
+  void _onAccountSessionChanged() {
+    if (_accountStore.isUnlocked && _accountStore.joinConnection.busy) {
+      unawaited(_accountStore.joinConnection.stop());
+    } else if (_accountStore.isUnlocked && _accountStore.joinConnection.received != null) {
+      unawaited(_accountStore.joinConnection.stop());
+    }
   }
 
   Future<void> _initialize() async {
@@ -99,6 +108,7 @@ class _AppState extends State<App> {
   void dispose() {
     _themeStore.dispose();
     _featureStore.dispose();
+    _accountStore.removeListener(_onAccountSessionChanged);
     _accountStore.dispose();
     super.dispose();
   }

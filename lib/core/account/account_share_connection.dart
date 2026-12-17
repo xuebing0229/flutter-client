@@ -37,7 +37,7 @@ class AccountShareConnection extends ChangeNotifier {
   String? diagnostics;
 
   bool get active => !stopping && (starting || (server != null && !completed));
-  bool get keepsTransportAlive => active || (completed && server != null);
+  bool get keepsTransportAlive => active || stopping || (completed && server != null);
   bool get canStart => !_disposed && !active && !stopping && !finalizing;
   bool get canStop => active && !finalizing;
   bool _current(int generation) => !_disposed && generation == _generation;

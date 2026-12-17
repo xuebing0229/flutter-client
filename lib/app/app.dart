@@ -133,6 +133,9 @@ class _AppState extends State<App> with WidgetsBindingObserver {
 
     _sessionInitialized = true;
     _sessionAccountId = nextAccountId;
+    if (nextAccountId != null && previousAccountId != nextAccountId) {
+      unawaited(_accountStore.joinConnection.stop());
+    }
 
     if (firstUpdate) {
       if (nextAccountId == null) {

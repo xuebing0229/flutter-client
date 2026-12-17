@@ -88,9 +88,9 @@ class AccountJoinConnection extends ChangeNotifier {
       }
     } finally {
       if (session != null) {
-        if (_current(generation)) {
+        if (_current(generation) && error != null) {
           try {
-            diagnostics = '${diagnostics ?? ''}\n${await session.captureDiagnosticReport()}';
+            diagnostics = '${diagnostics ?? ''}\n${await session.captureDiagnosticReport().timeout(const Duration(seconds: 3))}';
           } catch (_) {}
         }
         try {
@@ -107,7 +107,12 @@ class AccountJoinConnection extends ChangeNotifier {
 
   Future<String> captureDiagnosticReport() async {
     final session = _session;
-    final report = session == null ? '' : await session.captureDiagnosticReport();
+    String report = '';
+    if (session != null) {
+      try {
+        report = await session.captureDiagnosticReport().timeout(const Duration(seconds: 3));
+      } catch (_) {}
+    }
     return '${diagnostics ?? ''}\n$report';
   }
 
@@ -125,7 +130,7 @@ class AccountJoinConnection extends ChangeNotifier {
   }
 
   Future<void> stop() async {
-    if (stopping || committing) return;
+    if (stopping || committing || (!active && received == null)) return;
     ++_generation;
     stopping = true;
     starting = false;
@@ -136,7 +141,9 @@ class AccountJoinConnection extends ChangeNotifier {
     error = null;
     _changed();
     try {
-      await session?.close();
+      try {
+        await session?.close();
+      } catch (_) {}
       await _task;
     } finally {
       stopping = false;
