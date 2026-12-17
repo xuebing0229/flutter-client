@@ -1,8 +1,8 @@
 name: flutter_app
 description: Private local-first application.
 publish_to: "none"
-version: 0.0.1+281
-# beta-281: statistics palette, image popup animation and sync status fixes.
+version: 0.0.1+282
+# beta-282: account bootstrap, schedule colors and statistics contrast.
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
