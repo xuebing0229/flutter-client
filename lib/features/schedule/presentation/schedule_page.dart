@@ -205,7 +205,7 @@ class _SchedulePageState extends State<SchedulePage> {
                     _SectionTitle(
                       title: '成品售出',
                       count: productSalesSelected.length,
-                      color: Theme.of(context).colorScheme.primary,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                     const SizedBox(height: 8),
                     ..._productSaleCards(productSalesSelected),
@@ -495,7 +495,7 @@ class _CalendarCell extends StatelessWidget {
                           if (sold > 0)
                             _CalendarCountLabel(
                               text: '售 $sold',
-                              color: colors.primary,
+                              color: colors.onSurface,
                             ),
                         ],
                       ),
@@ -523,7 +523,7 @@ class _CalendarCell extends StatelessWidget {
                       Text(
                         '售 $sold',
                         style: TextStyle(
-                          color: colors.primary,
+                          color: colors.onSurface,
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
                         ),
