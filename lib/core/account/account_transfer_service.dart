@@ -124,6 +124,7 @@ class SyncthingAccountTransferServer {
   AccountTransferResponseCode? _acceptedResponse;
   DateTime? _responseAcceptedAt;
   bool _relayFallbackActive = false;
+  String? _relayAckBody;
 
   bool _closed = false;
   bool _receiverFinished = false;
@@ -147,6 +148,7 @@ class SyncthingAccountTransferServer {
   }
 
   Future<String> captureDiagnosticReport() async {
+    if (descriptor.relayOnly || _closed) return _diagnostics.report();
     try {
       final status = await _bridge.statusFolder(descriptor.folderId);
       _diagnostics.status(
@@ -264,6 +266,9 @@ class SyncthingAccountTransferServer {
     }
     _diagnostics.event('server.acceptResponse.verify.ok');
 
+    if (response.receiverDeviceId == descriptor.sourceDeviceId) {
+      throw const FormatException('不能将原设备作为新设备重复加入。');
+    }
     final existing = _acceptedReceiverDeviceId;
     if (existing != null && existing != response.receiverDeviceId) {
       throw const FormatException('当前二维码已经确认了另一台新设备，请重新生成二维码。');
@@ -386,7 +391,8 @@ class SyncthingAccountTransferServer {
   ) async {
     try {
       var relay = _relaySession;
-      if (relay == null) {
+      if (relay == null || !relay.connected) {
+        await relay?.close();
         relay = await AccountTransferRelaySession.connect(
           descriptor: descriptor,
           localDeviceId: descriptor.sourceDeviceId,
@@ -454,6 +460,19 @@ class SyncthingAccountTransferServer {
         _receiverFinished = true;
         _diagnostics.event('server.relay.done.received');
       }
+      // The receiver retries its authenticated done frame until acknowledged.
+      // A dropped final ACK must not require another permanent registration.
+      final ack = _relayAckBody;
+      if (_transferred && ack != null && _relaySession?.connected == true) {
+        _relaySession!.publish(
+          targetDeviceId: receiverDeviceId,
+          frame: AccountTransferRelayFrame(
+            type: 'ack', folderId: descriptor.folderId,
+            receiverDeviceId: receiverDeviceId, body: ack,
+          ),
+        );
+        _diagnostics.event('server.relay.ack.republish');
+      }
     } catch (error) {
       _diagnostics.event('server.relay.done.invalid', <String, Object?>{
         'error': '$error',
@@ -464,7 +483,8 @@ class SyncthingAccountTransferServer {
   Future<void> poll() async {
     if (_closed || _transferred) return;
 
-    if (!descriptor.relayOnly && _acceptedResponse?.relayOnly != true) {
+    if (!_relayFallbackActive && !descriptor.relayOnly &&
+        _acceptedResponse?.relayOnly != true) {
     try {
       final status = await _bridge.statusFolder(descriptor.folderId);
       _diagnostics.status(
@@ -536,7 +556,8 @@ class SyncthingAccountTransferServer {
     }
 
     _diagnostics.event('server.completeTransfer.begin');
-    if (!descriptor.relayOnly && _acceptedResponse?.relayOnly != true) {
+    if (!_relayFallbackActive && !descriptor.relayOnly &&
+        _acceptedResponse?.relayOnly != true) {
     try {
       await _ackFile.writeAsString('ack', flush: true);
       _diagnostics.event('server.ackFile.write.ok');
@@ -569,6 +590,7 @@ class SyncthingAccountTransferServer {
         ),
         keyBytes,
       );
+      _relayAckBody = body;
       relay.publish(
         targetDeviceId: receiverDeviceId,
         frame: AccountTransferRelayFrame(
@@ -829,14 +851,10 @@ class SyncthingAccountTransferClientSession {
   }
 
   Future<String> _finishRelayReceive(String clear) =>
-      _relayReceiver.finishReceive(clear,
-        nativeAck: _ackFile.exists,
-        requestScan: () async {
-          await _bridge.requestScanFolder(descriptor.folderId);
-        },
-      );
+      _relayReceiver.finishReceive(clear);
 
   Future<String> captureDiagnosticReport() async {
+    if (response.relayOnly || _closed) return _diagnostics.report();
     try {
       final status = await _bridge.statusFolder(descriptor.folderId);
       _diagnostics.status(
@@ -888,7 +906,8 @@ class SyncthingAccountTransferClientSession {
         await action();
         return;
       } catch (error) {
-        if (!isDeferredSyncthingBackgroundStartError(error)) rethrow;
+        if (!isDeferredSyncthingBackgroundStartError(error) ||
+            relayAvailable) rethrow;
         _diagnostics.event(
           'client.backgroundStart.deferred',
           <String, Object?>{

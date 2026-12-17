@@ -971,15 +971,18 @@ class SyncCoordinator extends ChangeNotifier {
         platform: normalizedPlatform,
       );
 
-      // Persist the browser device into the same account state graph before
-      // acknowledging bootstrap. HomePage's existing PublicPeerSyncService
-      // will then discover the new peer and start normal encrypted CF sync.
-      await _syncAccountState();
-      if (_transportPrepared) {
-        try {
-          await _bridge.requestScan(accountId: accountId);
-        } catch (_) {}
+      // Persist the device before acknowledging bootstrap. The account
+      // store already committed it locally; the shared record must also be
+      // durable, without requiring any native scan to finish.
+      final current = accountStore.syncSnapshot;
+      if (current == null || current.accountId != accountId ||
+          current.isRevoked(deviceId) || current.isRevoked(appDeviceId) ||
+          !current.devices.containsKey(appDeviceId)) {
+        throw StateError('新设备账号记录未能保存。');
       }
+      await _accountSyncStore.write(
+        accountId: accountId, deviceId: deviceId, state: current,
+      );
     });
   }
 

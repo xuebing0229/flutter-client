@@ -118,7 +118,11 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
       return;
     }
     try {
-      await widget.syncCoordinator.activateTransport();
+      try {
+        await widget.syncCoordinator.activateTransport();
+      } catch (error) {
+        _startupDiagnostics = '原设备同步核心启动失败：$error';
+      }
       if (widget.syncCoordinator.syncPaused) {
         throw StateError('同步已暂停，请先恢复同步后再添加设备。');
       }
@@ -137,7 +141,9 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
         unawaited(_pollServer(server));
       });
     } catch (error) {
-      if (mounted) setState(() => _error = userErrorMessage(error));
+      _startupDiagnostics = '${_startupDiagnostics ?? '冒险者公会设备加入诊断'}\nserver.start.error: $error';
+      if (mounted) setState(() => _error = userErrorMessage(error,
+        fallback: '设备加入初始化失败，请复制同步诊断。'));
     }
   }
 
@@ -148,6 +154,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
     setState(() {
       _server = null;
       _error = null;
+      _startupDiagnostics = null;
       _transferred = false;
       _receiverConfirmed = false;
       _usingRelayFallback = false;
@@ -282,7 +289,8 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
       final platform = server.acceptedReceiverPlatform?.trim();
       final appDeviceId = server.acceptedReceiverAppDeviceId?.trim();
       var usedRelay = platform == 'web' ||
-          isAccountTransferRelayIdentity(deviceId);
+          isAccountTransferRelayIdentity(deviceId) ||
+          server.relayFallbackActive;
       if (!usedRelay) {
         try {
           await widget.syncCoordinator.bootstrapPeerTransport(

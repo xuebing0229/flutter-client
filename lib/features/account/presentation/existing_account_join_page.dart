@@ -355,6 +355,7 @@ class _ReceiveAccountTransferPageState
       if (!mounted) return;
       Navigator.of(context).pop(adoptedSource);
     } on FormatException catch (error) {
+      _startupDiagnostics = '${_startupDiagnostics ?? '冒险者公会设备加入诊断'}\nclient.error: $error';
       await session?.close();
       if (mounted) setState(() => _error = userErrorMessage(error));
     } catch (error) {
@@ -383,7 +384,10 @@ class _ReceiveAccountTransferPageState
       );
       return;
     }
-    final report = session == null ? _startupDiagnostics! : await session.captureDiagnosticReport();
+    final report = [
+      if (session != null) await session.captureDiagnosticReport(),
+      if (_startupDiagnostics != null) _startupDiagnostics!,
+    ].join('\n');
     await Clipboard.setData(ClipboardData(text: report));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -494,7 +498,9 @@ class _ReceiveAccountTransferPageState
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      folderReady && hasMeasuredProgress
+                      _session?.response.relayOnly == true
+                          ? '正在使用备用连接，等待原设备确认……'
+                          : folderReady && hasMeasuredProgress
                           ? '账号连接已就绪 · 正在接收账号信息 ${completion >= 99.95 ? '100' : completion.toStringAsFixed(1)}%'
                           : folderReady
                               ? '连接已经确认，正在等待账号数据到达……'
