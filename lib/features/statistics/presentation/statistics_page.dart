@@ -920,7 +920,19 @@ List<Color> statisticsPlatformColors(ThemeData theme) {
 
   final seed = HSLColor.fromColor(imageTheme ? scheme.onSurface : scheme.primary)
       .withAlpha(1);
-  final hueSeed = seed.withSaturation(math.min(seed.saturation, 0.80));
+  // A tiny nonzero saturation loses its hue when converted to an 8-bit
+  // color near black or white. Keep neutral seeds neutral and give tinted
+  // seeds just enough chroma to preserve their hue.
+  final hueSeed = seed.withSaturation(
+    seed.saturation == 0 ? 0.0 : seed.saturation.clamp(0.04, 0.80).toDouble(),
+  );
+  bool inHueFamily(Color color) {
+    if (seed.saturation == 0) return true;
+    final actual = HSLColor.fromColor(color);
+    if (actual.saturation == 0) return false;
+    final delta = (actual.hue - seed.hue).abs();
+    return math.min(delta, 360 - delta) <= 27;
+  }
   final dark = theme.brightness == Brightness.dark;
   const hueOffsets = <double>[0, 12, -16, 20, -24, 5];
   const imageTones = <double>[0.24, 0.64, 0.40, 0.76, 0.32, 0.52];
@@ -933,7 +945,9 @@ List<Color> statisticsPlatformColors(ThemeData theme) {
           .withLightness(dark ? 1 - tones[i] : tones[i])
           .toColor(),
   ];
-  if (_chartPaletteReadable(original, surface)) return original;
+  if (original.every(inHueFamily) && _chartPaletteReadable(original, surface)) {
+    return original;
+  }
 
   // Find the widest evenly separated set of visible tones. A tone ramp
   // also handles equal primary/secondary colors without inventing a hue.
@@ -941,7 +955,7 @@ List<Color> statisticsPlatformColors(ThemeData theme) {
   final candidates = [
     for (var i = 1; i < 100; i++)
       hueSeed.withLightness((dark ? 100 - i : i) / 100).toColor(),
-  ];
+  ].where(inHueFamily).toList();
   List<Color>? separated(double contrast, double minimumGap) {
     final visible = candidates
         .where((color) => _chartContrast(color, surface) >= contrast)

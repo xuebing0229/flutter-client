@@ -47,7 +47,8 @@ void main() {
 
     expect(find.byIcon(Icons.auto_awesome_rounded), findsOneWidget);
     expect(find.byIcon(Icons.auto_awesome_outlined), findsOneWidget);
-    expect(find.text('待交稿 0'), findsOneWidget);
+    expect(find.text('待交稿 0'), findsNothing);
+    expect(find.text('当日暂无记录'), findsOneWidget);
     expect(find.text('已中止订单'), findsNothing);
   });
 }
