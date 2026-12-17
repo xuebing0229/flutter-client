@@ -465,7 +465,7 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
                   ],
                 ],
               ),
-              if (selected != null && selected.imageA != null) ...[
+              if (selected.imageA != null) ...[
               const SizedBox(height: 14),
               _Section(
                 title: '桌面显示',

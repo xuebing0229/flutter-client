@@ -59,7 +59,9 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
     if (_autoAttempted || _connection.received == null || _connection.busy) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || ModalRoute.of(context)?.isCurrent != true ||
-          _autoAttempted || _connection.received == null || _connection.busy) return;
+          _autoAttempted || _connection.received == null || _connection.busy) {
+        return;
+      }
       _autoAttempted = true;
       unawaited(_finishConnection());
     });
@@ -349,9 +351,11 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
               onPressed: () async {
                 final report = await connection.captureDiagnosticReport();
                 await Clipboard.setData(ClipboardData(text: report));
-                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('新设备同步诊断已复制')),
-                );
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('新设备同步诊断已复制')),
+                  );
+                }
               },
               icon: const Icon(Icons.bug_report_outlined),
               label: const Text('复制本次加入同步诊断'),

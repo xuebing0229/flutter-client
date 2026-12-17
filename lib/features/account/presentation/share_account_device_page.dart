@@ -376,7 +376,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
                   children: [
                      FilledButton.tonalIcon(
                       onPressed:
-                          !_connection.active || server == null ||
+                          !_connection.active ||
                               _responseBusy ||
                               _transferred ||
                               _receiverConfirmed
@@ -400,7 +400,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
                     TextField(
                       controller: _responseCodeController,
                       enabled:
-                          _connection.active && server != null &&
+                          _connection.active &&
                           !_responseBusy &&
                           !_transferred &&
                           !_receiverConfirmed,
@@ -415,7 +415,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
                         suffixIcon: IconButton(
                           tooltip: '粘贴',
                           onPressed:
-                              !_connection.active || server == null ||
+                              !_connection.active ||
                                   _responseBusy ||
                                   _transferred ||
                                   _receiverConfirmed
@@ -435,7 +435,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
                     const SizedBox(height: 10),
                     OutlinedButton(
                       onPressed:
-                          !_connection.active || server == null ||
+                          !_connection.active ||
                               _responseBusy ||
                               _transferred ||
                               _receiverConfirmed

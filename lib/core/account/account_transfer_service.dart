@@ -580,7 +580,9 @@ class SyncthingAccountTransferServer {
           'relayFallbackActive': _relayFallbackActive,
         });
         if (_relaySession?.connected != true &&
-            !await _activateRelayFallback(_acceptedResponse!)) rethrow;
+            !await _activateRelayFallback(_acceptedResponse!)) {
+          rethrow;
+        }
       }
     }
 
@@ -913,7 +915,9 @@ class SyncthingAccountTransferClientSession implements AccountTransferClientSess
         return;
       } catch (error) {
         if (!isDeferredSyncthingBackgroundStartError(error) ||
-            relayAvailable) rethrow;
+            relayAvailable) {
+          rethrow;
+        }
         _diagnostics.event(
           'client.backgroundStart.deferred',
           <String, Object?>{

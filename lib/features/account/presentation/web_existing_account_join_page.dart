@@ -58,7 +58,9 @@ class _WebExistingAccountJoinPageState
     if (_autoAttempted || _connection.received == null || _connection.busy) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || ModalRoute.of(context)?.isCurrent != true ||
-          _autoAttempted || _connection.received == null || _connection.busy) return;
+          _autoAttempted || _connection.received == null || _connection.busy) {
+        return;
+      }
       _autoAttempted = true;
       unawaited(_finishJoin());
     });
