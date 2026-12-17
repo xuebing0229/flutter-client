@@ -146,22 +146,17 @@ class SyncPrimaryAction extends StatelessWidget {
 class GuildSyncAutoControl extends StatelessWidget {
   const GuildSyncAutoControl({
     required this.paused, required this.busy, required this.onChanged,
-    this.activeSubtitle = '前台和后台都自动同步设备数据。',
-    this.pausedSubtitle = '前台和后台都不会交换设备数据；本地编辑会保留。',
     super.key,
   });
   final bool paused;
   final bool busy;
   final Future<void> Function(bool) onChanged;
-  final String activeSubtitle;
-  final String pausedSubtitle;
 
   @override
   Widget build(BuildContext context) {
     return SwitchListTile.adaptive(
       contentPadding: EdgeInsets.zero,
-      title: Text(paused ? '同步已暂停' : '允许自动同步'),
-      subtitle: Text(paused ? pausedSubtitle : activeSubtitle),
+      title: const Text('自动同步'),
       value: !paused,
       onChanged: busy ? null : (enabled) async {
         try {

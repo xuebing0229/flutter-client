@@ -1601,7 +1601,6 @@ class _WebDataPage extends StatelessWidget {
 
   Widget _buildPage(BuildContext context) {
     final peerSync = peerSession.service;
-    final linked = linkedAccountName != null;
     final connected = peerSync?.connected == true;
     final error = coordinator.lastError ?? peerSync?.lastError;
     final backgroundPending =
@@ -1617,8 +1616,6 @@ class _WebDataPage extends StatelessWidget {
             paused: coordinator.syncPaused,
             busy: coordinator.syncBusy,
             onChanged: onSyncEnabled,
-            activeSubtitle: '已绑定设备同时打开时自动同步数据。',
-            pausedSubtitle: '暂停交换设备数据；本地编辑会保留。',
           ),
         ),
       ),
@@ -1636,34 +1633,28 @@ class _WebDataPage extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SyncStatusRow(
-              label: '账号关联',
-              value: linked ? linkedAccountName! : '尚未关联',
-              good: linked,
-            ),
-            const SizedBox(height: 8),
-            SyncStatusRow(
               label: '在线连接',
               value: coordinator.syncPaused ? '已暂停'
                   : error != null ? '数据交换异常'
                   : !connected ? '等待连接'
-                  : peerSync?.lastPeerResponseAt == null ? '已连接，等待设备响应' : '已收到设备响应',
+                  : peerSync?.lastPeerResponseAt == null ? '等待设备响应' : '已连接',
               good: !coordinator.syncPaused && connected && error == null &&
                   peerSync?.lastPeerResponseAt != null,
             ),
-            if (backgroundPending) ...[
+            if (!coordinator.syncPaused && backgroundPending) ...[
               const SizedBox(height: 8),
               const SyncStatusRow(
                 label: '数据状态', value: '等待背景图片', good: false,
               ),
             ],
-            const SizedBox(height: 8),
-            SyncStatusRow(
-              label: '数据冲突',
-              value: coordinator.conflictCount == 0
-                  ? '无'
-                  : '${coordinator.conflictCount} 项待确认',
-              good: coordinator.conflictCount == 0,
-            ),
+            if (coordinator.conflictCount > 0) ...[
+              const SizedBox(height: 8),
+              SyncStatusRow(
+                label: '数据冲突',
+                value: '${coordinator.conflictCount} 项待确认',
+                good: false,
+              ),
+            ],
             if (error != null && error.trim().isNotEmpty) ...[
               const SizedBox(height: 12),
               Text(

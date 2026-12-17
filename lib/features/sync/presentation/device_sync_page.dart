@@ -147,27 +147,13 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SyncStatusRow(
-                      label: '同步服务',
-                      value: coordinator.syncPaused
-                          ? '已暂停'
-                          : status.available
-                              ? status.running
-                                  ? '运行中'
-                                  : '正在启动'
-                              : '不可用',
-                      good: !coordinator.syncPaused &&
-                          status.available &&
-                          status.running,
-                    ),
-                    const SizedBox(height: 8),
-                    SyncStatusRow(
-                      label: '传输状态',
+                      label: '设备连接',
                       value: coordinator.syncPaused
                           ? '已暂停'
                           : !status.available
-                              ? '尚未建立'
+                              ? '不可用'
                               : !status.running
-                                  ? '等待同步服务启动'
+                                  ? '正在启动'
                                   : status.connectedDeviceIds.isNotEmpty
                                       ? '已连接 ${status.connectedDeviceIds.length} 台设备'
                                       : '等待其他设备',
@@ -175,10 +161,11 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                           status.running &&
                           status.connectedDeviceIds.isNotEmpty,
                     ),
-                    if (hasWebPeer) ...[
+                    if (!coordinator.syncPaused &&
+                        (hasWebPeer || online?.connected == true || onlineError != null)) ...[
                       const SizedBox(height: 8),
                       SyncStatusRow(
-                        label: '网页同步通道',
+                        label: '在线连接',
                         value: coordinator.syncPaused
                             ? '已暂停'
                             : onlineError != null
@@ -186,13 +173,13 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                                 : online?.connected != true
                                     ? '等待连接'
                                     : online?.lastPeerResponseAt == null
-                                        ? '已连接，等待设备响应'
-                                        : '已收到设备响应',
+                                        ? '等待设备响应'
+                                        : '已连接',
                         good: !coordinator.syncPaused && onlineError == null &&
                             online?.connected == true && online?.lastPeerResponseAt != null,
                       ),
                     ],
-                    if (status.folderState != null) ...[
+                    if (!coordinator.syncPaused && status.folderState != null) ...[
                       const SizedBox(height: 8),
                       SyncStatusRow(
                         label: '数据状态',
@@ -221,22 +208,22 @@ class _DeviceSyncPageState extends State<DeviceSyncPage> {
                         waiting: error != null || status.connectedDeviceIds.isEmpty,
                       ),
                     ],
-                    const SizedBox(height: 8),
-                    SyncStatusRow(
-                      label: '数据冲突',
-                      value: coordinator.conflictCount == 0
-                          ? '无'
-                          : '${coordinator.conflictCount} 项待确认',
-                      good: coordinator.conflictCount == 0,
-                    ),
+                    if (coordinator.conflictCount > 0) ...[
+                      const SizedBox(height: 8),
+                      SyncStatusRow(
+                        label: '数据冲突',
+                        value: '${coordinator.conflictCount} 项待确认',
+                        good: false,
+                      ),
+                    ],
                     if (nativeError != null) ...[
                       const SizedBox(height: 12),
-                      Text('原生设备同步：${syncErrorMessage(nativeError)}',
+                      Text('设备同步：${syncErrorMessage(nativeError)}',
                         style: TextStyle(color: colors.error)),
                     ],
                     if (onlineError != null) ...[
                       const SizedBox(height: 12),
-                      Text('网页同步：${syncErrorMessage(onlineError)}',
+                      Text('在线同步：${syncErrorMessage(onlineError)}',
                         style: TextStyle(color: colors.error)),
                     ],
                   ],
@@ -335,8 +322,7 @@ class _SyncTransferProgress extends StatelessWidget {
           if (globalBytes > 0) ...[
             const SizedBox(height: 8),
             Text(
-              '${formatStorageBytes(completedBytes)} / ${formatStorageBytes(globalBytes)}'
-              '${needBytes > 0 ? ' · 剩余 ${formatStorageBytes(needBytes)}' : ''}',
+              '${formatStorageBytes(completedBytes)} / ${formatStorageBytes(globalBytes)}',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),

@@ -725,7 +725,6 @@ class AccountManagementView extends StatelessWidget {
                     '添加设备',
                     style: TextStyle(fontWeight: FontWeight.w800),
                   ),
-                  subtitle: const Text('二维码、扫码或配对码'),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: onAddDevice,
                 ),
@@ -1134,13 +1133,6 @@ class AccountDevicesCard extends StatelessWidget {
                 const Spacer(),
                 Text('${devices.length} 台'),
               ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '设备数量不限制。',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
             ),
             const SizedBox(height: 8),
             for (final device in devices)
