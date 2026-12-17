@@ -806,6 +806,29 @@ void main() {
     }
   });
 
+  test('mid-tone custom surfaces keep all chart marks readable', () {
+    for (final brightness in Brightness.values) {
+      final scheme = ColorScheme.fromSeed(
+        seedColor: Colors.grey, brightness: brightness,
+      ).copyWith(
+        primary: Colors.grey,
+        secondary: Colors.grey,
+        tertiary: Colors.grey,
+        surface: const Color(0xFFAAAAAA),
+      );
+      final theme = ThemeData(colorScheme: scheme);
+      final colors = statisticsPlatformColors(theme);
+      expect(colors.map((color) => color.toARGB32()).toSet(),
+          hasLength(CommissionPlatform.values.length));
+      _expectStatisticsContrast(theme, colors);
+      for (var i = 0; i < colors.length; i++) {
+        for (var j = 0; j < i; j++) {
+          expect((colors[i].r - colors[j].r).abs(), greaterThanOrEqualTo(0.069));
+        }
+      }
+    }
+  });
+
   test('signed chart colors separate even when the theme uses its error hue', () {
     for (final brightness in Brightness.values) {
       for (final seed in [Colors.red, Colors.white, Colors.black, Colors.grey]) {
