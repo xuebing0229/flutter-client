@@ -142,7 +142,6 @@ class _WebExistingAccountJoinPageState
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final response = _connection.response;
 
     return Scaffold(
@@ -153,22 +152,12 @@ class _WebExistingAccountJoinPageState
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 36),
             children: [
-              Text(
-                '在已经登录的手机或电脑打开「账号与设备 → 添加设备」，'
-                '复制设备码并粘贴到这里。网页会生成回应二维码/回应码，'
-                '让原设备确认一次即可加入。',
-                style: TextStyle(
-                  height: 1.5,
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 18),
               GuildConnectionStatus(
                 status: _connection.stopping ? '正在停止'
                     : _connection.committing ? '正在加入账号'
                     : _connection.received != null ? '连接完成 · 等待加入'
                     : _connection.starting ? '正在准备连接'
-                    : _connection.active ? '连接中 · 等待原设备确认'
+                    : _connection.active ? '等待原设备确认'
                     : '未连接',
                 onStop: !_connection.stopping && !_connection.committing &&
                     (_connection.active || _connection.received != null)
@@ -195,13 +184,6 @@ class _WebExistingAccountJoinPageState
                         GuildPairingResponse(response: response, onCopy: _copyResponse),
                         const SizedBox(height: 12),
                         const LinearProgressIndicator(),
-                        const SizedBox(height: 10),
-                        Text(
-                          '确认后会通过加密连接接收账号信息，可以离开本页。'
-                          '随后登录账号，排单、成品和参考图会继续自动同步。',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: colors.onSurfaceVariant),
-                        ),
                       ],
                     ),
                   ),

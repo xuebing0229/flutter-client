@@ -27,12 +27,6 @@ class GuildPairingCodeCard extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                         ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '无法扫码时，在原设备「账号与设备 → 添加设备」里复制配对码。'
-                    '粘贴后本机会生成一枚回应码，需要再填回原设备确认。',
-                    style: TextStyle(color: colors.onSurfaceVariant),
-                  ),
                   const SizedBox(height: 14),
                   TextField(
                     controller: controller,
@@ -119,8 +113,10 @@ class GuildJoinOption extends StatelessWidget {
                 context,
               ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
             ),
-            const SizedBox(height: 6),
-            Text(subtitle, style: TextStyle(color: colors.onSurfaceVariant)),
+            if (subtitle.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(subtitle, style: TextStyle(color: colors.onSurfaceVariant)),
+            ],
             const SizedBox(height: 14),
             SizedBox(
               width: double.infinity,
@@ -154,10 +150,9 @@ class GuildPairingResponse extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return Column(children: [
       const Text(
-        '请让原设备扫描下面的回应二维码',
+        '回应二维码',
         style: TextStyle(fontWeight: FontWeight.w800),
       ),
       const SizedBox(height: 12),
@@ -172,12 +167,6 @@ class GuildPairingResponse extends StatelessWidget {
           size: 250,
           backgroundColor: Colors.white,
         ),
-      ),
-      const SizedBox(height: 14),
-      Text(
-        '如果不方便扫码，也可以复制回应码，在原设备「添加设备」页面粘贴确认。',
-        textAlign: TextAlign.center,
-        style: TextStyle(color: colors.onSurfaceVariant),
       ),
       const SizedBox(height: 12),
       SizedBox(
@@ -204,7 +193,7 @@ class GuildBackupJoinOption extends StatelessWidget {
   Widget build(BuildContext context) => GuildJoinOption(
     icon: Icons.upload_file_rounded,
     title: '导入完整数据包',
-    subtitle: '适合原设备不在身边但已经保存过完整备份的情况。',
+    subtitle: '',
     buttonText: '选择数据包',
     enabled: enabled,
     onTap: onTap,
@@ -260,22 +249,19 @@ class GuildConnectionStatus extends StatelessWidget {
       borderRadius: BorderRadius.circular(20),
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Row(
           children: [
-            Text('连接状态：$status',
-              style: Theme.of(context).textTheme.titleMedium),
-            if (onStart != null || onStop != null) ...[
-              const SizedBox(height: 12),
-              if (onStart != null)
-                FilledButton.tonal(
-                  onPressed: onStart, child: const Text('开始连接'),
-                ),
-              if (onStop != null)
-                OutlinedButton(
-                  onPressed: onStop, child: const Text('停止连接'),
-                ),
-            ],
+            Expanded(child: Text(status,
+              style: Theme.of(context).textTheme.titleMedium)),
+            if (onStart != null || onStop != null) const SizedBox(width: 8),
+            if (onStart != null)
+              FilledButton.tonal(
+                onPressed: onStart, child: const Text('开始连接'),
+              ),
+            if (onStop != null)
+              OutlinedButton(
+                onPressed: onStop, child: const Text('停止连接'),
+              ),
           ],
         ),
       ),

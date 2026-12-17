@@ -261,8 +261,8 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
                     : _connection.finalizing ? '正在确认设备'
                     : _transferred ? '连接完成'
                     : _connection.starting ? '正在准备连接'
-                    : _receiverConfirmed ? '连接中 · 正在传输账号信息'
-                    : _connection.active ? '连接中 · 等待新设备回应'
+                    : _receiverConfirmed ? '正在传输'
+                    : _connection.active ? '等待新设备回应'
                     : '未连接',
                 onStart: _connection.canStart ? () {
                   _responseCodeController.clear();
@@ -292,9 +292,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text(
-                              '检测到下面这些设备已经解绑，但还没有回传解绑确认。'
-                              '如果旧 App 已经被卸载/设备已丢失，它将永远无法确认，'
-                              '可以在这里明确清理；只是暂时离线则不要清理。',
+                              '仅清理已卸载或丢失的设备。',
                               style: TextStyle(
                                 color: colors.onSurfaceVariant,
                               ),
@@ -314,7 +312,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
                                 ),
                                 subtitle: Text(
                                   isCurrentInstallationResidue(device)
-                                      ? '${device.platform} · 当前这台设备的历史残留'
+                                      ? '${device.platform} · 本机旧安装'
                                       : device.platform,
                                 ),
                                 trailing: OutlinedButton(
@@ -330,6 +328,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
                 ),
                 const SizedBox(height: 12),
               ],
+              if (_connection.starting || (_connection.active && server != null)) ...[
               _AddDeviceCard(
                 icon: Icons.qr_code_2_rounded,
                 title: '第一步：让新设备扫描',
@@ -340,10 +339,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
                         padding: EdgeInsets.all(24),
                         child: CircularProgressIndicator(),
                       )
-                    else if (server == null || !_connection.active)
-                      Text(_transferred ? '账号信息已经传给新设备，首次绑定完成。'
-                          : '开始连接后，这里将显示设备二维码。')
-                    else ...[
+                    else if (server != null && _connection.active) ...[
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
@@ -365,33 +361,20 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
                           label: const Text('复制设备码'),
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      Text(
-                        _receiverConfirmed
-                            ? '新设备已经确认，正在传输账号信息。可以离开本页，连接将继续。'
-                            : '让未登录的新设备扫描此码，再扫描或粘贴新设备的回应码。连接期间可以离开本页。',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: colors.onSurfaceVariant),
-                      ),
                     ],
                   ],
                 ),
               ),
               const SizedBox(height: 12),
+              ],
+              if (_connection.active && server != null && !_receiverConfirmed) ...[
               _AddDeviceCard(
                 icon: Icons.verified_user_outlined,
                 title: '第二步：确认新设备',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      _receiverConfirmed
-                          ? '已收到并确认这台新设备的回应。现在只需等待账号信息传输完成。'
-                          : '新设备扫完上面的二维码后，会生成回应二维码/回应码。请在这里扫回来或粘贴回来。',
-                      style: TextStyle(color: colors.onSurfaceVariant),
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton.tonalIcon(
+                     FilledButton.tonalIcon(
                       onPressed:
                           !_connection.active || server == null ||
                               _responseBusy ||
@@ -427,7 +410,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
                       enableSuggestions: false,
                       decoration: InputDecoration(
                         labelText: '新设备回应码',
-                        hintText: '也可以把新设备复制的回应码粘贴到这里',
+                        hintText: '粘贴回应码',
                         border: const OutlineInputBorder(),
                         suffixIcon: IconButton(
                           tooltip: '粘贴',
@@ -464,6 +447,7 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
                 ),
               ),
               const SizedBox(height: 12),
+              ],
               if (isBetaBuild) ...[
                 OutlinedButton.icon(
                   onPressed: server == null && _connection.diagnostics == null ? null : _copyDiagnostics,
@@ -474,15 +458,10 @@ class _ShareAccountDevicePageState extends State<ShareAccountDevicePage> {
               ],
               _AddDeviceCard(
                 icon: Icons.sync_alt_rounded,
-                title: '已登录设备互相配对',
+                title: '已登录设备补配',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      '只用于两台已经登录同一账号、但正式同步关系需要补配的情况。首次加入不需要走这里。',
-                      style: TextStyle(color: colors.onSurfaceVariant),
-                    ),
-                    const SizedBox(height: 12),
                     FilledButton.tonalIcon(
                       onPressed: !pairingReady || _pairingBusy
                           ? null

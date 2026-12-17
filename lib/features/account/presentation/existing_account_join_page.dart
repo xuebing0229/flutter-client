@@ -221,7 +221,7 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
           title: const Text('加入这个账号？'),
           content: Text(
             '账号：${account.accountName}\n\n'
-            '${bootstrapOnly ? '账号信息已经接收完成。确认后先登录账号，排单、成品等工作数据会通过正式设备同步继续自动传入。' : '这份完整数据包会写入当前设备。'}',
+            '${bootstrapOnly ? '登录后自动同步数据。' : '这份完整数据包会写入当前设备。'}',
           ),
           actions: [
             TextButton(
@@ -278,19 +278,13 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
           right: 18,
         ),
         children: [
-          Text(
-            '新设备第一次加入时，需要和原设备完成一次双向确认。'
-            '先传账号信息用于登录，排单、成品等工作数据会在登录后通过正式同步通道继续传输。',
-            style: TextStyle(color: colors.onSurfaceVariant),
-          ),
-          const SizedBox(height: 18),
           GuildConnectionStatus(
             status: connection.stopping ? '正在停止'
                 : connection.committing ? '正在加入账号'
                 : connection.received != null ? '连接完成 · 等待确认加入'
                 : connection.starting ? '正在准备连接'
-                : folderReady ? '连接中 · 正在接收账号信息'
-                : connection.active ? '连接中 · 等待原设备确认'
+                : folderReady ? '正在接收'
+                : connection.active ? '等待原设备确认'
                 : '未连接',
             onStop: !connection.stopping && !connection.committing &&
                 (connection.active || connection.received != null)
@@ -315,8 +309,6 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
                       value: folderReady && progress != null
                           ? progress.clamp(0.0, 100.0).toDouble() / 100 : null,
                     ),
-                    const SizedBox(height: 10),
-                    const Text('可以离开本页，连接将继续。'),
                   ],
                 ),
               ),
@@ -334,9 +326,7 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
             GuildJoinOption(
               icon: Icons.qr_code_scanner_rounded,
               title: '二维码加入',
-              subtitle: Platform.isAndroid
-                  ? '原设备打开「账号与设备 → 添加设备」并开始连接。扫描后本机会显示回应二维码，再让原设备扫描一次即可确认。'
-                  : '手机打开「账号与设备 → 添加设备」并开始连接，把二维码截图保存到电脑。选图后电脑会生成回应二维码或回应码供手机确认；不要求同一 Wi-Fi。',
+              subtitle: '扫描或选择原设备二维码',
               buttonText: Platform.isAndroid ? '相机扫码' : '选择二维码图片',
               secondaryButtonText: Platform.isAndroid ? '从相册选择二维码' : null,
               enabled: !_busy,
