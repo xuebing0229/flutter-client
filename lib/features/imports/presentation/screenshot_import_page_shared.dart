@@ -1,9 +1,9 @@
-import '../../shared/presentation/help_tooltip.dart';
 import '../../shared/presentation/spotlight_guide.dart';
 // ignore_for_file: prefer_interpolation_to_compose_strings
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../../core/build/build_channel.dart';
 import '../../../core/theme/guild_layered_material.dart';
 import '../../../core/user_error_message.dart';
 import 'package:flutter/services.dart';
@@ -708,8 +708,8 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
           );
       if (wasImported || inThisBatch) {
         row.duplicateWarning = wasImported
-            ? '这张截图的这一条已导入过，默认跳过'
-            : '本批次重复选择了相同截图，默认跳过';
+            ? '已导入，默认跳过'
+            : '重复截图，默认跳过';
         if (!row.duplicateReviewed) {
           row.selected = false;
           row.duplicateAutoSkipped = true;
@@ -819,10 +819,10 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
         }
 
         if (keepCurrent) {
-          row.duplicateWarning = '与其他截图的排单疑似重复；默认保留信息更完整的这一条';
+          row.duplicateWarning = '疑似重复，保留较完整项';
           if (other.duplicateWarning == null ||
               other.duplicateAutoSkipped) {
-            other.duplicateWarning = '与其他截图的排单疑似重复；默认跳过较少信息版本';
+            other.duplicateWarning = '疑似重复，默认跳过';
           }
         } else {
           row.duplicateWarning = '与其他截图的排单疑似重复；默认跳过较少信息版本';
@@ -1225,7 +1225,7 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
       appBar: AppBar(
         title: Text(_products ? '截图导入成品' : '截图导入排单'),
         actions: [
-          IconButton(
+          if (isBetaBuild) IconButton(
             tooltip: '复制识别诊断',
             onPressed: _working || _committing || _ocrDiagnostics.isEmpty
                 ? null
@@ -1385,7 +1385,7 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
               child: TextButton.icon(
                 onPressed: _addManualPreviewRow,
                 icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('补充漏识别的条目'),
+                label: const Text('补充条目'),
               ),
             ),
           Expanded(
@@ -1394,20 +1394,8 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
                     child: Padding(
                       padding: const EdgeInsets.all(32),
                       child: _working
-                          ? const Text(
-                              '正在本机识别截图…',
-                              textAlign: TextAlign.center,
-                            )
-                          : const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text('选择截图开始识别'),
-                                SizedBox(width: 6),
-                                InlineHelpTooltip(
-                                  message: '支持一次选择一张或多张平台订单截图；识别后先检查，确认后才会写入。',
-                                ),
-                              ],
-                            ),
+                          ? const SizedBox.shrink()
+                          : const Text('请选择截图'),
                     ),
                   )
                 : ListView.builder(
@@ -1524,7 +1512,7 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Text(
-                  row.duplicateWarning! + '（勾选可仍然导入）',
+                  row.duplicateWarning!,
                   style: TextStyle(color: theme.colorScheme.error, fontSize: 12),
                 ),
               ),

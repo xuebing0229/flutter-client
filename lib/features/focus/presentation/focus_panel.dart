@@ -328,7 +328,7 @@ class _FocusPanelState extends State<FocusPanel> {
     return groups;
   }
 
-  Future<void> _confirmOpenOrder(String orderId, String fallbackTitle) async {
+  Future<void> _openOrder(String orderId) async {
     if (!widget.orderStore.contains(orderId)) {
       await showDialog<void>(
         context: context,
@@ -346,30 +346,7 @@ class _FocusPanelState extends State<FocusPanel> {
       return;
     }
 
-    final order = widget.orderStore.byId(orderId);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => GuildAlertDialog(
-        title: const Text('打开排单详情？'),
-        content: Text(
-          '将跳转到“${order.title.isEmpty ? fallbackTitle : order.title}”'
-          '${order.isArchived ? '（已归档）' : ''}的详情页。',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('打开'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && mounted) {
-      await widget.onOpenOrder(orderId);
-    }
+    if (mounted) await widget.onOpenOrder(orderId);
   }
 
   Future<void> _showCleanupDialog() async {
@@ -524,23 +501,12 @@ class _FocusPanelState extends State<FocusPanel> {
                         fontWeight: FontWeight.w800,
                       ),
                 ),
-                const SizedBox(width: 6),
-                InlineHelpTooltip(
-                  message: widget.desktopSettings == null
-                      ? '开始时可以选择一个排单，或选择自由专注。'
-                      : '有“当前在画订单”时会在开始瞬间锁定该排单；没有时再选择排单或自由专注。',
-                ),
+
               ],
             ),
             const SizedBox(height: 14),
             if (active == null) ...[
-              Text(
-                '当前未计时',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-              ),
-              const SizedBox(height: 14),
+
               FilledButton.icon(
                 onPressed: _startFocus,
                 icon: const Icon(Icons.play_arrow_rounded),
@@ -830,10 +796,7 @@ class _FocusPanelState extends State<FocusPanel> {
                   durationText: _formatDuration(session.durationAt()),
                   onTap: session.orderId == null
                       ? null
-                      : () => _confirmOpenOrder(
-                            session.orderId!,
-                            session.orderTitleSnapshot ?? '排单',
-                          ),
+                      : () => _openOrder(session.orderId!),
                   onLongPress: () => _confirmDeleteSession(session),
                 )
             else
@@ -844,7 +807,7 @@ class _FocusPanelState extends State<FocusPanel> {
                   recentText: _formatDateTime(group.mostRecentStartedAt),
                   onTap: group.orderId == null
                       ? null
-                      : () => _confirmOpenOrder(group.orderId!, group.label),
+                      : () => _openOrder(group.orderId!),
                 ),
           ],
         ),

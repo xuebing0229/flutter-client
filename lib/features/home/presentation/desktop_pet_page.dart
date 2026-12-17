@@ -1,5 +1,5 @@
-import 'dart:async';
 import 'dart:io';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../../../core/theme/guild_layered_material.dart';
@@ -356,7 +356,7 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
               if (widget.showDesktopPet) ...[
               _Section(
                 title: '桌宠预设',
-                helpMessage: '每个桌宠预设由 A/B 两张图组成：A 是平时状态，B 只在键盘按键或鼠标点击时显示；A/B 共用同一坐标系，避免切换时人物跳位。桌宠图片、预设、显示大小和文字泡设置只保存在本机电脑，专注计时与历史记录会随账号同步。',
+                helpMessage: 'A 为平时状态，B 为键鼠操作状态。',
                 trailing: FilledButton.tonalIcon(
                   onPressed: _createPreset,
                   icon: const Icon(Icons.add_rounded, size: 18),
@@ -367,7 +367,7 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 18),
                       child: Text(
-                        '还没有桌宠预设。新建一个名称后，再给它导入 A/B 两张图。',
+                        '暂无预设',
                         style: TextStyle(
                           color:
                               Theme.of(context).colorScheme.onSurfaceVariant,
@@ -446,6 +446,7 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
                           ),
                         ),
                       ),
+                      if (selected.imageA != null || selected.imageB != null) ...[
                       const SizedBox(height: 14),
                       _PairPlacementPreview(
                         preset: selected,
@@ -459,14 +460,16 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
                           );
                         },
                       ),
+                      ],
                     ],
                   ],
                 ],
               ),
+              if (selected != null && selected.imageA != null) ...[
               const SizedBox(height: 14),
               _Section(
                 title: '桌面显示',
-                helpMessage: '可在预览中拖动文字泡和计时板；横向、竖向文字泡位置分别记忆，计时板位置独立记忆。文字模式按文字大小撑开，图片模式保持原比例；这些位置只在预览中调整，桌面正常使用时不会误拖。',
+                helpMessage: '在预览中拖动组件调整位置。',
                 children: [
                   const SizedBox(height: 4),
                   Text(
@@ -550,9 +553,6 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
                           _settings.setFocusClockOffset,
                     ),
                     const SizedBox(height: 16),
-                  ] else ...[
-                    const Text('导入 A 图后可调整组件位置'),
-                    const SizedBox(height: 16),
                   ],
                   _ScaleSetting(
                     label: '桌宠大小',
@@ -585,6 +585,7 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
                         () => _settings.setBubbleImageScale(value),
                       ),
                     ),
+                  if (widget.showFocus) ...[
                   const SizedBox(height: 10),
                   _ScaleSetting(
                     label: '计时板大小',
@@ -595,13 +596,14 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
                       () => _settings.setFocusClockScale(value),
                     ),
                   ),
-
+                  ],
                 ],
               ),
+              ],
               const SizedBox(height: 14),
               _Section(
                 title: '文字泡内容',
-                helpMessage: '文字和图片二选一显示；图片模式下不会再叠加文字。“当前在画订单”由你在这里手动选择具体排单。',
+                helpMessage: '选择文字或图片。',
                 children: [
                   const SizedBox(height: 4),
                   SegmentedButton<DesktopPetBubbleContentMode>(
@@ -708,30 +710,6 @@ class _DesktopPetPageState extends State<DesktopPetPage> {
               ),
               const SizedBox(height: 14),
             ],
-              if (!widget.showDesktopPet && widget.showFocus) ...[
-                WorkspaceInfoCard(
-                  child: Text(
-                    Platform.isWindows
-                        ? '桌宠当前已关闭，这里只保留专注计时与专注记录；重新开启桌宠后，桌宠设置会回到同一个板块。'
-                        : '手机端不显示桌宠形象，这里保留与电脑双端同步的排单专注计时和专注列表。',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-              ],
-              if (widget.showDesktopPet && !widget.showFocus) ...[
-                WorkspaceInfoCard(
-                  child: Text(
-                    '专注计时当前已关闭，这里只显示桌宠设置。已有专注记录不会删除，重新开启后会恢复。',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-              ],
               if (widget.showFocus)
                 FocusPanel(
                   orderStore: widget.orderStore,

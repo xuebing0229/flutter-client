@@ -580,6 +580,7 @@ class _SettingsPageState extends State<SettingsPage>
                     const SizedBox(height: 6),
                     Text('最新：${_latest!.version} (${_latest!.build})'),
                   ],
+                  if (_status.trim().isNotEmpty && (_latest != null || _checking || _status.contains('失败') || _status.contains('异常'))) ...[
                   const SizedBox(height: 10),
                   Text(
                     _status,
@@ -587,6 +588,7 @@ class _SettingsPageState extends State<SettingsPage>
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
+                  ],
                   if ((_downloadingUpdate || _pausedUpdate) &&
                       _managedUpdateDownload) ...[
                     const SizedBox(height: 12),
