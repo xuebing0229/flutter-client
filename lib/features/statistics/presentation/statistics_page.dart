@@ -145,6 +145,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
         );
         final total = summary.total;
         final platformTotals = summary.byPlatform;
+        final platformColors = statisticsPlatformColors(Theme.of(context));
         final positiveTotal = platformTotals.values
             .where((amount) => amount > 0)
             .fold<double>(0, (sum, amount) => sum + amount);
@@ -183,6 +184,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
             _PlatformCategoryCard(
               totals: platformTotals,
               total: positiveTotal,
+              colors: platformColors,
             ),
             ],
             if (positiveTotal > 0) ...[
@@ -190,6 +192,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
             _DistributionCard(
               totals: platformTotals,
               total: positiveTotal,
+              colors: platformColors,
             ),
             ],
             const SizedBox(height: 12),
@@ -364,10 +367,12 @@ class _PlatformCategoryCard extends StatelessWidget {
   const _PlatformCategoryCard({
     required this.totals,
     required this.total,
+    required this.colors,
   });
 
   final Map<CommissionPlatform, double> totals;
   final double total;
+  final List<Color> colors;
 
   @override
   Widget build(BuildContext context) {
@@ -398,10 +403,7 @@ class _PlatformCategoryCard extends StatelessWidget {
                     platform: entry.key,
                     amount: entry.value,
                     total: total,
-                    color: statisticsPlatformColor(
-                      Theme.of(context),
-                      entry.key,
-                    ),
+                    color: colors[entry.key.index],
                   );
                 },
               ),
@@ -468,8 +470,7 @@ class _PlatformIncomeRow extends StatelessWidget {
                   value: ratio,
                   minHeight: 5,
                   color: color,
-                  backgroundColor:
-                      Theme.of(context).colorScheme.surfaceContainerHighest,
+                  backgroundColor: statisticsTrackColor(Theme.of(context), color),
                 ),
               ),
             ],
@@ -484,10 +485,12 @@ class _DistributionCard extends StatelessWidget {
   const _DistributionCard({
     required this.totals,
     required this.total,
+    required this.colors,
   });
 
   final Map<CommissionPlatform, double> totals;
   final double total;
+  final List<Color> colors;
 
   @override
   Widget build(BuildContext context) {
@@ -498,10 +501,7 @@ class _DistributionCard extends StatelessWidget {
           _DistributionItem(
             platform: entry.key,
             amount: entry.value,
-            color: statisticsPlatformColor(
-              Theme.of(context),
-              entry.key,
-            ),
+            color: colors[entry.key.index],
           ),
         );
       }
@@ -611,6 +611,7 @@ class _MonthlyChangeCard extends StatelessWidget {
     );
 
     final hasLoss = values.any((value) => value < 0);
+    final barColors = statisticsTrendColors(Theme.of(context));
     final low = values.fold<double>(0, math.min);
     final scale = maxValue == low ? 0.0 : 136.0 / (maxValue - low);
     final zero = 24.0 + maxValue * scale;
@@ -635,10 +636,12 @@ class _MonthlyChangeCard extends StatelessWidget {
                   Expanded(
                     child: hasLoss ? _SignedMonthBar(
                       month: months[i], value: values[i], scale: scale, zero: zero,
+                      color: values[i] < 0 ? barColors.negative : barColors.positive,
                     ) : _MonthBar(
                       month: months[i],
                       value: values[i],
                       maxValue: maxValue,
+                      color: barColors.positive,
                     ),
                   ),
               ],
@@ -655,11 +658,13 @@ class _MonthBar extends StatelessWidget {
     required this.month,
     required this.value,
     required this.maxValue,
+    required this.color,
   });
 
   final DateTime month;
   final double value;
   final double maxValue;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
@@ -684,7 +689,7 @@ class _MonthBar extends StatelessWidget {
           width: 24,
           height: math.max(4, barHeight),
           decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.primary,
+            color: color,
             borderRadius: const BorderRadius.vertical(
               top: Radius.circular(6),
             ),
@@ -706,12 +711,14 @@ class _SignedMonthBar extends StatelessWidget {
     required this.value,
     required this.zero,
     required this.scale,
+    required this.color,
   });
 
   final DateTime month;
   final double value;
   final double zero;
   final double scale;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
@@ -744,9 +751,7 @@ class _SignedMonthBar extends StatelessWidget {
                     width: 24,
                     height: height,
                     decoration: BoxDecoration(
-                      color: negative
-                          ? theme.colorScheme.error
-                          : theme.colorScheme.primary,
+                      color: color,
                       borderRadius: negative
                           ? const BorderRadius.vertical(bottom: radius)
                           : const BorderRadius.vertical(top: radius),
@@ -854,13 +859,53 @@ class _DonutPainter extends CustomPainter {
   }
 }
 
-/// Keep the theme's original chart palette when its six categories are
-/// distinguishable. Similar accents instead share a hue family with separated
-/// tones. Image themes retain their existing font-derived palette.
-Color statisticsPlatformColor(ThemeData theme, CommissionPlatform platform) {
+// Statistics alone need quantitative color separation. Other UI continues
+// to use the unmodified theme tokens.
+const _minimumChartGap = 0.11;
+const _minimumChartContrast = 2.0;
+
+bool _isImageTheme(ThemeData theme) =>
+    theme.extension<GuildStyleTheme>()?.background.a == 0;
+
+// A user image has no single background color. Use the same nominal
+// light/dark base for glass and cover so the legend colors remain stable.
+Color statisticsChartSurface(ThemeData theme) {
+  final base = theme.brightness == Brightness.dark ? Colors.black : Colors.white;
+  if (_isImageTheme(theme)) return base;
+  final style = theme.extension<GuildStyleTheme>();
+  final surface = style == null || style.isClassic
+      ? theme.colorScheme.surface
+      : style.surface;
+  return Color.alphaBlend(surface, base);
+}
+
+double _chartContrast(Color a, Color b) {
+  final x = a.computeLuminance();
+  final y = b.computeLuminance();
+  return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05);
+}
+
+double _chartGap(Color a, Color b) => math.max(
+      (a.r - b.r).abs(),
+      math.max((a.g - b.g).abs(), (a.b - b.b).abs()),
+    );
+
+bool _chartPaletteReadable(List<Color> colors, Color surface) {
+  for (var i = 0; i < colors.length; i++) {
+    if (_chartContrast(colors[i], surface) < _minimumChartContrast) return false;
+    for (var j = 0; j < i; j++) {
+      if (_chartGap(colors[i], colors[j]) < _minimumChartGap) return false;
+    }
+  }
+  return true;
+}
+
+/// Keep the theme-derived palette when it works; otherwise spread tones
+/// within the original hue family, including entirely monochrome themes.
+List<Color> statisticsPlatformColors(ThemeData theme) {
   final scheme = theme.colorScheme;
-  final imageTheme = theme.extension<GuildStyleTheme>()?.background.a == 0;
-  final index = platform.index;
+  final imageTheme = _isImageTheme(theme);
+  final surface = statisticsChartSurface(theme);
   if (!imageTheme) {
     final colors = <Color>[
       scheme.primary,
@@ -870,40 +915,123 @@ Color statisticsPlatformColor(ThemeData theme, CommissionPlatform platform) {
       Color.lerp(scheme.secondary, scheme.tertiary, 0.5)!,
       Color.lerp(scheme.tertiary, scheme.primary, 0.5)!,
     ].map((color) => color.withValues(alpha: 1)).toList();
-    // Different ARGB values alone do not prevent visually identical wedges.
-    // Require a noticeable separation in at least one RGB channel.
-    const minimumChannelSeparation = 0.11;
-    var distinct = true;
-    for (var i = 0; i < colors.length && distinct; i++) {
-      for (var j = i + 1; j < colors.length; j++) {
-        final a = colors[i];
-        final b = colors[j];
-        final separation = math.max(
-          (a.r - b.r).abs(),
-          math.max((a.g - b.g).abs(), (a.b - b.b).abs()),
-        );
-        if (separation < minimumChannelSeparation) {
-          distinct = false;
-          break;
-        }
-      }
-    }
-    if (distinct) return colors[index];
+    if (_chartPaletteReadable(colors, surface)) return colors;
   }
 
-  final seed = HSLColor.fromColor(imageTheme ? scheme.onSurface : scheme.primary);
+  final seed = HSLColor.fromColor(imageTheme ? scheme.onSurface : scheme.primary)
+      .withAlpha(1);
+  final hueSeed = seed.withSaturation(math.min(seed.saturation, 0.80));
+  final dark = theme.brightness == Brightness.dark;
   const hueOffsets = <double>[0, 12, -16, 20, -24, 5];
   const imageTones = <double>[0.24, 0.64, 0.40, 0.76, 0.32, 0.52];
-  // A minimum lightness gap of 0.12 also separates completely gray palettes,
-  // without introducing unrelated colors into a custom theme.
   const colorTones = <double>[0.18, 0.54, 0.42, 0.78, 0.30, 0.66];
-  final tone = (imageTheme ? imageTones : colorTones)[index];
-  return seed
-      .withAlpha(1)
-      .withHue((seed.hue + hueOffsets[index] + 360) % 360)
-      .withSaturation(seed.saturation.clamp(0.0, 0.80).toDouble())
-      .withLightness(theme.brightness == Brightness.dark ? 1 - tone : tone)
-      .toColor();
+  final tones = imageTheme ? imageTones : colorTones;
+  final original = [
+    for (var i = 0; i < tones.length; i++)
+      hueSeed
+          .withHue((seed.hue + hueOffsets[i] + 360) % 360)
+          .withLightness(dark ? 1 - tones[i] : tones[i])
+          .toColor(),
+  ];
+  if (_chartPaletteReadable(original, surface)) return original;
+
+  // Find the widest evenly separated set of visible tones. A tone ramp
+  // also handles equal primary/secondary colors without inventing a hue.
+  const order = <int>[0, 3, 2, 5, 1, 4];
+  final candidates = [
+    for (var i = 1; i < 100; i++)
+      hueSeed.withLightness((dark ? 100 - i : i) / 100).toColor(),
+  ];
+  for (final contrast in [3.0, 2.5, _minimumChartContrast]) {
+    final visible = candidates
+        .where((color) => _chartContrast(color, surface) >= contrast)
+        .toList();
+    for (var gap = 0.20; gap >= _minimumChartGap - 0.0001; gap -= 0.01) {
+      final selected = <Color>[];
+      for (final color in visible) {
+        if (selected.every((other) => _chartGap(other, color) >= gap)) {
+          selected.add(color);
+          if (selected.length == tones.length) break;
+        }
+      }
+      if (selected.length == tones.length) {
+        return [for (final index in order) selected[index]];
+      }
+    }
+  }
+  // An arbitrary custom background may have no six-tone ramp meeting
+  // both constraints. Keep the categories separated, maximizing the
+  // weakest contrast rather than silently returning identical colors.
+  var best = original;
+  var bestContrast = 0.0;
+  for (var start = 1; start <= 39; start++) {
+    final colors = [
+      for (final index in order) candidates[start - 1 + index * 12],
+    ];
+    if (colors.asMap().entries.any((entry) => colors
+        .take(entry.key)
+        .any((other) => _chartGap(entry.value, other) < _minimumChartGap))) {
+      continue;
+    }
+    final contrast = colors
+        .map((color) => _chartContrast(color, surface))
+        .reduce(math.min);
+    if (contrast > bestContrast) {
+      best = colors;
+      bestContrast = contrast;
+    }
+  }
+  return best;
+}
+
+Color statisticsPlatformColor(ThemeData theme, CommissionPlatform platform) =>
+    statisticsPlatformColors(theme)[platform.index];
+
+/// Use the existing track if it remains distinguishable from this fill.
+Color statisticsTrackColor(ThemeData theme, Color fill) {
+  final surface = statisticsChartSurface(theme);
+  final track = theme.colorScheme.surfaceContainerHighest;
+  if (_chartContrast(fill, Color.alphaBlend(track, surface)) >=
+      _minimumChartContrast) {
+    return track;
+  }
+  final tinted = Color.lerp(surface, fill, 0.10)!;
+  return _chartContrast(fill, tinted) >= _minimumChartContrast
+      ? tinted
+      : surface;
+}
+
+Color _readableTrendColor(Color preferred, Color surface, {Color? distinctFrom}) {
+  final original = preferred.withValues(alpha: 1);
+  bool readable(Color color) =>
+      _chartContrast(color, surface) >= _minimumChartContrast &&
+      (distinctFrom == null || _chartGap(color, distinctFrom) >= _minimumChartGap);
+  if (readable(original)) return original;
+
+  final seed = HSLColor.fromColor(original);
+  Color? best;
+  var closest = double.infinity;
+  for (var i = 0; i <= 100; i++) {
+    final tone = i / 100;
+    final color = seed.withLightness(tone).toColor();
+    final distance = (tone - seed.lightness).abs();
+    if (readable(color) && distance < closest) {
+      closest = distance;
+      best = color;
+    }
+  }
+  return best ?? original;
+}
+
+/// All months share one positive color; only losses use the warning hue.
+({Color positive, Color negative}) statisticsTrendColors(ThemeData theme) {
+  final scheme = theme.colorScheme;
+  final surface = statisticsChartSurface(theme);
+  final positive = _readableTrendColor(scheme.primary, surface);
+  final negative = _readableTrendColor(
+    scheme.error, surface, distinctFrom: positive,
+  );
+  return (positive: positive, negative: negative);
 }
 
 String _money(double value) {
