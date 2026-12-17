@@ -128,6 +128,7 @@ class SyncthingAccountTransferServer {
 
   bool _closed = false;
   bool _receiverFinished = false;
+  bool _receiverFinishedViaRelay = false;
   bool _transferred = false;
   String? _acceptedReceiverDeviceId;
   String? _acceptedReceiverName;
@@ -456,6 +457,7 @@ class SyncthingAccountTransferServer {
         receiverDeviceId: receiverDeviceId,
       );
       if (clear != expected) return;
+      _receiverFinishedViaRelay = true;
       if (!_receiverFinished) {
         _receiverFinished = true;
         _diagnostics.event('server.relay.done.received');
@@ -485,32 +487,32 @@ class SyncthingAccountTransferServer {
 
     if (!_relayFallbackActive && !descriptor.relayOnly &&
         _acceptedResponse?.relayOnly != true) {
-    try {
-      final status = await _bridge.statusFolder(descriptor.folderId);
-      _diagnostics.status(
-        'server.poll.status',
-        status,
-        folderId: descriptor.folderId,
-      );
-    } catch (error) {
-      _diagnostics.event('server.poll.status.error', <String, Object?>{
-        'error': '$error',
-      });
-    }
-
-    if (_acceptedReceiverDeviceId != null) {
       try {
-        await _bridge.requestScanFolder(descriptor.folderId);
+        final status = await _bridge.statusFolder(descriptor.folderId);
+        _diagnostics.status(
+          'server.poll.status',
+          status,
+          folderId: descriptor.folderId,
+        );
       } catch (error) {
-        _diagnostics.event('server.poll.scan.error', <String, Object?>{
+        _diagnostics.event('server.poll.status.error', <String, Object?>{
           'error': '$error',
-          'relayFallbackActive': _relayFallbackActive,
         });
-        if (!_relayFallbackActive && _acceptedResponse != null) {
-          await _activateRelayFallback(_acceptedResponse!);
+      }
+
+      if (_acceptedReceiverDeviceId != null) {
+        try {
+          await _bridge.requestScanFolder(descriptor.folderId);
+        } catch (error) {
+          _diagnostics.event('server.poll.scan.error', <String, Object?>{
+            'error': '$error',
+            'relayFallbackActive': _relayFallbackActive,
+          });
+          if (!_relayFallbackActive && _acceptedResponse != null) {
+            await _activateRelayFallback(_acceptedResponse!);
+          }
         }
       }
-    }
     }
 
     final acceptedResponse = _acceptedResponse;
@@ -556,28 +558,32 @@ class SyncthingAccountTransferServer {
     }
 
     _diagnostics.event('server.completeTransfer.begin');
-    if (!_relayFallbackActive && !descriptor.relayOnly &&
+    var nativeAckSent = false;
+    if (!_receiverFinishedViaRelay && !descriptor.relayOnly &&
         _acceptedResponse?.relayOnly != true) {
-    try {
-      await _ackFile.writeAsString('ack', flush: true);
-      _diagnostics.event('server.ackFile.write.ok');
-      await _bridge.requestScanFolder(descriptor.folderId);
-      _diagnostics.event('server.completeTransfer.scan.ok');
-    } catch (error) {
-      _diagnostics.event('server.completeTransfer.nativeAck.error', <String, Object?>{
-        'error': '$error',
-        'relayFallbackActive': _relayFallbackActive,
-      });
-      if (!_relayFallbackActive &&
-          !await _activateRelayFallback(_acceptedResponse!)) rethrow;
-    }
+      try {
+        await _ackFile.writeAsString('ack', flush: true);
+        _diagnostics.event('server.ackFile.write.ok');
+        await _bridge.requestScanFolder(descriptor.folderId);
+        _diagnostics.event('server.completeTransfer.scan.ok');
+        nativeAckSent = true;
+      } catch (error) {
+        _diagnostics.event('server.completeTransfer.nativeAck.error', <String, Object?>{
+          'error': '$error',
+          'relayFallbackActive': _relayFallbackActive,
+        });
+        if (_relaySession?.connected != true &&
+            !await _activateRelayFallback(_acceptedResponse!)) rethrow;
+      }
     }
 
-    if (_relayFallbackActive) {
-      final relay = _relaySession;
-      if (relay == null || !relay.connected) {
-        throw StateError('备用设备连接已经断开，请保持两台设备在线后重试。');
-      }
+    if (_relayFallbackActive && !nativeAckSent &&
+        _relaySession?.connected != true &&
+        !await _activateRelayFallback(_acceptedResponse!)) {
+      throw StateError('备用设备连接已经断开，请保持两台设备在线后重试。');
+    }
+    final relay = _relaySession;
+    if (_relayFallbackActive && relay != null && relay.connected) {
       final keyBytes = decodeAccountTransferKey(descriptor.encryptionKey);
       if (keyBytes == null) {
         throw const FormatException('设备加入二维码的加密密钥无效。');

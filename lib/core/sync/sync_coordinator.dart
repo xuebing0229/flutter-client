@@ -971,18 +971,15 @@ class SyncCoordinator extends ChangeNotifier {
         platform: normalizedPlatform,
       );
 
-      // Persist the device before acknowledging bootstrap. The account
-      // store already committed it locally; the shared record must also be
-      // durable, without requiring any native scan to finish.
+      // Merge and persist the same account records as ordinary synchronization,
+      // without requiring any native transport operations to finish.
+      await _syncAccountState(enforceTransport: false);
       final current = accountStore.syncSnapshot;
       if (current == null || current.accountId != accountId ||
           current.isRevoked(deviceId) || current.isRevoked(appDeviceId) ||
           !current.devices.containsKey(appDeviceId)) {
         throw StateError('新设备账号记录未能保存。');
       }
-      await _accountSyncStore.write(
-        accountId: accountId, deviceId: deviceId, state: current,
-      );
     });
   }
 
@@ -1746,7 +1743,7 @@ class SyncCoordinator extends ChangeNotifier {
     }
   }
 
-  Future<void> _syncAccountState() async {
+  Future<void> _syncAccountState({bool enforceTransport = true}) async {
     final local = accountStore.syncSnapshot;
     if (local == null || local.accountId != accountId) return;
 
@@ -1779,7 +1776,7 @@ class SyncCoordinator extends ChangeNotifier {
       return;
     }
     if (current.isRevoked(deviceId)) {
-      await _enforceTransportRevocations(current);
+      if (enforceTransport) await _enforceTransportRevocations(current);
       return;
     }
 
@@ -1788,7 +1785,7 @@ class SyncCoordinator extends ChangeNotifier {
       deviceId: deviceId,
       state: current,
     );
-    await _enforceTransportRevocations(current);
+    if (enforceTransport) await _enforceTransportRevocations(current);
   }
 
   Future<void> _enforceTransportRevocations(AccountSyncState state) async {
