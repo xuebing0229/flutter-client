@@ -266,6 +266,7 @@ class SyncthingAccountTransferServer {
       throw const FormatException('回应码不属于当前添加设备会话，请重新扫描。');
     }
     _diagnostics.event('server.acceptResponse.verify.ok');
+    if (_closed) throw const FormatException('设备加入已取消。');
 
     if (response.receiverDeviceId == descriptor.sourceDeviceId) {
       throw const FormatException('不能将原设备作为新设备重复加入。');
@@ -390,6 +391,7 @@ class SyncthingAccountTransferServer {
   Future<bool> _activateRelayFallback(
     AccountTransferResponseCode response,
   ) async {
+    if (_closed) return false;
     try {
       var relay = _relaySession;
       if (relay == null || !relay.connected) {
@@ -399,8 +401,13 @@ class SyncthingAccountTransferServer {
           localDeviceId: descriptor.sourceDeviceId,
           onFrame: _handleRelayFrame,
         );
+        if (_closed) {
+          await relay.close();
+          return false;
+        }
         _relaySession = relay;
       }
+      if (_closed) return false;
       _relayReceiverDeviceId = response.receiverDeviceId;
       _relayFallbackActive = true;
       _diagnostics.event('server.relay.connected', <String, Object?>{
@@ -782,15 +789,6 @@ Future<void> _cleanupBootstrapFolder(
   } catch (_) {}
 }
 
-typedef AccountTransferStatus = ({
-  bool sourceConnected,
-  bool folderReady,
-  String? remoteFolderState,
-  String? folderState,
-  List<String> folderErrors,
-  Map<String, dynamic>? progress,
-});
-
 bool isDeferredSyncthingBackgroundStartError(Object error) {
   final message = error is PlatformException
       ? '${error.message ?? ''} ${error.details ?? ''}'
@@ -804,7 +802,7 @@ bool isDeferredSyncthingBackgroundStartError(Object error) {
 }
 
 
-class SyncthingAccountTransferClientSession {
+class SyncthingAccountTransferClientSession implements AccountTransferClientSession {
   SyncthingAccountTransferClientSession._({
     required this.descriptor,
     required this.response,

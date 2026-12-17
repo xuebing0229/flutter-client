@@ -6,6 +6,25 @@ import 'package:cryptography/cryptography.dart';
 
 import '../sync/public_relay_client.dart';
 
+typedef AccountTransferStatus = ({
+  bool sourceConnected,
+  bool folderReady,
+  String? remoteFolderState,
+  String? folderState,
+  List<String> folderErrors,
+  Map<String, dynamic>? progress,
+});
+
+abstract interface class AccountTransferClientSession {
+  AccountTransferResponseCode get response;
+  Future<String> receive({
+    Duration timeout = const Duration(minutes: 5),
+    void Function(AccountTransferStatus status)? onStatus,
+  });
+  Future<String> captureDiagnosticReport();
+  Future<void> close();
+}
+
 class AccountTransferDescriptor {
   const AccountTransferDescriptor({
     required this.encryptionKey,

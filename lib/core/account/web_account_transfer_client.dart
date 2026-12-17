@@ -31,7 +31,7 @@ class WebAccountTransferClient {
   }
 }
 
-class WebAccountTransferClientSession {
+class WebAccountTransferClientSession implements AccountTransferClientSession {
   WebAccountTransferClientSession._({
     required this.descriptor,
     required this.response,
@@ -54,8 +54,13 @@ class WebAccountTransferClientSession {
     }
   }
 
-  Future<String> receive({Duration timeout = const Duration(minutes: 5)}) =>
-      _receiver.receive(timeout: timeout);
+  Future<String> receive({
+    Duration timeout = const Duration(minutes: 5),
+    void Function(AccountTransferStatus status)? onStatus,
+  }) => _receiver.receive(timeout: timeout);
+
+  Future<String> captureDiagnosticReport() async =>
+      '网页设备连接：connected=$connected, received=${_receiver.payloadObserved}, ack=${_receiver.ackReceived}';
 
   Future<void> close() => _receiver.close();
 }

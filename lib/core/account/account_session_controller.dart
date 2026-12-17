@@ -3,11 +3,20 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import 'account_local_state.dart';
+import 'account_join_connection.dart';
 import 'account_models.dart';
 import 'account_session_logic.dart';
 import 'account_state_mutations.dart';
 
 abstract class AccountSessionController extends ChangeNotifier {
+  final AccountJoinConnection joinConnection = AccountJoinConnection();
+
+  @override
+  void dispose() {
+    joinConnection.dispose();
+    super.dispose();
+  }
+
   @protected
   final accounts = <String, LocalAccountRecord>{};
   @protected
