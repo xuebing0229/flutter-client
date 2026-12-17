@@ -38,6 +38,7 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
 
   bool _busy = false;
   String? _error;
+  bool _autoAttempted = false;
   AccountJoinConnection get _connection => widget.connection;
   bool get _joinBusy => _busy || _connection.busy || _connection.received != null;
 
@@ -45,10 +46,23 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
   void initState() {
     super.initState();
     _connection.addListener(_onConnectionChanged);
+    _scheduleAutoFinish();
   }
 
   void _onConnectionChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    _scheduleAutoFinish();
+  }
+
+  void _scheduleAutoFinish() {
+    if (_autoAttempted || _connection.received == null || _connection.busy) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true ||
+          _autoAttempted || _connection.received == null || _connection.busy) return;
+      _autoAttempted = true;
+      unawaited(_finishConnection());
+    });
   }
 
   Future<void> _scanJoin() async {
@@ -142,7 +156,10 @@ class _ExistingAccountJoinPageState extends State<ExistingAccountJoinPage> {
       final descriptor = AccountTransferDescriptor.decode(
         AddDeviceCode.accountTransferFrom(raw),
       );
-      setState(() => _error = null);
+      setState(() {
+        _error = null;
+        _autoAttempted = false;
+      });
       unawaited(_connection.start((onDiagnostic) =>
           const SyncthingAccountTransferClient().start(
             descriptor, onDiagnostic: onDiagnostic,

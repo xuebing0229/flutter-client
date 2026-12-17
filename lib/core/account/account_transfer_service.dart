@@ -820,6 +820,7 @@ class SyncthingAccountTransferClientSession implements AccountTransferClientSess
        _diagnostics = diagnostics;
 
   final AccountTransferDescriptor descriptor;
+  @override
   final AccountTransferResponseCode response;
   final EmbeddedSyncthingBridge _bridge;
   final Directory _folder;
@@ -857,6 +858,7 @@ class SyncthingAccountTransferClientSession implements AccountTransferClientSess
   Future<String> _finishRelayReceive(String clear) =>
       _relayReceiver.finishReceive(clear);
 
+  @override
   Future<String> captureDiagnosticReport() async {
     if (response.relayOnly || _closed) return _diagnostics.report();
     try {
@@ -925,6 +927,7 @@ class SyncthingAccountTransferClientSession implements AccountTransferClientSess
     throw const FormatException('设备加入已取消。');
   }
 
+  @override
   Future<String> receive({
     Duration timeout = const Duration(minutes: 5),
     void Function(AccountTransferStatus status)? onStatus,
@@ -1165,6 +1168,7 @@ class SyncthingAccountTransferClientSession implements AccountTransferClientSess
     throw const FormatException('设备加入已取消。');
   }
 
+  @override
   Future<void> close() async {
     if (_closed) return;
     _closed = true;

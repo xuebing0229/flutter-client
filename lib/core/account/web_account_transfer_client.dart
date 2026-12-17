@@ -38,6 +38,7 @@ class WebAccountTransferClientSession implements AccountTransferClientSession {
   });
 
   final AccountTransferDescriptor descriptor;
+  @override
   final AccountTransferResponseCode response;
 
   late final AccountTransferRelayReceiver _receiver =
@@ -54,13 +55,16 @@ class WebAccountTransferClientSession implements AccountTransferClientSession {
     }
   }
 
+  @override
   Future<String> receive({
     Duration timeout = const Duration(minutes: 5),
     void Function(AccountTransferStatus status)? onStatus,
   }) => _receiver.receive(timeout: timeout);
 
+  @override
   Future<String> captureDiagnosticReport() async =>
       '网页设备连接：connected=$connected, received=${_receiver.payloadObserved}, ack=${_receiver.ackReceived}';
 
+  @override
   Future<void> close() => _receiver.close();
 }
