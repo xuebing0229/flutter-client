@@ -434,18 +434,18 @@ class _ProductDetailPageState extends State<ProductDetailPage> with CommissionDr
                         .join('、'),
                     multiline: true,
                   ),
+                if (product.pricingAdjustments.isNotEmpty)
                 ReadOnlyDetailRow(
                   label: '计价合计',
                   value: '¥ ${formatMoney(product.originalTotal)}',
                 ),
-                ReadOnlyDetailRow(
-                  label: '手续费',
-                  value: product.feeEnabled
-                      ? '开启 · ¥ ${formatMoney(product.serviceFeeAmount)}'
-                      : '关闭',
-                ),
+                if (product.feeEnabled)
+                  ReadOnlyDetailRow(
+                    label: '手续费',
+                    value: '¥ ${formatMoney(product.serviceFeeAmount)}',
+                  ),
                 if (product.platform == CommissionPlatform.huajia &&
-                    product.feeEnabled)
+                    product.feeEnabled && product.huajiaLoveLevel != HuajiaLoveLevel.none)
                   ReadOnlyDetailRow(
                     label: '真爱永恒',
                     value: product.huajiaLoveLevel == HuajiaLoveLevel.none

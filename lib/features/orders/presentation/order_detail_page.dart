@@ -396,23 +396,20 @@ class _OrderDetailPageState extends State<OrderDetailPage>
             children: [
               if (!_editing) ...[
                 ReadOnlyDetailRow(label: '图名', value: order.title),
-                if (widget.featureStore.clientInfo)
+                if (widget.featureStore.clientInfo && order.clientName.trim().isNotEmpty)
                   ReadOnlyDetailRow(
                     label: '单主',
                     value: order.clientName.isEmpty ? '未填写' : order.clientName,
                   ),
                 ReadOnlyDetailRow(label: '平台', value: order.platform.label),
-                if (widget.featureStore.customTags)
+                if (widget.featureStore.customTags && order.tags.isNotEmpty)
                   ReadOnlyDetailRow(
                     label: '自定义标签',
                     value: order.tags.isEmpty ? '未设置' : order.tags.join('、'),
                   ),
-                ReadOnlyDetailRow(
-                  label: '截稿时间',
-                  value: order.deadline == null
-                      ? '未设置'
-                      : formatDateTimeValue(order.deadline!),
-                ),
+                if (order.deadline != null)
+                  ReadOnlyDetailRow(label: '截稿时间',
+                    value: formatDateTimeValue(order.deadline!)),
                 ReadOnlyDetailRow(
                   label: '节点',
                   value:
@@ -432,18 +429,18 @@ class _OrderDetailPageState extends State<OrderDetailPage>
                         .join('、'),
                     multiline: true,
                   ),
+                if (order.pricingAdjustments.isNotEmpty)
                 ReadOnlyDetailRow(
                   label: '计价合计',
                   value: '¥ ${formatMoney(order.originalTotal)}',
                 ),
-                ReadOnlyDetailRow(
-                  label: '手续费',
-                  value: order.feeEnabled
-                      ? '开启 · ¥ ${formatMoney(order.serviceFeeAmount)}'
-                      : '关闭',
-                ),
+                if (order.feeEnabled)
+                  ReadOnlyDetailRow(
+                    label: '手续费',
+                    value: '¥ ${formatMoney(order.serviceFeeAmount)}',
+                  ),
                 if (order.platform == CommissionPlatform.huajia &&
-                    order.feeEnabled)
+                    order.feeEnabled && order.huajiaLoveLevel != HuajiaLoveLevel.none)
                   ReadOnlyDetailRow(
                     label: '真爱永恒',
                     value: order.huajiaLoveLevel == HuajiaLoveLevel.none

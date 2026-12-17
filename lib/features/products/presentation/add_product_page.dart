@@ -135,11 +135,7 @@ class _AddProductPageState extends State<AddProductPage> with CommissionDraftFie
           ],
           const SizedBox(height: 14),
           buildDraftDescription('成品内容、说明或备注'),
-          const SizedBox(height: 20),
-          buildDraftSaveButton(
-            label: '保存',
-            onPressed: pickingDraftReferenceImages ? null : _save,
-          ),
+
         ],
       ),
     );

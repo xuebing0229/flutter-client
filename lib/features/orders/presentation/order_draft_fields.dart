@@ -23,8 +23,8 @@ mixin OrderDraftFields<T extends StatefulWidget>
     required NodePreset preset,
     required AppFeatureStore features,
     required Iterable<QueueOrder> orders,
-    required String saveLabel,
-    required VoidCallback onSave,
+    String? saveLabel,
+    VoidCallback? onSave,
   }) => [
     const FormFieldLabel('当前节点'),
     OrderNodeChoices(
@@ -49,10 +49,12 @@ mixin OrderDraftFields<T extends StatefulWidget>
     ],
     const SizedBox(height: 14),
     buildDraftDescription('订单内容、要求或备注'),
-    const SizedBox(height: 20),
-    buildDraftSaveButton(
-      label: saveLabel,
-      onPressed: pickingDraftReferenceImages ? null : onSave,
-    ),
+    if (saveLabel != null && onSave != null) ...[
+      const SizedBox(height: 20),
+      buildDraftSaveButton(
+        label: saveLabel,
+        onPressed: pickingDraftReferenceImages ? null : onSave,
+      ),
+    ],
   ];
 }

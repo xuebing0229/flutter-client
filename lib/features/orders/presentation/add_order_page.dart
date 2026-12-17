@@ -294,8 +294,6 @@ class _AddOrderPageState extends State<AddOrderPage>
             preset: preset,
             features: widget.featureStore,
             orders: widget.store.orders,
-            saveLabel: '保存',
-            onSave: _save,
           ),
         ],
       ),
