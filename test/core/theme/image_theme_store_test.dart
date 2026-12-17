@@ -735,7 +735,8 @@ void main() {
         ];
         expect(colors.map((color) => color.toARGB32()).toSet(),
             hasLength(CommissionPlatform.values.length));
-        expect(colors.every((color) => color.a == 1), isTrue);
+        _expectSeparatedChartColors(colors);
+        _expectStatisticsContrast(theme, colors);
         final reference = byFont.putIfAbsent(font, () => colors);
         expect(colors, reference);
         expect(theme.colorScheme.onSurface, Color(font));
@@ -762,12 +763,16 @@ void main() {
     await store.load();
     for (final palette in AppThemePalettes.all) {
       await store.setPaletteId(palette.id);
-      for (final theme in [GuildAppTheme.light(store), GuildAppTheme.dark(store)]) {
-        final colors = [
-          for (final platform in CommissionPlatform.values)
-            statisticsPlatformColor(theme, platform),
-        ];
-        _expectSeparatedChartColors(colors, reason: palette.name);
+      for (final style in AppUiStyle.values) {
+        await store.setStyle(style);
+        for (final theme in [
+          GuildAppTheme.light(store), GuildAppTheme.dark(store),
+        ]) {
+          final colors = statisticsPlatformColors(theme);
+          final reason = '${palette.name} / ${style.label} / ${theme.brightness}';
+          _expectSeparatedChartColors(colors, reason: reason);
+          _expectStatisticsContrast(theme, colors, reason: reason);
+        }
       }
     }
   });
@@ -786,6 +791,7 @@ void main() {
             statisticsPlatformColor(theme, platform),
         ];
         _expectSeparatedChartColors(colors);
+        _expectStatisticsContrast(theme, colors);
         final reference = HSLColor.fromColor(seed);
         for (final color in colors) {
           final hsl = HSLColor.fromColor(color);
@@ -800,11 +806,21 @@ void main() {
     }
   });
 
+  test('signed chart colors separate even when the theme uses its error hue', () {
+    for (final brightness in Brightness.values) {
+      for (final seed in [Colors.red, Colors.white, Colors.black, Colors.grey]) {
+        final scheme = ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
+        final theme = ThemeData(colorScheme: scheme.copyWith(primary: scheme.error));
+        _expectStatisticsContrast(theme, statisticsPlatformColors(theme));
+      }
+    }
+  });
+
   test('already distinct color themes retain their existing chart palette', () {
     final scheme = ColorScheme.fromSeed(seedColor: Colors.red).copyWith(
-      primary: const Color(0xFFFF0000),
-      secondary: const Color(0xFF00FF00),
-      tertiary: const Color(0xFF0000FF),
+      primary: const Color(0xFFC00000),
+      secondary: const Color(0xFF007000),
+      tertiary: const Color(0xFF0000C0),
     );
     final theme = ThemeData(colorScheme: scheme);
     expect([
@@ -1022,4 +1038,29 @@ void _expectSeparatedChartColors(List<Color> colors, {String? reason}) {
           reason: '${reason ?? "custom"}: platforms $i and $j');
     }
   }
+}
+
+void _expectStatisticsContrast(ThemeData theme, List<Color> colors, {String? reason}) {
+  double contrast(Color a, Color b) {
+    final x = a.computeLuminance();
+    final y = b.computeLuminance();
+    return x > y ? (x + 0.05) / (y + 0.05) : (y + 0.05) / (x + 0.05);
+  }
+
+  final surface = statisticsChartSurface(theme);
+  for (final color in colors) {
+    expect(contrast(color, surface), greaterThanOrEqualTo(2.0), reason: reason);
+    final track = Color.alphaBlend(statisticsTrackColor(theme, color), surface);
+    expect(contrast(color, track), greaterThanOrEqualTo(2.0), reason: reason);
+  }
+
+  final bars = statisticsTrendColors(theme);
+  expect(contrast(bars.positive, surface), greaterThanOrEqualTo(2.0), reason: reason);
+  expect(contrast(bars.negative, surface), greaterThanOrEqualTo(2.0), reason: reason);
+  final gaps = [
+    (bars.positive.r - bars.negative.r).abs(),
+    (bars.positive.g - bars.negative.g).abs(),
+    (bars.positive.b - bars.negative.b).abs(),
+  ];
+  expect(gaps.any((gap) => gap >= 0.109), isTrue, reason: reason);
 }
