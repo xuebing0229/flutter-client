@@ -854,33 +854,56 @@ class _DonutPainter extends CustomPainter {
   }
 }
 
-/// Image themes use a single font color for all semantic accents. Derive
-/// nearby hues and separate tones from that same color for data categories.
-/// Fixed tone spacing also distinguishes categories for black and white fonts.
+/// Keep the theme's original chart palette when its six categories are
+/// distinguishable. Similar accents instead share a hue family with separated
+/// tones. Image themes retain their existing font-derived palette.
 Color statisticsPlatformColor(ThemeData theme, CommissionPlatform platform) {
-  if (theme.extension<GuildStyleTheme>()?.background.a == 0) {
-    final seed = HSLColor.fromColor(theme.colorScheme.onSurface);
-    const hueOffsets = <double>[0, 12, -16, 20, -24, 5];
-    const lightTones = <double>[0.24, 0.64, 0.40, 0.76, 0.32, 0.52];
-    final index = platform.index;
-    final tone = lightTones[index];
-    return seed
-        .withAlpha(1)
-        .withHue((seed.hue + hueOffsets[index] + 360) % 360)
-        .withSaturation(seed.saturation.clamp(0.0, 0.80).toDouble())
-        .withLightness(theme.brightness == Brightness.dark ? 1 - tone : tone)
-        .toColor();
-  }
   final scheme = theme.colorScheme;
-  final colors = <Color>[
-    scheme.primary,
-    scheme.secondary,
-    scheme.tertiary,
-    Color.lerp(scheme.primary, scheme.secondary, 0.5)!,
-    Color.lerp(scheme.secondary, scheme.tertiary, 0.5)!,
-    Color.lerp(scheme.tertiary, scheme.primary, 0.5)!,
-  ];
-  return colors[platform.index % colors.length];
+  final imageTheme = theme.extension<GuildStyleTheme>()?.background.a == 0;
+  final index = platform.index;
+  if (!imageTheme) {
+    final colors = <Color>[
+      scheme.primary,
+      scheme.secondary,
+      scheme.tertiary,
+      Color.lerp(scheme.primary, scheme.secondary, 0.5)!,
+      Color.lerp(scheme.secondary, scheme.tertiary, 0.5)!,
+      Color.lerp(scheme.tertiary, scheme.primary, 0.5)!,
+    ].map((color) => color.withValues(alpha: 1)).toList();
+    // Different ARGB values alone do not prevent visually identical wedges.
+    // Require a noticeable separation in at least one RGB channel.
+    const minimumChannelSeparation = 0.11;
+    var distinct = true;
+    for (var i = 0; i < colors.length && distinct; i++) {
+      for (var j = i + 1; j < colors.length; j++) {
+        final a = colors[i];
+        final b = colors[j];
+        final separation = math.max(
+          (a.r - b.r).abs(),
+          math.max((a.g - b.g).abs(), (a.b - b.b).abs()),
+        );
+        if (separation < minimumChannelSeparation) {
+          distinct = false;
+          break;
+        }
+      }
+    }
+    if (distinct) return colors[index];
+  }
+
+  final seed = HSLColor.fromColor(imageTheme ? scheme.onSurface : scheme.primary);
+  const hueOffsets = <double>[0, 12, -16, 20, -24, 5];
+  const imageTones = <double>[0.24, 0.64, 0.40, 0.76, 0.32, 0.52];
+  // A minimum lightness gap of 0.12 also separates completely gray palettes,
+  // without introducing unrelated colors into a custom theme.
+  const colorTones = <double>[0.18, 0.54, 0.42, 0.78, 0.30, 0.66];
+  final tone = (imageTheme ? imageTones : colorTones)[index];
+  return seed
+      .withAlpha(1)
+      .withHue((seed.hue + hueOffsets[index] + 360) % 360)
+      .withSaturation(seed.saturation.clamp(0.0, 0.80).toDouble())
+      .withLightness(theme.brightness == Brightness.dark ? 1 - tone : tone)
+      .toColor();
 }
 
 String _money(double value) {

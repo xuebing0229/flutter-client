@@ -754,16 +754,64 @@ void main() {
     }
     expect(byFont[0xFF15102E], isNot(equals(byFont[0xFFDB478B])));
     expect(byFont[0xFF000000], isNot(equals(byFont[0xFFFFFFFF])));
-    await store.setAppearanceMode(AppAppearanceMode.color);
-    final theme = GuildAppTheme.light(store);
-    final scheme = theme.colorScheme;
+  });
+
+  test('all preset color themes separate six platform chart colors', () async {
+    final store = _MemoryThemeStore();
+    addTearDown(store.dispose);
+    await store.load();
+    for (final palette in AppThemePalettes.all) {
+      await store.setPaletteId(palette.id);
+      for (final theme in [GuildAppTheme.light(store), GuildAppTheme.dark(store)]) {
+        final colors = [
+          for (final platform in CommissionPlatform.values)
+            statisticsPlatformColor(theme, platform),
+        ];
+        _expectSeparatedChartColors(colors, reason: palette.name);
+      }
+    }
+  });
+
+  test('near-identical custom theme accents produce distinct harmonious tones', () {
+    for (final brightness in Brightness.values) {
+      for (final seed in [
+        const Color(0xFF747B71), const Color(0xFF777777),
+        Colors.black, Colors.white, const Color(0xFFD34C9A),
+      ]) {
+        final scheme = ColorScheme.fromSeed(seedColor: seed, brightness: brightness)
+            .copyWith(primary: seed, secondary: seed, tertiary: seed);
+        final theme = ThemeData(colorScheme: scheme);
+        final colors = [
+          for (final platform in CommissionPlatform.values)
+            statisticsPlatformColor(theme, platform),
+        ];
+        _expectSeparatedChartColors(colors);
+        final reference = HSLColor.fromColor(seed);
+        for (final color in colors) {
+          final hsl = HSLColor.fromColor(color);
+          if (reference.saturation == 0) {
+            expect(hsl.saturation, closeTo(0, 0.01));
+          } else {
+            final delta = (hsl.hue - reference.hue).abs();
+            expect(delta > 180 ? 360 - delta : delta, lessThanOrEqualTo(27));
+          }
+        }
+      }
+    }
+  });
+
+  test('already distinct color themes retain their existing chart palette', () {
+    final scheme = ColorScheme.fromSeed(seedColor: Colors.red).copyWith(
+      primary: const Color(0xFFFF0000),
+      secondary: const Color(0xFF00FF00),
+      tertiary: const Color(0xFF0000FF),
+    );
+    final theme = ThemeData(colorScheme: scheme);
     expect([
       for (final platform in CommissionPlatform.values)
         statisticsPlatformColor(theme, platform),
     ], [
-      scheme.primary,
-      scheme.secondary,
-      scheme.tertiary,
+      scheme.primary, scheme.secondary, scheme.tertiary,
       Color.lerp(scheme.primary, scheme.secondary, 0.5)!,
       Color.lerp(scheme.secondary, scheme.tertiary, 0.5)!,
       Color.lerp(scheme.tertiary, scheme.primary, 0.5)!,
@@ -959,4 +1007,19 @@ void main() {
     expect(store.imageFitMode, AppImageFitMode.fill);
     expect(store.imageFontColorValue, 0xFFABCDEF);
   });
+}
+
+void _expectSeparatedChartColors(List<Color> colors, {String? reason}) {
+  expect(colors.map((color) => color.toARGB32()).toSet(),
+      hasLength(CommissionPlatform.values.length), reason: reason);
+  expect(colors.every((color) => color.a == 1), isTrue, reason: reason);
+  for (var i = 0; i < colors.length; i++) {
+    for (var j = i + 1; j < colors.length; j++) {
+      final a = colors[i];
+      final b = colors[j];
+      final gaps = [(a.r - b.r).abs(), (a.g - b.g).abs(), (a.b - b.b).abs()];
+      expect(gaps.any((gap) => gap >= 0.109), isTrue,
+          reason: '${reason ?? "custom"}: platforms $i and $j');
+    }
+  }
 }
