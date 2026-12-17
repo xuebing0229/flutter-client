@@ -9,6 +9,7 @@ import 'account_activation_flow.dart';
 import 'activation_api.dart';
 import 'account_session_logic.dart';
 import 'account_session_controller.dart';
+import 'device_descriptor.dart';
 import 'offline_license.dart';
 import '../web/web_platform_bridge.dart';
 
@@ -24,8 +25,10 @@ class WebAccountStore extends AccountSessionController {
   final OfflineLicenseVerifier _verifier;
   final ActivationApiClient _activationApi;
   final Random _random = Random.secure();
+  String _deviceName = '网页设备';
 
   Future<void> load() async {
+    _deviceName = (await DeviceDescriptor.current()).name;
     try {
       final source = webStorageGet(_storageKey);
       if (source == null || source.trim().isEmpty) {
@@ -104,7 +107,7 @@ class WebAccountStore extends AccountSessionController {
         final deviceId = _randomDeviceId();
         _rememberDeviceId(license.accountId, deviceId);
         return ActivatedDeviceIdentity(
-          id: deviceId, name: '网页设备', platform: 'web',
+          id: deviceId, name: _deviceName, platform: 'web',
         );
       },
       accounts: accounts,
@@ -129,7 +132,7 @@ class WebAccountStore extends AccountSessionController {
       select: select,
       stayLoggedIn: stayLoggedIn,
       resolveDevice: (merged, existing) async => (
-        deviceName: '网页设备', platform: 'web',
+        deviceName: _deviceName, platform: 'web',
         installationId: null, installationDeviceId: null,
         rememberedDeviceId: existing == null
             ? _rememberedDeviceIdForAccount(merged.accountId) : null,
@@ -147,31 +150,38 @@ class WebAccountStore extends AccountSessionController {
           state,
           deviceId: record.currentDeviceId,
           createIfMissing: true,
-          defaultName: '网页设备',
+          defaultName: _deviceName,
           platform: 'web',
         ),
       );
 
+  AccountSyncState _touchWebDevice(
+    LocalAccountRecord record, {
+    required bool createIfMissing,
+  }) {
+    final touched = touchAccountDeviceState(
+      record.syncState,
+      deviceId: record.currentDeviceId,
+      createIfMissing: createIfMissing,
+      defaultName: _deviceName,
+      platform: 'web',
+    );
+    return upgradeDefaultWebDeviceName(
+      touched,
+      deviceId: record.currentDeviceId,
+      browserName: _deviceName,
+    );
+  }
+
   @override
   Future<AccountSyncState> touchForLogin(LocalAccountRecord record) async =>
-      touchAccountDeviceState(
-        record.syncState,
-        deviceId: record.currentDeviceId,
-        createIfMissing: false,
-        platform: 'web',
-      );
+      _touchWebDevice(record, createIfMissing: false);
 
   /// Local session activity only; never touch timestamps during remote merges.
   Future<void> touchCurrentDevice() =>
       recordDeviceActivity(
         unlockedOnly: true,
-        touch: (record) async => touchAccountDeviceState(
-          record.syncState,
-          deviceId: record.currentDeviceId,
-          createIfMissing: true,
-          defaultName: '网页设备',
-          platform: 'web',
-        ),
+        touch: (record) async => _touchWebDevice(record, createIfMissing: true),
       );
 
   Future<void> removeSelectedLocalAccount() async {

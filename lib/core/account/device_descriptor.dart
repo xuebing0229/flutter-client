@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter/foundation.dart';
 
 class DeviceDescriptor {
   const DeviceDescriptor({
@@ -11,8 +12,31 @@ class DeviceDescriptor {
   final String name;
   final String platform;
 
+  static String webDeviceName(BrowserName browser) => switch (browser) {
+    BrowserName.chrome => 'Chrome 网页端',
+    BrowserName.edge => 'Edge 网页端',
+    BrowserName.firefox => 'Firefox 网页端',
+    BrowserName.safari => 'Safari 网页端',
+    BrowserName.opera => 'Opera 网页端',
+    BrowserName.samsungInternet => 'Samsung Internet 网页端',
+    BrowserName.msie => 'IE 网页端',
+    _ => '网页设备',
+  };
+
   static Future<DeviceDescriptor> current() async {
     final info = DeviceInfoPlugin();
+
+    if (kIsWeb) {
+      try {
+        final browser = await info.webBrowserInfo;
+        return DeviceDescriptor(
+          name: webDeviceName(browser.browserName),
+          platform: 'web',
+        );
+      } catch (_) {
+        return const DeviceDescriptor(name: '网页设备', platform: 'web');
+      }
+    }
 
     try {
       if (Platform.isAndroid) {

@@ -120,6 +120,28 @@ AccountSyncState touchAccountDeviceState(
   return state.copyWith(devices: devices);
 }
 
+/// Only upgrade the original unnamed web device, never a manually renamed
+/// device. Keep the original name timestamp so later manual renames win merges.
+AccountSyncState upgradeDefaultWebDeviceName(
+  AccountSyncState state, {
+  required String deviceId,
+  required String browserName,
+}) {
+  final device = state.devices[deviceId];
+  if (state.isRevoked(deviceId) ||
+      device == null ||
+      device.platform != 'web' ||
+      device.name != '网页设备' ||
+      device.nameUpdatedAt != null ||
+      browserName == '网页设备') {
+    return state;
+  }
+  return state.copyWith(devices: {
+    ...state.devices,
+    deviceId: device.copyWith(name: browserName),
+  });
+}
+
 List<LocalAccountSummary> sortedLocalAccountSummaries(
   Map<String, LocalAccountRecord> accounts,
 ) {

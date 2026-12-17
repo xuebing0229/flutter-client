@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter_app/core/account/device_descriptor.dart';
+
 import 'package:flutter_app/core/account/account_models.dart';
 import 'package:flutter_app/core/account/account_local_state.dart';
 import 'session_fixture.dart';
@@ -8,6 +11,54 @@ import 'package:flutter_app/core/account/account_state_mutations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('browser names reuse device info browser detection', () {
+    expect(DeviceDescriptor.webDeviceName(BrowserName.chrome), 'Chrome 网页端');
+    expect(DeviceDescriptor.webDeviceName(BrowserName.edge), 'Edge 网页端');
+    expect(DeviceDescriptor.webDeviceName(BrowserName.firefox), 'Firefox 网页端');
+    expect(DeviceDescriptor.webDeviceName(BrowserName.safari), 'Safari 网页端');
+    expect(DeviceDescriptor.webDeviceName(BrowserName.unknown), '网页设备');
+  });
+
+  test('legacy web name upgrades only the local default; manual names win', () {
+    final state = createActivatedAccountState(
+      accountId: 'account',
+      accountName: 'test',
+      password: 'password',
+      deviceId: 'web-local',
+      deviceName: '网页设备',
+      platform: 'web',
+      now: DateTime.utc(2026, 1, 1),
+    );
+    final withPeer = touchAccountDeviceState(
+      state,
+      deviceId: 'web-other',
+      createIfMissing: true,
+      defaultName: '网页设备',
+      platform: 'web',
+    );
+    final upgraded = upgradeDefaultWebDeviceName(
+      withPeer, deviceId: 'web-local', browserName: 'Edge 网页端',
+    );
+    expect(upgraded.devices['web-local']!.name, 'Edge 网页端');
+    expect(upgraded.devices['web-other']!.name, '网页设备');
+    expect(upgraded.devices['web-local']!.firstSeenAt,
+        withPeer.devices['web-local']!.firstSeenAt);
+    expect(upgraded.devices['web-local']!.lastSeenAt,
+        withPeer.devices['web-local']!.lastSeenAt);
+    expect(upgraded.merge(withPeer).devices['web-local']!.name, 'Edge 网页端');
+    final manual = renameAccountDeviceState(
+      withPeer, deviceId: 'web-local', name: '我的浏览器',
+    );
+    expect(upgraded.merge(manual).devices['web-local']!.name, '我的浏览器');
+    final manuallyGeneric = renameAccountDeviceState(
+      withPeer, deviceId: 'web-local', name: '网页设备',
+    );
+    expect(upgradeDefaultWebDeviceName(
+      manuallyGeneric, deviceId: 'web-local', browserName: 'Edge 网页端',
+    ), same(manuallyGeneric));
+  });
+
+
   test('failed adoption does not undo a later logout', () async {
     final state = createActivatedAccountState(
       accountId: 'account',
