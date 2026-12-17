@@ -921,9 +921,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
                   TextButton.icon(
                     onPressed: _pickBackground,
                     icon: const Icon(Icons.image_outlined),
-                    label: Text(
-                      '背景',
-                    ),
+                    label: const Text('背景'),
                   ),
                   TextButton.icon(
                     onPressed: _pickFontColor,

@@ -214,51 +214,19 @@ class _ProductPageState extends State<ProductPage> {
     );
     if (!mounted || ids == null || ids.isEmpty) return;
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => GuildAlertDialog(
-        title: Text(
-          '归档 ${ids.length} 个成品？',
-        ),
-        content: const Text('归档后可以在归档页中查看和恢复。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('批量归档'),
-          ),
-        ],
-      ),
-    );
-
-    if (mounted && confirmed == true) {
-      widget.store.setArchivedMany(ids, true);
-    }
+    widget.store.setArchivedMany(ids, true);
   }
 
   Future<void> _bulkDelete(FinishedProduct initial) async {
     final ids = await _pickProductsForBulk(
       initial: initial,
       title: '批量删除成品',
-      confirmLabel: '继续删除',
+      confirmLabel: '永久删除',
       destructive: true,
     );
     if (!mounted || ids == null || ids.isEmpty) return;
 
-    final confirmed = await confirmDeleteDialog(
-      context: context,
-      title: '删除 ${ids.length} 个成品？',
-      message: '删除后会从本地数据中移除，无法从归档页恢复。',
-      confirmLabel: '批量删除',
-      destructive: true,
-    );
-
-    if (mounted && confirmed) {
-      widget.store.deleteProducts(ids);
-    }
+    widget.store.deleteProducts(ids);
   }
 
   Future<void> _confirmSale(FinishedProduct product) async {

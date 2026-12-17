@@ -603,22 +603,12 @@ class _OrderQueuePageState extends State<OrderQueuePage> {
     final ids = await _pickOrdersForBulk(
       initial: initial,
       title: '批量删除排单',
-      confirmLabel: '继续删除',
+      confirmLabel: '永久删除',
       destructive: true,
     );
     if (!mounted || ids == null || ids.isEmpty) return;
 
-    final confirmed = await confirmDeleteDialog(
-      context: context,
-      title: '删除 ${ids.length} 个排单？',
-      message: '删除后会从本地数据中移除，无法从归档页恢复。',
-      confirmLabel: '批量删除',
-      destructive: true,
-    );
-
-    if (mounted && confirmed) {
-      widget.store.deleteOrders(ids);
-    }
+    widget.store.deleteOrders(ids);
   }
 
   Future<void> _bulkArchive(QueueOrder initial) async {

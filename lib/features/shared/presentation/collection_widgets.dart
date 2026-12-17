@@ -395,8 +395,7 @@ Future<void> showCollectionQuickActions({
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
-                  subtitle: const Text('快捷操作'),
-                ),
+                      ),
                 ListTile(
                   leading: Icon(
                     isPinned
@@ -567,6 +566,12 @@ Future<Set<String>?> showCollectionBulkPicker({
                       child: Text(allSelected ? '取消全选' : '全选'),
                     ),
                   ),
+                  if (destructive)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      child: Text('删除后无法恢复，并同步至其他设备。',
+                        style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    ),
                   const Divider(height: 1),
                   Expanded(
                     child: ListView.builder(
