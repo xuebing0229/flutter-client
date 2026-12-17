@@ -915,48 +915,48 @@ class _ReceiptPageState extends State<ReceiptPage> {
             ),
             children: [
               Wrap(
-                spacing: 8,
-                runSpacing: 8,
+                spacing: 4,
+                runSpacing: 4,
                 children: [
-                  OutlinedButton.icon(
+                  TextButton.icon(
                     onPressed: _pickBackground,
                     icon: const Icon(Icons.image_outlined),
                     label: Text(
-                      style.backgroundImageName == null
-                          ? '导入背景图'
-                          : '更换背景图',
+                      '背景',
                     ),
                   ),
-                  OutlinedButton.icon(
+                  TextButton.icon(
                     onPressed: _pickFontColor,
                     icon: Icon(
                       Icons.palette_outlined,
                       color: Color(style.fontColorValue),
                     ),
-                    label: const Text('字体颜色'),
+                    label: const Text('字体色'),
                   ),
-                  OutlinedButton.icon(
+                  TextButton.icon(
                     onPressed: _editContent,
                     icon: const Icon(Icons.edit_note_rounded),
-                    label: const Text('编辑内容'),
+                    label: const Text('内容'),
                   ),
-                  OutlinedButton.icon(
+                  TextButton.icon(
                     onPressed: _showStylePresets,
                     icon: const Icon(Icons.bookmarks_outlined),
-                    label: const Text('样式预设'),
+                    label: const Text('预设'),
                   ),
-                  OutlinedButton.icon(
+                  TextButton.icon(
                     onPressed:
                         style.isDefault && _contentDraft.isDefault
                             ? null
                             : _resetStyle,
                     icon: const Icon(Icons.restart_alt_rounded),
-                    label: const Text('恢复默认'),
+                    label: const Text('重置'),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
               CheckboxListTile(
+                dense: true,
+                visualDensity: VisualDensity.compact,
                 contentPadding: EdgeInsets.zero,
                 value: _transparentBackground,
                 onChanged: _exporting

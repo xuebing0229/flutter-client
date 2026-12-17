@@ -90,24 +90,21 @@ class _ArchivePageState extends State<ArchivePage> {
       final refund = order.customRefundAmount;
       if (refund != null) {
         return '中止合作 · 自定义退款 ¥${formatMoney(refund)}'
-            ' · 最终收入 ¥${formatMoney(order.settlementIncome)}\n'
-            '关闭后恢复到正常订单列表';
+            ' · 最终收入 ¥${formatMoney(order.settlementIncome)}';
       }
 
       final node = order.settlementNode;
       final nodeText = node == null
           ? ''
           : ' · ${node.name} ${node.progressPercent}%';
-      return '中止合作$nodeText · 最终收入 ¥${formatMoney(order.settlementIncome)}\n'
-          '关闭后恢复到正常订单列表';
+      return '中止合作$nodeText · 最终收入 ¥${formatMoney(order.settlementIncome)}';
     }
 
     if (outcome == OrderArchiveOutcome.successful) {
-      return '顺利结算 · 最终收入 ¥${formatMoney(order.settlementIncome)}\n'
-          '关闭后恢复到正常订单列表';
+      return '顺利结算 · 最终收入 ¥${formatMoney(order.settlementIncome)}';
     }
 
-    return '关闭后恢复到正常订单列表';
+    return '';
   }
 
 
@@ -365,7 +362,7 @@ class _ArchivePageState extends State<ArchivePage> {
                     contentPadding:
                         const EdgeInsets.symmetric(horizontal: 8),
                     title: const Text('归档'),
-                    subtitle: Text(_orderArchiveSubtitle(order)),
+                    subtitle: order.archiveOutcome == null ? null : Text(_orderArchiveSubtitle(order)),
                     value: true,
                     onChanged: (value) {
                       if (!value) {
@@ -388,7 +385,6 @@ class _ArchivePageState extends State<ArchivePage> {
                     contentPadding:
                         const EdgeInsets.symmetric(horizontal: 8),
                     title: const Text('归档'),
-                    subtitle: const Text('关闭后恢复到成品列表'),
                     value: true,
                     onChanged: (value) {
                       widget.productStore.setArchived(product.id, value);

@@ -173,22 +173,25 @@ class _StatisticsPageState extends State<StatisticsPage> {
             ),
             const SizedBox(height: 12),
             _SummaryCard(
-              month: _selectedMonth,
               incomeCount: summary.incomeCount,
               incomeTotal: total,
               pendingCount: summary.pendingCount,
               pendingTotal: summary.pendingTotal,
             ),
+            if (platformTotals.isNotEmpty) ...[
             const SizedBox(height: 12),
             _PlatformCategoryCard(
               totals: platformTotals,
               total: positiveTotal,
             ),
+            ],
+            if (positiveTotal > 0) ...[
             const SizedBox(height: 12),
             _DistributionCard(
               totals: platformTotals,
               total: positiveTotal,
             ),
+            ],
             const SizedBox(height: 12),
             _MonthlyChangeCard(
               selectedMonth: _selectedMonth,
@@ -270,14 +273,12 @@ class _PeriodMetric extends StatelessWidget {
 
 class _SummaryCard extends StatelessWidget {
   const _SummaryCard({
-    required this.month,
     required this.incomeCount,
     required this.incomeTotal,
     required this.pendingCount,
     required this.pendingTotal,
   });
 
-  final DateTime month;
   final int incomeCount;
   final double incomeTotal;
   final int pendingCount;
@@ -330,7 +331,7 @@ class _SummaryCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${month.year}年${month.month}月月度收入',
+            '月度收入',
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w800,
             ),

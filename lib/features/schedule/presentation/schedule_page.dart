@@ -180,41 +180,39 @@ class _SchedulePageState extends State<SchedulePage> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  _SectionTitle(
-                    title: '待交稿',
-                    count: pendingSelected.length,
-                    color: Theme.of(context).colorScheme.error,
-                  ),
-                  const SizedBox(height: 8),
-                  if (pendingSelected.isEmpty)
-                    const _EmptySection(text: '这一天没有待交稿')
-                  else
+                  if (pendingSelected.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _SectionTitle(
+                      title: '待交稿',
+                      count: pendingSelected.length,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                    const SizedBox(height: 8),
                     ..._cards(pendingSelected),
-                  const SizedBox(height: 18),
-                  _SectionTitle(
-                    title: '已交稿',
-                    count: completedSelected.length,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                  const SizedBox(height: 8),
-                  if (completedSelected.isEmpty)
-                    const _EmptySection(text: '这一天没有已交稿')
-                  else
+                  ],
+                  if (completedSelected.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _SectionTitle(
+                      title: '已交稿',
+                      count: completedSelected.length,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                    const SizedBox(height: 8),
                     ..._cards(completedSelected),
-                  if (widget.featureStore.products) ...[
-                    const SizedBox(height: 18),
+                  ],
+                  if (widget.featureStore.products && productSalesSelected.isNotEmpty) ...[
+                    const SizedBox(height: 12),
                     _SectionTitle(
                       title: '成品售出',
                       count: productSalesSelected.length,
                       color: Theme.of(context).colorScheme.primary,
                     ),
                     const SizedBox(height: 8),
-                    if (productSalesSelected.isEmpty)
-                      const _EmptySection(text: '这一天没有成品售出')
-                    else
-                      ..._productSaleCards(productSalesSelected),
+                    ..._productSaleCards(productSalesSelected),
                   ],
+                  if (pendingSelected.isEmpty && completedSelected.isEmpty &&
+                      (!widget.featureStore.products || productSalesSelected.isEmpty))
+                    const _EmptySection(text: '当日暂无记录'),
                 ],
               ),
             ),
