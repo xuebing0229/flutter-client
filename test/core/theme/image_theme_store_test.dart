@@ -1,6 +1,10 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
+import 'package:image/image.dart' as img;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flutter_app/app/app_shell.dart';
@@ -368,6 +372,66 @@ void main() {
       await reopened.load();
       expect(reopened.imageBackgroundBaseColor, Colors.white);
     }
+  });
+
+  testWidgets('shared background repaints actual pixels on opacity changes',
+      (tester) async {
+    final source = img.Image(width: 8, height: 8);
+    img.fill(source, color: img.ColorRgb8(0, 0, 0));
+    final image = MemoryImage(Uint8List.fromList(img.encodePng(source)));
+    final boundaryKey = GlobalKey();
+    final opacity = ValueNotifier<double>(1);
+    addTearDown(opacity.dispose);
+
+    await tester.pumpWidget(MaterialApp(
+      home: Center(
+        child: RepaintBoundary(
+          key: boundaryKey,
+          child: SizedBox.square(
+            dimension: 80,
+            child: ValueListenableBuilder<double>(
+              valueListenable: opacity,
+              builder: (context, value, child) => GuildBackgroundImage(
+                image: image,
+                baseColor: Colors.white,
+                opacity: value,
+                fit: BoxFit.cover,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.runAsync(() async {
+      await precacheImage(image, tester.element(find.byType(GuildBackgroundImage)));
+    });
+    await tester.pumpAndSettle();
+
+    Future<int> redAtCenter() async {
+      final boundary = boundaryKey.currentContext!.findRenderObject()
+          as RenderRepaintBoundary;
+      final red = await tester.runAsync(() async {
+        final frame = await boundary.toImage();
+        try {
+          final pixels = (await frame.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          ))!;
+          return pixels.getUint8((40 * frame.width + 40) * 4);
+        } finally {
+          frame.dispose();
+        }
+      });
+      return red!;
+    }
+
+    expect(await redAtCenter(), closeTo(0, 2));
+    for (final value in [0.35, 0.72, 0.15, 1.0]) {
+      opacity.value = value;
+      await tester.pump();
+      expect(await redAtCenter(), closeTo(255 * (1 - value), 2),
+          reason: 'Changing opacity must repaint even when image and layout stay unchanged.');
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('background transparency previews continuously and saves on release', (

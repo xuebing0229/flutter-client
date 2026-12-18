@@ -771,6 +771,12 @@ const internalAdventurerNewsCatalog = <AdventurerNewsEntry>[
     title: '背景裁剪与铺满屏幕',
     description: '取消图片适配选项，背景统一等比例铺满屏幕，旧的完整适应设置也自动失效。进一步统一裁剪框与实际应用窗口的比例，缩放窗口时保持图片比例，恢复窗口大小后恢复原构图。',
   ),
+  AdventurerNewsEntry(
+    introducedBuild: 21,
+    versionLabel: '0.2.8',
+    title: '背景透明度实时预览修复',
+    description: '修复调整背景透明度时示例图未及时刷新的问题，滑动时实时显示效果，无需重新进入页面。',
+  ),
 ];
 
 String internalAdventurerNewsVersion(int build) {
