@@ -57,7 +57,7 @@ class _GuildImageBackgroundState extends State<GuildImageBackground> {
                 key: _windowKey,
                 link: _link,
                 child: RepaintBoundary(
-                  child: _BackgroundImage(
+                  child: GuildBackgroundImage(
                     image: _image,
                     baseColor: widget.baseColor,
                     opacity: widget.opacity,
@@ -75,12 +75,13 @@ class _GuildImageBackgroundState extends State<GuildImageBackground> {
   );
 }
 
-class _BackgroundImage extends StatelessWidget {
-  const _BackgroundImage({
+class GuildBackgroundImage extends StatelessWidget {
+  const GuildBackgroundImage({
     required this.image,
     required this.baseColor,
     required this.opacity,
     required this.fit,
+    super.key,
   });
 
   final MemoryImage image;
@@ -160,7 +161,7 @@ class GuildImageOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final backdrop = _ImageBackdropScope.maybeOf(context);
     if (backdrop == null) return child;
-    Widget background = _BackgroundImage(
+    Widget background = GuildBackgroundImage(
       image: backdrop.image,
       baseColor: backdrop.baseColor,
       opacity: backdrop.opacity,

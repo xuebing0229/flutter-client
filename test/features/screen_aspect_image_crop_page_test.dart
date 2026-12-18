@@ -3,11 +3,62 @@ import 'dart:typed_data';
 import 'package:crop_your_image/crop_your_image.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_app/core/theme/app_theme_background.dart';
 import 'package:flutter_app/features/shared/presentation/screen_aspect_image_crop_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
 void main() {
+  test('current device crop uses actual window ratio even when rotated', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    const landscapePhone = Size(840, 360);
+    expect(AppBackgroundTarget.mobile.cropRatio(landscapePhone), 840 / 360);
+    expect(AppBackgroundTarget.desktop.cropRatio(landscapePhone), 16 / 9);
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    const portraitDesktop = Size(520, 900);
+    expect(AppBackgroundTarget.desktop.cropRatio(portraitDesktop), 520 / 900);
+    expect(AppBackgroundTarget.mobile.cropRatio(portraitDesktop), 9 / 16);
+  });
+
+  testWidgets('Android crop uses future edge-to-edge window, not fitted viewport',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(imageThemeSystemUiChannel, (call) async {
+      expect(call.method, 'imageThemeWindowSize');
+      return <int>[1080, 2400];
+    });
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(imageThemeSystemUiChannel, null);
+    });
+    late BuildContext cropContext;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(builder: (context) {
+        cropContext = context;
+        return const SizedBox.shrink();
+      }),
+    ));
+    final size = await imageThemeWindowSize(cropContext);
+    expect(size.aspectRatio, closeTo(1080 / 2400, 0.00001));
+    expect(AppBackgroundTarget.mobile.cropRatio(size), closeTo(0.45, 0.00001));
+    expect(AppBackgroundTarget.desktop.cropRatio(size), 16 / 9);
+  });
+
+  test('matching crop and window ratios preserve the entire crop in both fits', () {
+    const crop = Size(1080, 2400);
+    const window = Size(360, 800);
+    for (final mode in AppImageFitMode.values) {
+      final fit = applyBoxFit(mode.boxFit, crop, window);
+      expect(fit.source, crop);
+      expect(fit.destination, window);
+    }
+  });
+
+
   testWidgets('mobile crop edges move and resize, image pinches and pans without switching',
       (tester) async {
     final image = Uint8List.fromList(
