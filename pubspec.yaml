@@ -2,7 +2,7 @@ name: flutter_app
 description: Private local-first application.
 publish_to: "none"
 version: 0.0.1+286
-# beta-286: always cover the background window and use actual root window crop geometry.
+# beta-286: always cover the background window; test Windows window geometry on the Windows platform variant.
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
