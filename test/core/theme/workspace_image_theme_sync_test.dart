@@ -124,7 +124,7 @@ void main() {
     expect(target.imageBackgroundBase64, image);
     expect(target.isImageThemeActive, isTrue);
     expect(target.imageBackgroundMode, AppImageBackgroundMode.cover);
-    expect(target.imageFitMode, AppImageFitMode.fill);
+    expect(target.workspaceImageTheme?['imageFitMode'], 'fill');
     expect(target.imageFontColorValue, 0xFFABCDEF);
 
     await source.setImageFontColorValue(0xFF123456);
@@ -163,6 +163,25 @@ void main() {
     expect(target.workspaceBackgroundPath, isNull);
     expect(target.hasImageBackground, isFalse);
     expect(target.workspaceImageTheme!['asset'], isNull);
+  });
+
+  test('legacy synced fit settings cannot override fixed background fill', () async {
+    final store = _MemoryTheme(_MemoryAssets());
+    addTearDown(store.dispose);
+    await store.load();
+    await store.bindWorkspaceImageTheme(account, migrateLegacy: true);
+    final legacy = <String, dynamic>{
+      'appearanceMode': 'image',
+      'imageBackgroundMode': 'glass',
+      'imageFitMode': 'fit',
+      'imageFontColorValue': 0xFFABCDEF,
+    };
+    await store.applyWorkspaceImageTheme(legacy);
+    expect(store.workspaceImageTheme?['imageFitMode'], 'fill');
+    expect(store.imageFontColorValue, 0xFFABCDEF);
+    legacy.remove('imageFitMode');
+    await store.applyWorkspaceImageTheme(legacy);
+    expect(store.workspaceImageTheme?['imageFitMode'], 'fill');
   });
 
   test('scoped backgrounds persist and sync independently with legacy fallback', () async {

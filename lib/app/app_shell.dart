@@ -76,7 +76,7 @@ class GuildMaterialApp extends StatelessWidget {
               bytes: bytes,
               baseColor: themeStore.imageBackgroundBaseColor,
               opacity: themeStore.imageBackgroundOpacity,
-              fit: themeStore.imageFitMode.boxFit,
+              fit: BoxFit.cover,
               child: child ?? const SizedBox.shrink(),
             );
           } catch (_) {

@@ -117,14 +117,12 @@ void main() {
       name: 'background.png',
     );
     await store.setImageBackgroundMode(AppImageBackgroundMode.cover);
-    await store.setImageFitMode(AppImageFitMode.fill);
     await store.setImageBackgroundOpacity(0.65);
     await store.setImageFontColorValue(0xFF123456);
     await store.setAppearanceMode(AppAppearanceMode.image);
 
     expect(store.isImageThemeActive, isTrue);
     expect(store.imageBackgroundMode, AppImageBackgroundMode.cover);
-    expect(store.imageFitMode, AppImageFitMode.fill);
     expect(store.imageFontColorValue, 0xFF123456);
     expect(store.saved?['appearanceMode'], 'image');
     expect(store.saved?['imageBackgroundMode'], 'cover');
@@ -150,7 +148,7 @@ void main() {
     expect(store.style, AppUiStyle.bold);
   });
 
-  test('legacy image theme without a saved fit defaults to filling the window', () async {
+  test('legacy image theme without a saved fit remains readable', () async {
     final store = _MemoryThemeStore()
       ..initial = <String, dynamic>{
         'appearanceMode': 'image',
@@ -161,22 +159,23 @@ void main() {
 
     await store.load();
 
-    expect(store.imageFitMode, AppImageFitMode.fill);
     expect(store.imageBackgroundOpacity, 1.0);
+    await store.setImageBackgroundOpacity(0.8);
+    expect(store.saved?['imageFitMode'], 'fill');
   });
 
-  test('new image themes fill by default and preserve explicitly saved fit', () async {
-    final store = _MemoryThemeStore();
+  test('old local fit preferences are ignored and saved as fill', () async {
+    final store = _MemoryThemeStore()
+      ..initial = {'imageFitMode': 'fit'};
     addTearDown(store.dispose);
     await store.load();
-    expect(store.imageFitMode, AppImageFitMode.fill);
-    expect(AppImageFitMode.byId(null), AppImageFitMode.fill);
-    expect(AppImageFitMode.byId('fit'), AppImageFitMode.fit);
-    await store.setImageFitMode(AppImageFitMode.fit);
+    await store.setImageBackgroundOpacity(0.5);
+    expect(store.saved?['imageFitMode'], 'fill');
     final reopened = _MemoryThemeStore()..initial = store.saved;
     addTearDown(reopened.dispose);
     await reopened.load();
-    expect(reopened.imageFitMode, AppImageFitMode.fit);
+    expect(reopened.imageBackgroundOpacity, 0.5);
+    expect(reopened.workspaceImageTheme?['imageFitMode'], 'fill');
   });
 
   test('full-cover image theme keeps outlined controls without shadow wash', () async {
@@ -336,6 +335,11 @@ void main() {
     );
     await tester.pump();
 
+    expect(find.text('图片适配'), findsNothing);
+    expect(find.text('完整适应'), findsNothing);
+    expect(tester.widget<GuildBackgroundImage>(
+      find.byType(GuildBackgroundImage),
+    ).fit, BoxFit.cover);
     expect(find.text('全图覆盖模式'), findsOneWidget);
     expect(
       find.ancestor(
@@ -1049,7 +1053,6 @@ void main() {
       base64: 'aW1hZ2U=',
       name: 'background.png',
     );
-    await store.setImageFitMode(AppImageFitMode.fill);
     await store.setImageFontColorValue(0xFFABCDEF);
     await store.setAppearanceMode(AppAppearanceMode.image);
 
@@ -1057,7 +1060,6 @@ void main() {
 
     expect(store.appearanceMode, AppAppearanceMode.color);
     expect(store.imageBackgroundBase64, 'aW1hZ2U=');
-    expect(store.imageFitMode, AppImageFitMode.fill);
     expect(store.imageFontColorValue, 0xFFABCDEF);
   });
 }

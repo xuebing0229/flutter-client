@@ -162,7 +162,6 @@ class _ImageThemePageState extends State<ImageThemePage> {
           final image = _imageProvider(target);
           final name = widget.store.imageBackgroundNameFor(target);
           final mode = widget.store.imageBackgroundMode;
-          final fitMode = widget.store.imageFitMode;
           final font = widget.store.imageFontColor;
           final opacity = _previewOpacity ?? widget.store.imageBackgroundOpacity;
           final transparency = ((1.0 - opacity) * 100).round().toDouble();
@@ -179,7 +178,6 @@ class _ImageThemePageState extends State<ImageThemePage> {
                 builder: (context, snapshot) => _ImageThemePreview(
                   image: image,
                   mode: mode,
-                  fitMode: fitMode,
                   fontColor: font,
                   opacity: opacity,
                   baseColor: widget.store.imageBackgroundBaseColor,
@@ -277,32 +275,6 @@ class _ImageThemePageState extends State<ImageThemePage> {
               ),
 
               const SizedBox(height: 18),
-              Text(
-                '图片适配',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-              ),
-              const SizedBox(height: 10),
-              SegmentedButton<AppImageFitMode>(
-                segments: const [
-                  ButtonSegment<AppImageFitMode>(
-                    value: AppImageFitMode.fit,
-                    icon: Icon(Icons.fit_screen_outlined),
-                    label: Text('完整适应'),
-                  ),
-                  ButtonSegment<AppImageFitMode>(
-                    value: AppImageFitMode.fill,
-                    icon: Icon(Icons.fullscreen_rounded),
-                    label: Text('铺满屏幕'),
-                  ),
-                ],
-                selected: <AppImageFitMode>{fitMode},
-                onSelectionChanged: (value) =>
-                    widget.store.setImageFitMode(value.first),
-              ),
-
-              const SizedBox(height: 18),
               Card(
                 child: ListTile(
                   onTap: _pickFontColor,
@@ -342,7 +314,6 @@ class _ImageThemePreview extends StatelessWidget {
   const _ImageThemePreview({
     required this.image,
     required this.mode,
-    required this.fitMode,
     required this.fontColor,
     required this.opacity,
     required this.baseColor,
@@ -351,7 +322,6 @@ class _ImageThemePreview extends StatelessWidget {
 
   final MemoryImage? image;
   final AppImageBackgroundMode mode;
-  final AppImageFitMode fitMode;
   final Color fontColor;
   final double opacity;
   final Color baseColor;
@@ -400,7 +370,7 @@ class _ImageThemePreview extends StatelessWidget {
                   image: image,
                   baseColor: baseColor,
                   opacity: opacity,
-                  fit: fitMode.boxFit,
+                  fit: BoxFit.cover,
                 ),
                 Padding(
                   padding: const EdgeInsets.all(16),

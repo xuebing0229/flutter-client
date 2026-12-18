@@ -74,13 +74,28 @@ void main() {
     expect(await imageThemeWindowSize(cropContext), bounds);
   });
 
-  test('matching crop and window ratios preserve the entire crop in both fits', () {
+  test('cover preserves the entire crop at its original window ratio', () {
     const crop = Size(1080, 2400);
     const window = Size(360, 800);
-    for (final mode in AppImageFitMode.values) {
-      final fit = applyBoxFit(mode.boxFit, crop, window);
-      expect(fit.source, crop);
+    final fit = applyBoxFit(BoxFit.cover, crop, window);
+    expect(fit.source, crop);
+    expect(fit.destination, window);
+  });
+
+  test('window resizing crops temporarily without distorting the image', () {
+    const crop = Size(1920, 1080);
+    for (final window in [
+      const Size(1600, 900),
+      const Size(1000, 900),
+      const Size(1600, 600),
+      const Size(1600, 900),
+    ]) {
+      final fit = applyBoxFit(BoxFit.cover, crop, window);
       expect(fit.destination, window);
+      expect(fit.source.aspectRatio, closeTo(window.aspectRatio, 0.000001));
+      if (window.aspectRatio == crop.aspectRatio) {
+        expect(fit.source, crop);
+      }
     }
   });
 
