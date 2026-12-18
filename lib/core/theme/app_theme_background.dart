@@ -2,12 +2,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'guild_image_backdrop.dart';
+
 const imageThemeSystemUiChannel = MethodChannel('app.image_theme_system_ui');
 
 /// The image theme paints the entire window, including Android system bars.
 /// Before entering the theme, the Flutter viewport can still exclude those
 /// bars. Ask the existing native bridge for the future edge-to-edge bounds.
 Future<Size> imageThemeWindowSize(BuildContext context) async {
+  final paintedSize = GuildImageBackground.maybeWindowSizeOf(context);
+  if (paintedSize != null) return paintedSize;
   final size = MediaQuery.sizeOf(context);
   if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return size;
   final pixelRatio = View.of(context).devicePixelRatio;

@@ -23,6 +23,9 @@ class GuildImageBackground extends StatefulWidget {
   final BoxFit fit;
   final Widget child;
 
+  static Size? maybeWindowSizeOf(BuildContext context) =>
+      _ImageBackdropScope.maybeOf(context)?.windowSize;
+
   @override
   State<GuildImageBackground> createState() => _GuildImageBackgroundState();
 }
