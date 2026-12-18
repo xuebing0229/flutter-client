@@ -150,7 +150,7 @@ void main() {
     expect(store.style, AppUiStyle.bold);
   });
 
-  test('legacy image theme defaults to complete screen fit', () async {
+  test('legacy image theme without a saved fit defaults to filling the window', () async {
     final store = _MemoryThemeStore()
       ..initial = <String, dynamic>{
         'appearanceMode': 'image',
@@ -161,8 +161,22 @@ void main() {
 
     await store.load();
 
-    expect(store.imageFitMode, AppImageFitMode.fit);
+    expect(store.imageFitMode, AppImageFitMode.fill);
     expect(store.imageBackgroundOpacity, 1.0);
+  });
+
+  test('new image themes fill by default and preserve explicitly saved fit', () async {
+    final store = _MemoryThemeStore();
+    addTearDown(store.dispose);
+    await store.load();
+    expect(store.imageFitMode, AppImageFitMode.fill);
+    expect(AppImageFitMode.byId(null), AppImageFitMode.fill);
+    expect(AppImageFitMode.byId('fit'), AppImageFitMode.fit);
+    await store.setImageFitMode(AppImageFitMode.fit);
+    final reopened = _MemoryThemeStore()..initial = store.saved;
+    addTearDown(reopened.dispose);
+    await reopened.load();
+    expect(reopened.imageFitMode, AppImageFitMode.fit);
   });
 
   test('full-cover image theme keeps outlined controls without shadow wash', () async {

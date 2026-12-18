@@ -27,7 +27,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
   AppUiStyle _style = AppUiStyle.classic;
   AppAppearanceMode _appearanceMode = AppAppearanceMode.color;
   AppImageBackgroundMode _imageBackgroundMode = AppImageBackgroundMode.glass;
-  AppImageFitMode _imageFitMode = AppImageFitMode.fit;
+  AppImageFitMode _imageFitMode = AppImageFitMode.fill;
   double _imageBackgroundOpacity = 1.0;
   bool _imageBackgroundDarkBase = true;
   String? _imageBackgroundBase64;
@@ -230,7 +230,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
       _style = AppUiStyle.classic;
       _appearanceMode = AppAppearanceMode.color;
       _imageBackgroundMode = AppImageBackgroundMode.glass;
-      _imageFitMode = AppImageFitMode.fit;
+      _imageFitMode = AppImageFitMode.fill;
       _imageBackgroundOpacity = 1.0;
       _imageBackgroundDarkBase = true;
       _imageBackgroundBase64 = null;
@@ -450,7 +450,7 @@ abstract class AppThemeStoreCore extends ChangeNotifier {
     _workspaceImageThemeKnown = false;
     _appearanceMode = AppAppearanceMode.color;
     _imageBackgroundMode = AppImageBackgroundMode.glass;
-    _imageFitMode = AppImageFitMode.fit;
+    _imageFitMode = AppImageFitMode.fill;
     _imageBackgroundOpacity = 1.0;
     _imageBackgroundDarkBase = true;
     _imageFontColorValue = defaultImageFontColorValue;

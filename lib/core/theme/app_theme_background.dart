@@ -113,7 +113,7 @@ enum AppImageFitMode {
     for (final value in AppImageFitMode.values) {
       if (value.id == id) return value;
     }
-    return AppImageFitMode.fit;
+    return AppImageFitMode.fill;
   }
 }
 
