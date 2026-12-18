@@ -2,6 +2,47 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_app/core/changelog/adventurer_news.dart';
 
 void main() {
+  test('0.2.3 升级 0.2.4 仅显示本次内测见闻', () {
+    final entries = newsBetweenBuilds(
+      16, 17, catalog: internalAdventurerNewsCatalog,
+    );
+    expect(entries.map((entry) => entry.title), [
+      '背景透明度与底色',
+      '透明界面层次优化',
+      '统计图配色优化',
+      '同步与日常操作完善',
+    ]);
+    expect(entries.every((entry) => entry.displayVersion == '0.2.4'), isTrue);
+    expect(internalAdventurerNewsVersion(17), '0.2.4');
+    expect(newsBetweenBuilds(17, 17, catalog: internalAdventurerNewsCatalog), isEmpty);
+  });
+
+
+  test('0.2.2 升级 0.2.3 仅显示过渡更新见闻', () {
+    final entries = newsBetweenBuilds(15, 16, catalog: internalAdventurerNewsCatalog);
+    expect(entries.length, 2);
+    expect(entries.every((entry) => entry.displayVersion == '0.2.3'), isTrue);
+    expect(internalAdventurerNewsVersion(16), '0.2.3');
+  });
+
+  test('0.2.1 升级 0.2.2 仅显示新增内测见闻', () {
+    final entries = newsBetweenBuilds(
+      14, 15, catalog: internalAdventurerNewsCatalog,
+    );
+    expect(entries.map((entry) => entry.title).toList(), [
+      '排单概况',
+      '手机与电脑独立背景',
+      '跨设备同步与备份完善',
+      '网页版与客户端体验统一',
+      '操作提示与稳定性优化',
+    ]);
+    expect(entries.every((entry) => entry.displayVersion == '0.2.2'), isTrue);
+    expect(internalAdventurerNewsVersion(14), '0.2.1');
+    expect(internalAdventurerNewsVersion(15), '0.2.2');
+    expect(newsBetweenBuilds(11, 15, catalog: internalAdventurerNewsCatalog).length, 6);
+    expect(newsBetweenBuilds(15, 15, catalog: internalAdventurerNewsCatalog), isEmpty);
+  });
+
   const entries = <AdventurerNewsEntry>[
     AdventurerNewsEntry(introducedBuild: 110, title: '功能 B', description: 'B'),
     AdventurerNewsEntry(introducedBuild: 107, title: '功能 A', description: 'A'),

@@ -86,6 +86,12 @@ android {
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword
             }
+            create("internalRelease") {
+                storeFile = rootProject.file(releaseStoreFile)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
@@ -106,6 +112,23 @@ android {
             dimension = "channel"
             signingConfig = signingConfigs.findByName("stableRelease")
         }
+        create("internal") {
+            dimension = "channel"
+            applicationIdSuffix = ".internal"
+            // Each internal APK is built independently using the already
+            // validated single-target Beta path, with its own ABI payload.
+            val internalAbi = System.getenv("INTERNAL_BUILD_ABI")
+            if (internalAbi != null) {
+                require(internalAbi in setOf("arm64-v8a", "armeabi-v7a", "x86_64")) {
+                    "Unsupported Internal ABI: $internalAbi"
+                }
+                ndk {
+                    abiFilters.clear()
+                    abiFilters.add(internalAbi)
+                }
+            }
+            signingConfig = signingConfigs.findByName("internalRelease")
+        }
         create("issuer") {
             dimension = "channel"
             applicationIdSuffix = ".issuer"
@@ -117,6 +140,7 @@ android {
     sourceSets {
         getByName("beta").jniLibs.srcDirs("src/sync/jniLibs")
         getByName("stable").jniLibs.srcDirs("src/sync/jniLibs")
+        getByName("internal").jniLibs.srcDirs("src/sync/jniLibs")
     }
 
     packaging {

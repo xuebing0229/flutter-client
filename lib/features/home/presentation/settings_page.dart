@@ -575,10 +575,10 @@ class _SettingsPageState extends State<SettingsPage>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('当前：$_currentVersion ($_currentBuild)'),
+                  Text(isInternalBuild ? '当前：$_currentVersion' : '当前：$_currentVersion ($_currentBuild)'),
                   if (_latest != null) ...[
                     const SizedBox(height: 6),
-                    Text('最新：${_latest!.version} (${_latest!.build})'),
+                    Text(isInternalBuild ? '最新：${_latest!.version}' : '最新：${_latest!.version} (${_latest!.build})'),
                   ],
                   if (_status.trim().isNotEmpty && (_latest != null || _checking || _status.contains('失败') || _status.contains('异常'))) ...[
                   const SizedBox(height: 10),
