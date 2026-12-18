@@ -78,7 +78,7 @@ class _GuildImageBackgroundState extends State<GuildImageBackground> {
   );
 }
 
-class GuildBackgroundImage extends StatelessWidget {
+class GuildBackgroundImage extends StatefulWidget {
   const GuildBackgroundImage({
     required this.image,
     required this.baseColor,
@@ -93,12 +93,40 @@ class GuildBackgroundImage extends StatelessWidget {
   final BoxFit fit;
 
   @override
+  State<GuildBackgroundImage> createState() => _GuildBackgroundImageState();
+}
+
+class _GuildBackgroundImageState extends State<GuildBackgroundImage>
+    with SingleTickerProviderStateMixin {
+  // RenderImage listens to its opacity animation to invalidate paint.
+  // Replacing an AlwaysStoppedAnimation does not notify those listeners.
+  // Keep the animation identity stable and notify on each slider update.
+  late final AnimationController _opacity = AnimationController(
+    vsync: this,
+    value: widget.opacity,
+  );
+
+  @override
+  void didUpdateWidget(covariant GuildBackgroundImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.opacity != widget.opacity) {
+      _opacity.value = widget.opacity;
+    }
+  }
+
+  @override
+  void dispose() {
+    _opacity.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => ColoredBox(
-    color: baseColor,
+    color: widget.baseColor,
     child: Image(
-      image: image,
-      opacity: AlwaysStoppedAnimation(opacity),
-      fit: fit,
+      image: widget.image,
+      opacity: _opacity,
+      fit: widget.fit,
       alignment: Alignment.center,
       gaplessPlayback: true,
       filterQuality: FilterQuality.medium,
