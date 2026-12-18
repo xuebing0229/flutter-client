@@ -7,6 +7,7 @@ import '../../../core/user_error_message.dart';
 import '../../../core/theme/app_theme_background.dart';
 import '../../../core/theme/app_theme_store.dart';
 import '../../../core/theme/guild_visual_theme.dart';
+import '../../../core/theme/guild_image_backdrop.dart';
 import '../../shared/data/receipt_style_image_bridge.dart';
 import '../../shared/presentation/layout_spacing.dart';
 import '../../shared/presentation/screen_aspect_image_crop_page.dart';
@@ -33,6 +34,13 @@ class _ImageThemePageState extends State<ImageThemePage> {
   double? _previewOpacity;
   String? _previewSource;
   MemoryImage? _previewImage;
+  late Future<Size> _backgroundWindow;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _backgroundWindow = imageThemeWindowSize(context);
+  }
 
   Future<void> _pickBackground() async {
     try {
@@ -66,7 +74,8 @@ class _ImageThemePageState extends State<ImageThemePage> {
         ),
       );
       if (targets == null || !mounted) return;
-      final size = MediaQuery.sizeOf(context);
+      final size = await imageThemeWindowSize(context);
+      if (!mounted) return;
       final images = <AppBackgroundTarget, ({String base64, String name})>{};
       for (final target in targets) {
         final cropped = await showScreenAspectImageCropper(
@@ -165,13 +174,18 @@ class _ImageThemePageState extends State<ImageThemePage> {
               right: 16,
             ),
             children: [
-              _ImageThemePreview(
-                image: image,
-                mode: mode,
-                fitMode: fitMode,
-                fontColor: font,
-                opacity: opacity,
-                baseColor: widget.store.imageBackgroundBaseColor,
+              FutureBuilder<Size>(
+                future: _backgroundWindow,
+                builder: (context, snapshot) => _ImageThemePreview(
+                  image: image,
+                  mode: mode,
+                  fitMode: fitMode,
+                  fontColor: font,
+                  opacity: opacity,
+                  baseColor: widget.store.imageBackgroundBaseColor,
+                  aspectRatio: (snapshot.data ?? MediaQuery.sizeOf(context))
+                      .aspectRatio,
+                ),
               ),
               const SizedBox(height: 14),
               FilledButton.tonalIcon(
@@ -332,6 +346,7 @@ class _ImageThemePreview extends StatelessWidget {
     required this.fontColor,
     required this.opacity,
     required this.baseColor,
+    required this.aspectRatio,
   });
 
   final MemoryImage? image;
@@ -340,6 +355,7 @@ class _ImageThemePreview extends StatelessWidget {
   final Color fontColor;
   final double opacity;
   final Color baseColor;
+  final double aspectRatio;
 
   @override
   Widget build(BuildContext context) {
@@ -367,7 +383,6 @@ class _ImageThemePreview extends StatelessWidget {
 
     final surfaceStyle = GuildStyleTheme.of(context);
 
-    final screenAspectRatio = MediaQuery.sizeOf(context).aspectRatio;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(
@@ -375,24 +390,17 @@ class _ImageThemePreview extends StatelessWidget {
           maxHeight: 320,
         ),
         child: AspectRatio(
-          aspectRatio: screenAspectRatio,
+          aspectRatio: aspectRatio,
           child: ClipRRect(
             borderRadius: BorderRadius.circular(20),
             child: Stack(
               fit: StackFit.expand,
               children: [
-                ColoredBox(
-                  color: baseColor,
-                  child: Image(
-                    image: image,
-                    opacity: AlwaysStoppedAnimation(opacity),
-                    fit: switch (fitMode) {
-                      AppImageFitMode.fit => BoxFit.contain,
-                      AppImageFitMode.fill => BoxFit.cover,
-                    },
-                    alignment: Alignment.center,
-                    gaplessPlayback: true,
-                  ),
+                GuildBackgroundImage(
+                  image: image,
+                  baseColor: baseColor,
+                  opacity: opacity,
+                  fit: fitMode.boxFit,
                 ),
                 Padding(
                   padding: const EdgeInsets.all(16),

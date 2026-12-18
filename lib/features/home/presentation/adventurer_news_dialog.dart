@@ -47,6 +47,9 @@ Future<bool> showAdventurerNewsDialog(
           final theme = Theme.of(dialogContext);
           final colors = theme.colorScheme;
           final size = MediaQuery.sizeOf(dialogContext);
+          final showVersionGroups = history || notice.entries.any(
+            (entry) => entry.introducedBuild != notice.currentBuild,
+          );
           return GuildAlertDialog(
             title: Row(
               children: [
@@ -86,8 +89,22 @@ Future<bool> showAdventurerNewsDialog(
                           ),
                         )
                       else
-                        for (final entry in notice.entries)
-                          _NewsEntry(entry: entry),
+                        for (var i = 0; i < notice.entries.length; i++) ...[
+                          if (showVersionGroups &&
+                              (i == 0 ||
+                                  notice.entries[i - 1].displayVersion !=
+                                      notice.entries[i].displayVersion))
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Text(
+                                'v${notice.entries[i].displayVersion}',
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          _NewsEntry(entry: notice.entries[i]),
+                        ],
                     ],
                   ),
                 ),
@@ -115,32 +132,16 @@ class _NewsEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Flexible(
-                child: Text(
-                  entry.title,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'v${entry.displayVersion}',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.onSurfaceVariant.withValues(alpha: 0.75),
-                ),
-              ),
-            ],
+          Text(
+            entry.title,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
           ),
           const SizedBox(height: 5),
           Text(entry.description, style: theme.textTheme.bodyMedium),

@@ -76,10 +76,7 @@ class GuildMaterialApp extends StatelessWidget {
               bytes: bytes,
               baseColor: themeStore.imageBackgroundBaseColor,
               opacity: themeStore.imageBackgroundOpacity,
-              fit: switch (themeStore.imageFitMode) {
-                AppImageFitMode.fit => BoxFit.contain,
-                AppImageFitMode.fill => BoxFit.cover,
-              },
+              fit: themeStore.imageFitMode.boxFit,
               child: child ?? const SizedBox.shrink(),
             );
           } catch (_) {
@@ -124,9 +121,6 @@ class _ImageThemeSystemUiScope extends StatefulWidget {
 }
 
 class _ImageThemeSystemUiScopeState extends State<_ImageThemeSystemUiScope> {
-  static const MethodChannel _channel =
-      MethodChannel('app.image_theme_system_ui');
-
   var _enteredImageMode = false;
 
   bool get _supportsNativeBridge =>
@@ -173,7 +167,7 @@ class _ImageThemeSystemUiScopeState extends State<_ImageThemeSystemUiScope> {
 
   Future<void> _invokeNative(String method) async {
     try {
-      await _channel.invokeMethod<void>(method);
+      await imageThemeSystemUiChannel.invokeMethod<void>(method);
     } catch (_) {
       // System-bar styling must never block the app or theme switching.
     }

@@ -1,13 +1,90 @@
-import 'dart:typed_data';
-
 import 'package:crop_your_image/crop_your_image.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_app/core/theme/app_theme_background.dart';
+import 'package:flutter_app/core/theme/guild_image_backdrop.dart';
 import 'package:flutter_app/features/shared/presentation/screen_aspect_image_crop_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
 void main() {
+  test('current device crop uses actual window ratio even when rotated', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    const landscapePhone = Size(840, 360);
+    expect(AppBackgroundTarget.mobile.cropRatio(landscapePhone), 840 / 360);
+    expect(AppBackgroundTarget.desktop.cropRatio(landscapePhone), 16 / 9);
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    const portraitDesktop = Size(520, 900);
+    expect(AppBackgroundTarget.desktop.cropRatio(portraitDesktop), 520 / 900);
+    expect(AppBackgroundTarget.mobile.cropRatio(portraitDesktop), 9 / 16);
+  });
+
+  testWidgets('Android crop uses future edge-to-edge window, not fitted viewport',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(imageThemeSystemUiChannel, (call) async {
+      expect(call.method, 'imageThemeWindowSize');
+      return <int>[1080, 2400];
+    });
+    try {
+      late BuildContext cropContext;
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(builder: (context) {
+          cropContext = context;
+          return const SizedBox.shrink();
+        }),
+      ));
+      final size = await imageThemeWindowSize(cropContext);
+      expect(size.aspectRatio, closeTo(1080 / 2400, 0.00001));
+      expect(AppBackgroundTarget.mobile.cropRatio(size), closeTo(0.45, 0.00001));
+      expect(AppBackgroundTarget.desktop.cropRatio(size), 16 / 9);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(imageThemeSystemUiChannel, null);
+    }
+  });
+
+  testWidgets('active image theme uses painted bounds rather than route media size',
+      (tester) async {
+    final bytes = Uint8List.fromList(img.encodePng(img.Image(width: 2, height: 2)));
+    late BuildContext cropContext;
+    const bounds = Size(240, 480);
+    await tester.pumpWidget(MaterialApp(
+      home: Center(
+        child: SizedBox.fromSize(
+          size: bounds,
+          child: GuildImageBackground(
+            bytes: bytes,
+            baseColor: Colors.black,
+            opacity: 1,
+            fit: BoxFit.cover,
+            child: Builder(builder: (context) {
+              cropContext = context;
+              return const SizedBox.expand();
+            }),
+          ),
+        ),
+      ),
+    ));
+    expect(MediaQuery.sizeOf(cropContext), isNot(bounds));
+    expect(await imageThemeWindowSize(cropContext), bounds);
+  });
+
+  test('matching crop and window ratios preserve the entire crop in both fits', () {
+    const crop = Size(1080, 2400);
+    const window = Size(360, 800);
+    for (final mode in AppImageFitMode.values) {
+      final fit = applyBoxFit(mode.boxFit, crop, window);
+      expect(fit.source, crop);
+      expect(fit.destination, window);
+    }
+  });
+
+
   testWidgets('mobile crop edges move and resize, image pinches and pans without switching',
       (tester) async {
     final image = Uint8List.fromList(
@@ -85,9 +162,16 @@ void main() {
 
   testWidgets('desktop crop can zoom using the existing mouse wheel gesture',
       (tester) async {
-    final image = Uint8List.fromList(
-      img.encodePng(img.Image(width: 400, height: 300)),
-    );
+    // A spatial gradient lets the test compare the exported image with
+    // the exact region shown in the crop frame, not just its aspect ratio.
+    final source = img.Image(width: 400, height: 300);
+    for (var y = 0; y < source.height; y++) {
+      for (var x = 0; x < source.width; x++) {
+        source.setPixelRgb(x, y, x * 255 ~/ 399, y * 255 ~/ 299, 0);
+      }
+    }
+    final image = Uint8List.fromList(img.encodePng(source));
+    Uint8List? saved;
     final picture = find.descendant(
       of: find.byType(Crop),
       matching: find.byType(Image),
@@ -95,12 +179,24 @@ void main() {
     await tester.runAsync(() async {
       await tester.pumpWidget(MaterialApp(
         theme: ThemeData(platform: TargetPlatform.windows),
-        home: ScreenAspectImageCropPage(
-          image: image,
-          aspectRatio: 16 / 9,
-          title: '裁切背景图',
-        ),
+        home: Builder(builder: (context) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () async {
+                saved = await showScreenAspectImageCropper(
+                  context: context,
+                  image: image,
+                  targetAspectRatio: 16 / 9,
+                );
+              },
+              child: const Text('打开裁剪'),
+            ),
+          ),
+        )),
       ));
+      await tester.tap(find.text('打开裁剪'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       // The package parses the source asynchronously before showing its image.
       for (var attempt = 0; attempt < 100; attempt++) {
         if (picture.evaluate().isNotEmpty) break;
@@ -128,6 +224,55 @@ void main() {
     ));
     await tester.pump();
     expect(tester.widget<Image>(picture).width!, lessThan(enlarged));
+
+    // Keep a zoomed, off-center selection: this is the case where a second
+    // zoom or a stale crop rectangle would produce visibly different art.
+    await tester.sendEventToBinding(PointerScrollEvent(
+      kind: PointerDeviceKind.mouse,
+      position: center,
+      scrollDelta: const Offset(0, -120),
+    ));
+    await tester.pump();
+    final dots = find.descendant(
+      of: find.byType(Crop), matching: find.byType(DotControl),
+    );
+    Rect frame() => Rect.fromPoints(
+      tester.getCenter(dots.at(0)), tester.getCenter(dots.at(3)),
+    );
+    await tester.dragFrom(frame().center, const Offset(25, 10));
+    await tester.pump();
+    final selection = frame();
+    final displayed = tester.getRect(picture);
+    expect(displayed.contains(selection.center), isTrue);
+
+    // Save through the same button used in the real background settings.
+    await tester.runAsync(() async {
+      await tester.tap(find.text('使用这张'));
+      await tester.pump();
+      for (var attempt = 0; attempt < 100 && saved == null; attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await tester.pump();
+      }
+    });
+    expect(saved, isNotNull);
+    final result = img.decodeImage(saved!)!;
+    expect(result.width / result.height, closeTo(16 / 9, 0.04));
+    expect(result.width,
+        closeTo(selection.width / displayed.width * source.width, 3));
+    expect(result.height,
+        closeTo(selection.height / displayed.height * source.height, 3));
+    for (final fraction in [0.2, 0.5, 0.8]) {
+      final point = selection.topLeft +
+          Offset(selection.width * fraction, selection.height * fraction);
+      final expectedX = (point.dx - displayed.left) / displayed.width;
+      final expectedY = (point.dy - displayed.top) / displayed.height;
+      final pixel = result.getPixel(
+        (result.width * fraction).floor(),
+        (result.height * fraction).floor(),
+      );
+      expect(pixel.r.toDouble(), closeTo(expectedX * 255, 4));
+      expect(pixel.g.toDouble(), closeTo(expectedY * 255, 4));
+    }
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

@@ -753,6 +753,18 @@ const internalAdventurerNewsCatalog = <AdventurerNewsEntry>[
     title: '网页设备自动命名',
     description: '自动识别浏览器并显示对应设备名称，保留手动修改的名称。',
   ),
+  AdventurerNewsEntry(
+    introducedBuild: 19,
+    versionLabel: '0.2.6',
+    title: '背景裁剪与显示优化',
+    description: '裁剪框按照当前应用窗口的实际比例设置，改善裁剪结果与背景显示不一致的问题。图片默认等比例铺满窗口，缩放窗口不会拉伸或修改原图。',
+  ),
+  AdventurerNewsEntry(
+    introducedBuild: 19,
+    versionLabel: '0.2.6',
+    title: '冒险者新见闻精简',
+    description: '同一版本的更新内容不再逐条重复标注版本号，跨版本记录按版本区分。',
+  ),
 ];
 
 String internalAdventurerNewsVersion(int build) {

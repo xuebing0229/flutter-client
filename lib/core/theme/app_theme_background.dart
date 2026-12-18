@@ -1,5 +1,36 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+
+import 'guild_image_backdrop.dart';
+
+const imageThemeSystemUiChannel = MethodChannel('app.image_theme_system_ui');
+
+/// The image theme paints the entire window, including Android system bars.
+/// Before entering the theme, the Flutter viewport can still exclude those
+/// bars. Ask the existing native bridge for the future edge-to-edge bounds.
+Future<Size> imageThemeWindowSize(BuildContext context) async {
+  final paintedSize = GuildImageBackground.maybeWindowSizeOf(context);
+  if (paintedSize != null) return paintedSize;
+  final size = MediaQuery.sizeOf(context);
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return size;
+  final pixelRatio = View.of(context).devicePixelRatio;
+  try {
+    final pixels = await imageThemeSystemUiChannel.invokeListMethod<int>(
+      'imageThemeWindowSize',
+    );
+    if (pixels != null && pixels.length == 2 &&
+        pixels[0] > 0 && pixels[1] > 0) {
+      return Size(pixels[0] / pixelRatio, pixels[1] / pixelRatio);
+    }
+  } on MissingPluginException {
+    return size;
+  } on PlatformException {
+    return size;
+  }
+  return size;
+}
+
 
 enum AppAppearanceMode {
   color(id: 'color', label: '彩色主题'),
@@ -73,11 +104,16 @@ enum AppImageFitMode {
   final String label;
   final String description;
 
+  BoxFit get boxFit => switch (this) {
+    AppImageFitMode.fit => BoxFit.contain,
+    AppImageFitMode.fill => BoxFit.cover,
+  };
+
   static AppImageFitMode byId(String? id) {
     for (final value in AppImageFitMode.values) {
       if (value.id == id) return value;
     }
-    return AppImageFitMode.fit;
+    return AppImageFitMode.fill;
   }
 }
 
@@ -103,8 +139,7 @@ enum AppBackgroundTarget {
   }
 
   double cropRatio(Size size) {
-    if (this == forWindow(size) && size.width > 0 && size.height > 0 &&
-        (this == mobile ? size.width < size.height : size.width > size.height)) {
+    if (this == forWindow(size) && size.width > 0 && size.height > 0) {
       return size.aspectRatio;
     }
     return aspectRatio;

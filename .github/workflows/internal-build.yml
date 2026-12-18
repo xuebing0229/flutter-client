@@ -21,8 +21,8 @@ concurrency:
 env:
   RELEASE_FILES_TOKEN: ${{ secrets.RELEASE_FILES_TOKEN }}
   RELEASE_SIGNING_BUNDLE_BASE64: ${{ secrets.RELEASE_SIGNING_BUNDLE_BASE64 }}
-  INTERNAL_SOURCE_BUILD: '283'
-  INTERNAL_RELEASE_BUILD: '18'
+  INTERNAL_SOURCE_BUILD: '285'
+  INTERNAL_RELEASE_BUILD: '19'
   ACTIVATION_API_BASE_URL: https://license.apixb.top
   PUBLIC_SYNC_RELAY_URL: https://beta.guild.apixb.top/sync
 
@@ -447,7 +447,7 @@ jobs:
           GH_TOKEN: ${{ env.RELEASE_FILES_TOKEN }}
         run: |
           test -n "$GH_TOKEN"
-          test "$(grep '^version:' pubspec.yaml | awk '{print $2}')" = '0.2.5+18'
+          test "$(grep '^version:' pubspec.yaml | awk '{print $2}')" = '0.2.6+19'
           for file in app-internal-arm64-v8a.apk app-internal-armeabi-v7a.apk app-internal-x86_64.apk app-windows-internal.zip app-windows-internal-setup.exe app-pwa-internal.zip; do
             test -s "dist/$file"
           done
@@ -473,7 +473,7 @@ jobs:
           version, build = version.split('+')
           notes = Path('server/release_site/public_notes.txt').read_text(encoding='utf-8').strip()
           data = dict(schema=1, channel='internal', version=version, build=int(build),
-                      source_test_build=283, published=True, notes=notes, deployment_revision=int(build))
+                      source_test_build=285, published=True, notes=notes, deployment_revision=int(build))
           Path('internal-version.json').write_text(json.dumps(data), encoding='utf-8')
           PY
           python3 tool/internal_r2_release.py upload --manifest internal-version.json
@@ -505,7 +505,7 @@ jobs:
           fi
           cp "$GITHUB_WORKSPACE/r2-version.json" r2-version.json
           git add r2-version.json
-          git commit -m "internal: publish 0.2.5 (18) from verified R2"
+          git commit -m "internal: publish 0.2.6 (19) from verified R2"
 
       - name: Activate verified manifest and publish download page
         if: startsWith(github.ref, 'refs/heads/build/internal-')

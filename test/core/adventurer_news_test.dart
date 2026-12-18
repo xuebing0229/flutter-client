@@ -2,6 +2,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_app/core/changelog/adventurer_news.dart';
 
 void main() {
+  test('0.2.5 升级 0.2.6 仅显示新增内测见闻', () {
+    final entries = newsBetweenBuilds(
+      18, 19, catalog: internalAdventurerNewsCatalog,
+    );
+    expect(entries.map((entry) => entry.title), [
+      '背景裁剪与显示优化',
+      '冒险者新见闻精简',
+    ]);
+    expect(entries.every((entry) => entry.displayVersion == '0.2.6'), isTrue);
+    expect(internalAdventurerNewsVersion(19), '0.2.6');
+  });
+
   test('0.2.3 升级 0.2.4 仅显示本次内测见闻', () {
     final entries = newsBetweenBuilds(
       16, 17, catalog: internalAdventurerNewsCatalog,

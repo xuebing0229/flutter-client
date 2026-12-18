@@ -35,6 +35,16 @@ class ImageThemeSystemUiBridge(
     fun configure(messenger: BinaryMessenger) {
         MethodChannel(messenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
+                "imageThemeWindowSize" -> {
+                    val bounds = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        activity.windowManager.currentWindowMetrics.bounds
+                    } else {
+                        val decor = activity.window.decorView
+                        android.graphics.Rect(0, 0, decor.width, decor.height)
+                    }
+                    result.success(listOf(bounds.width(), bounds.height()))
+                }
+
                 "enterImageTheme" -> {
                     activity.runOnUiThread {
                         enterImageTheme()
