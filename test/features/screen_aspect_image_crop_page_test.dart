@@ -204,6 +204,7 @@ void main() {
 
   testWidgets('desktop crop can zoom using the existing mouse wheel gesture',
       (tester) async {
+    expect(defaultTargetPlatform, TargetPlatform.windows);
     // A spatial gradient lets the test compare the exported image with
     // the exact region shown in the crop frame, not just its aspect ratio.
     final source = img.Image(width: 400, height: 300);
@@ -331,5 +332,5 @@ void main() {
     }
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }
