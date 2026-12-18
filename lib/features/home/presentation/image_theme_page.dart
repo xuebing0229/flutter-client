@@ -74,10 +74,11 @@ class _ImageThemePageState extends State<ImageThemePage> {
         ),
       );
       if (targets == null || !mounted) return;
-      final size = await imageThemeWindowSize(context);
-      if (!mounted) return;
       final images = <AppBackgroundTarget, ({String base64, String name})>{};
       for (final target in targets) {
+        // A window may have been resized during the other device's crop.
+        final size = await imageThemeWindowSize(context);
+        if (!mounted) return;
         final cropped = await showScreenAspectImageCropper(
           context: context,
           image: picked.bytes,

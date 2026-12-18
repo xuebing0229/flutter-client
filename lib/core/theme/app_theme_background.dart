@@ -12,9 +12,15 @@ const imageThemeSystemUiChannel = MethodChannel('app.image_theme_system_ui');
 Future<Size> imageThemeWindowSize(BuildContext context) async {
   final paintedSize = GuildImageBackground.maybeWindowSizeOf(context);
   if (paintedSize != null) return paintedSize;
-  final size = MediaQuery.sizeOf(context);
+  // Subscribe to viewport changes, but use the root Flutter view rather
+  // than a MediaQuery that a route or nested layout may have overridden.
+  final mediaSize = MediaQuery.sizeOf(context);
+  final view = View.of(context);
+  final pixelRatio = view.devicePixelRatio;
+  final viewSize = view.physicalSize / pixelRatio;
+  final size = viewSize.width > 0 && viewSize.height > 0
+      ? viewSize : mediaSize;
   if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return size;
-  final pixelRatio = View.of(context).devicePixelRatio;
   try {
     final pixels = await imageThemeSystemUiChannel.invokeListMethod<int>(
       'imageThemeWindowSize',

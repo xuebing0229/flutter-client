@@ -74,6 +74,33 @@ void main() {
     expect(await imageThemeWindowSize(cropContext), bounds);
   });
 
+  testWidgets('color theme uses the root window before the image is applied',
+      (tester) async {
+    tester.view.physicalSize = const Size(1230, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      late BuildContext cropContext;
+      await tester.pumpWidget(MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(size: Size(800, 450)),
+          child: Builder(builder: (context) {
+            cropContext = context;
+            return const SizedBox.expand();
+          }),
+        ),
+      ));
+      expect(MediaQuery.sizeOf(cropContext), const Size(800, 450));
+      final size = await imageThemeWindowSize(cropContext);
+      expect(size, const Size(1230, 700));
+      expect(AppBackgroundTarget.desktop.cropRatio(size), 1230 / 700);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
   test('cover preserves the entire crop at its original window ratio', () {
     const crop = Size(1080, 2400);
     const window = Size(360, 800);
@@ -180,6 +207,11 @@ void main() {
     // A spatial gradient lets the test compare the exported image with
     // the exact region shown in the crop frame, not just its aspect ratio.
     final source = img.Image(width: 400, height: 300);
+    const window = Size(900, 480);
+    tester.view.physicalSize = window;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     for (var y = 0; y < source.height; y++) {
       for (var x = 0; x < source.width; x++) {
         source.setPixelRgb(x, y, x * 255 ~/ 399, y * 255 ~/ 299, 0);
@@ -198,10 +230,12 @@ void main() {
           body: Center(
             child: TextButton(
               onPressed: () async {
+                final size = await imageThemeWindowSize(context);
+                if (!context.mounted) return;
                 saved = await showScreenAspectImageCropper(
                   context: context,
                   image: image,
-                  targetAspectRatio: 16 / 9,
+                  targetAspectRatio: AppBackgroundTarget.desktop.cropRatio(size),
                 );
               },
               child: const Text('打开裁剪'),
@@ -271,7 +305,14 @@ void main() {
     });
     expect(saved, isNotNull);
     final result = img.decodeImage(saved!)!;
-    expect(result.width / result.height, closeTo(16 / 9, 0.04));
+    expect(selection.size.aspectRatio, closeTo(window.aspectRatio, 0.000001));
+    // The library exports integer pixel coordinates. Only its unavoidable
+    // subpixel rounding may change the fitted region, not a second crop.
+    final exportedSize = Size(result.width.toDouble(), result.height.toDouble());
+    final fitted = applyBoxFit(BoxFit.cover, exportedSize, window);
+    expect(fitted.destination, window);
+    expect(exportedSize.width - fitted.source.width, lessThanOrEqualTo(3));
+    expect(exportedSize.height - fitted.source.height, lessThanOrEqualTo(3));
     expect(result.width,
         closeTo(selection.width / displayed.width * source.width, 3));
     expect(result.height,
