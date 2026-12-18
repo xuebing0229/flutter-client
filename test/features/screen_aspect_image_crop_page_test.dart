@@ -30,21 +30,22 @@ void main() {
       expect(call.method, 'imageThemeWindowSize');
       return <int>[1080, 2400];
     });
-    addTearDown(() {
+    try {
+      late BuildContext cropContext;
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(builder: (context) {
+          cropContext = context;
+          return const SizedBox.shrink();
+        }),
+      ));
+      final size = await imageThemeWindowSize(cropContext);
+      expect(size.aspectRatio, closeTo(1080 / 2400, 0.00001));
+      expect(AppBackgroundTarget.mobile.cropRatio(size), closeTo(0.45, 0.00001));
+      expect(AppBackgroundTarget.desktop.cropRatio(size), 16 / 9);
+    } finally {
       debugDefaultTargetPlatformOverride = null;
       messenger.setMockMethodCallHandler(imageThemeSystemUiChannel, null);
-    });
-    late BuildContext cropContext;
-    await tester.pumpWidget(MaterialApp(
-      home: Builder(builder: (context) {
-        cropContext = context;
-        return const SizedBox.shrink();
-      }),
-    ));
-    final size = await imageThemeWindowSize(cropContext);
-    expect(size.aspectRatio, closeTo(1080 / 2400, 0.00001));
-    expect(AppBackgroundTarget.mobile.cropRatio(size), closeTo(0.45, 0.00001));
-    expect(AppBackgroundTarget.desktop.cropRatio(size), 16 / 9);
+    }
   });
 
   testWidgets('active image theme uses painted bounds rather than route media size',
