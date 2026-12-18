@@ -447,7 +447,8 @@ jobs:
           GH_TOKEN: ${{ env.RELEASE_FILES_TOKEN }}
         run: |
           test -n "$GH_TOKEN"
-          test "$(grep '^version:' pubspec.yaml | awk '{print $2}')" = '0.2.6+19'
+          version="$(grep '^version:' pubspec.yaml | awk '{print $2}')"
+          test "${version##*+}" = "$INTERNAL_RELEASE_BUILD"
           for file in app-internal-arm64-v8a.apk app-internal-armeabi-v7a.apk app-internal-x86_64.apk app-windows-internal.zip app-windows-internal-setup.exe app-pwa-internal.zip; do
             test -s "dist/$file"
           done
@@ -458,9 +459,10 @@ jobs:
           fi
           python3 - <<'PY'
           import json
+          import os
           from pathlib import Path
           previous = json.loads(Path('previous-internal.json').read_text())
-          if previous['channel'] != 'internal' or previous['build'] >= 18:
+          if previous['channel'] != 'internal' or previous['build'] >= int(os.environ['INTERNAL_RELEASE_BUILD']):
               raise SystemExit('Internal update build number must strictly increase.')
           PY
 
@@ -468,12 +470,13 @@ jobs:
         run: |
           python3 - <<'PY'
           import json
+          import os
           from pathlib import Path
           version = Path('pubspec.yaml').read_text().split('version: ', 1)[1].splitlines()[0]
           version, build = version.split('+')
           notes = Path('server/release_site/public_notes.txt').read_text(encoding='utf-8').strip()
           data = dict(schema=1, channel='internal', version=version, build=int(build),
-                      source_test_build=285, published=True, notes=notes, deployment_revision=int(build))
+                      source_test_build=int(os.environ['INTERNAL_SOURCE_BUILD']), published=True, notes=notes, deployment_revision=int(build))
           Path('internal-version.json').write_text(json.dumps(data), encoding='utf-8')
           PY
           python3 tool/internal_r2_release.py upload --manifest internal-version.json
@@ -505,7 +508,8 @@ jobs:
           fi
           cp "$GITHUB_WORKSPACE/r2-version.json" r2-version.json
           git add r2-version.json
-          git commit -m "internal: publish 0.2.6 (19) from verified R2"
+          version="$(grep '^version:' "$GITHUB_WORKSPACE/pubspec.yaml" | awk '{print $2}')"
+          git commit -m "internal: publish $version from verified R2"
 
       - name: Activate verified manifest and publish download page
         if: startsWith(github.ref, 'refs/heads/build/internal-')
