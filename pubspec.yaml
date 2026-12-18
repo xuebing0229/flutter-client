@@ -2,7 +2,7 @@ name: flutter_app
 description: Private local-first application.
 publish_to: "none"
 version: 0.0.1+284
-# beta-284: align background cropping and window rendering.
+# beta-284: align background cropping and window rendering; crop tests checked.
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
