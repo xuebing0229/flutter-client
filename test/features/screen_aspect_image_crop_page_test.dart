@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_app/core/theme/app_theme_background.dart';
+import 'package:flutter_app/core/theme/guild_image_backdrop.dart';
 import 'package:flutter_app/features/shared/presentation/screen_aspect_image_crop_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -46,6 +47,32 @@ void main() {
     expect(size.aspectRatio, closeTo(1080 / 2400, 0.00001));
     expect(AppBackgroundTarget.mobile.cropRatio(size), closeTo(0.45, 0.00001));
     expect(AppBackgroundTarget.desktop.cropRatio(size), 16 / 9);
+  });
+
+  testWidgets('active image theme uses painted bounds rather than route media size',
+      (tester) async {
+    final bytes = Uint8List.fromList(img.encodePng(img.Image(width: 2, height: 2)));
+    late BuildContext cropContext;
+    const bounds = Size(240, 480);
+    await tester.pumpWidget(MaterialApp(
+      home: Center(
+        child: SizedBox.fromSize(
+          size: bounds,
+          child: GuildImageBackground(
+            bytes: bytes,
+            baseColor: Colors.black,
+            opacity: 1,
+            fit: BoxFit.cover,
+            child: Builder(builder: (context) {
+              cropContext = context;
+              return const SizedBox.expand();
+            }),
+          ),
+        ),
+      ),
+    ));
+    expect(MediaQuery.sizeOf(cropContext), isNot(bounds));
+    expect(await imageThemeWindowSize(cropContext), bounds);
   });
 
   test('matching crop and window ratios preserve the entire crop in both fits', () {
