@@ -163,9 +163,16 @@ void main() {
 
   testWidgets('desktop crop can zoom using the existing mouse wheel gesture',
       (tester) async {
-    final image = Uint8List.fromList(
-      img.encodePng(img.Image(width: 400, height: 300)),
-    );
+    // A spatial gradient lets the test compare the exported image with
+    // the exact region shown in the crop frame, not just its aspect ratio.
+    final source = img.Image(width: 400, height: 300);
+    for (var y = 0; y < source.height; y++) {
+      for (var x = 0; x < source.width; x++) {
+        source.setPixelRgb(x, y, x * 255 ~/ 399, y * 255 ~/ 299, 0);
+      }
+    }
+    final image = Uint8List.fromList(img.encodePng(source));
+    Uint8List? saved;
     final picture = find.descendant(
       of: find.byType(Crop),
       matching: find.byType(Image),
@@ -173,12 +180,24 @@ void main() {
     await tester.runAsync(() async {
       await tester.pumpWidget(MaterialApp(
         theme: ThemeData(platform: TargetPlatform.windows),
-        home: ScreenAspectImageCropPage(
-          image: image,
-          aspectRatio: 16 / 9,
-          title: '裁切背景图',
-        ),
+        home: Builder(builder: (context) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () async {
+                saved = await showScreenAspectImageCropper(
+                  context: context,
+                  image: image,
+                  targetAspectRatio: 16 / 9,
+                );
+              },
+              child: const Text('打开裁剪'),
+            ),
+          ),
+        )),
       ));
+      await tester.tap(find.text('打开裁剪'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       // The package parses the source asynchronously before showing its image.
       for (var attempt = 0; attempt < 100; attempt++) {
         if (picture.evaluate().isNotEmpty) break;
@@ -206,6 +225,55 @@ void main() {
     ));
     await tester.pump();
     expect(tester.widget<Image>(picture).width!, lessThan(enlarged));
+
+    // Keep a zoomed, off-center selection: this is the case where a second
+    // zoom or a stale crop rectangle would produce visibly different art.
+    await tester.sendEventToBinding(PointerScrollEvent(
+      kind: PointerDeviceKind.mouse,
+      position: center,
+      scrollDelta: const Offset(0, -120),
+    ));
+    await tester.pump();
+    final dots = find.descendant(
+      of: find.byType(Crop), matching: find.byType(DotControl),
+    );
+    Rect frame() => Rect.fromPoints(
+      tester.getCenter(dots.at(0)), tester.getCenter(dots.at(3)),
+    );
+    await tester.dragFrom(frame().center, const Offset(25, 10));
+    await tester.pump();
+    final selection = frame();
+    final displayed = tester.getRect(picture);
+    expect(displayed.contains(selection.center), isTrue);
+
+    // Save through the same button used in the real background settings.
+    await tester.runAsync(() async {
+      await tester.tap(find.text('使用这张'));
+      await tester.pump();
+      for (var attempt = 0; attempt < 100 && saved == null; attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await tester.pump();
+      }
+    });
+    expect(saved, isNotNull);
+    final result = img.decodeImage(saved!)!;
+    expect(result.width / result.height, closeTo(16 / 9, 0.04));
+    expect(result.width,
+        closeTo(selection.width / displayed.width * source.width, 3));
+    expect(result.height,
+        closeTo(selection.height / displayed.height * source.height, 3));
+    for (final fraction in [0.2, 0.5, 0.8]) {
+      final point = selection.topLeft +
+          Offset(selection.width * fraction, selection.height * fraction);
+      final expectedX = (point.dx - displayed.left) / displayed.width;
+      final expectedY = (point.dy - displayed.top) / displayed.height;
+      final pixel = result.getPixel(
+        (result.width * fraction).floor(),
+        (result.height * fraction).floor(),
+      );
+      expect(pixel.r.toDouble(), closeTo(expectedX * 255, 4));
+      expect(pixel.g.toDouble(), closeTo(expectedY * 255, 4));
+    }
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
