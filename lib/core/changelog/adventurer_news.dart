@@ -765,6 +765,12 @@ const internalAdventurerNewsCatalog = <AdventurerNewsEntry>[
     title: '冒险者新见闻精简',
     description: '同一版本的更新内容不再逐条重复标注版本号，跨版本记录按版本区分。',
   ),
+  AdventurerNewsEntry(
+    introducedBuild: 20,
+    versionLabel: '0.2.7',
+    title: '背景裁剪与铺满屏幕',
+    description: '取消图片适配选项，背景统一等比例铺满屏幕，旧的完整适应设置也自动失效。进一步统一裁剪框与实际应用窗口的比例，缩放窗口时保持图片比例，恢复窗口大小后恢复原构图。',
+  ),
 ];
 
 String internalAdventurerNewsVersion(int build) {

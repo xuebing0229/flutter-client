@@ -2,6 +2,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_app/core/changelog/adventurer_news.dart';
 
 void main() {
+  test('0.2.6 升级 0.2.7 仅显示本次内测见闻', () {
+    final entries = newsBetweenBuilds(
+      19, 20, catalog: internalAdventurerNewsCatalog,
+    );
+    expect(entries.single.title, '背景裁剪与铺满屏幕');
+    expect(entries.single.displayVersion, '0.2.7');
+    expect(internalAdventurerNewsVersion(20), '0.2.7');
+  });
+
   test('0.2.5 升级 0.2.6 仅显示新增内测见闻', () {
     final entries = newsBetweenBuilds(
       18, 19, catalog: internalAdventurerNewsCatalog,

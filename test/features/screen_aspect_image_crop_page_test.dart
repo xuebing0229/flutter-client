@@ -74,13 +74,55 @@ void main() {
     expect(await imageThemeWindowSize(cropContext), bounds);
   });
 
-  test('matching crop and window ratios preserve the entire crop in both fits', () {
+  testWidgets('color theme uses the root window before the image is applied',
+      (tester) async {
+    tester.view.physicalSize = const Size(1230, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      late BuildContext cropContext;
+      await tester.pumpWidget(MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(size: Size(800, 450)),
+          child: Builder(builder: (context) {
+            cropContext = context;
+            return const SizedBox.expand();
+          }),
+        ),
+      ));
+      expect(MediaQuery.sizeOf(cropContext), const Size(800, 450));
+      final size = await imageThemeWindowSize(cropContext);
+      expect(size, const Size(1230, 700));
+      expect(AppBackgroundTarget.desktop.cropRatio(size), 1230 / 700);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  test('cover preserves the entire crop at its original window ratio', () {
     const crop = Size(1080, 2400);
     const window = Size(360, 800);
-    for (final mode in AppImageFitMode.values) {
-      final fit = applyBoxFit(mode.boxFit, crop, window);
-      expect(fit.source, crop);
+    final fit = applyBoxFit(BoxFit.cover, crop, window);
+    expect(fit.source, crop);
+    expect(fit.destination, window);
+  });
+
+  test('window resizing crops temporarily without distorting the image', () {
+    const crop = Size(1920, 1080);
+    for (final window in [
+      const Size(1600, 900),
+      const Size(1000, 900),
+      const Size(1600, 600),
+      const Size(1600, 900),
+    ]) {
+      final fit = applyBoxFit(BoxFit.cover, crop, window);
       expect(fit.destination, window);
+      expect(fit.source.aspectRatio, closeTo(window.aspectRatio, 0.000001));
+      if (window.aspectRatio == crop.aspectRatio) {
+        expect(fit.source, crop);
+      }
     }
   });
 
@@ -162,9 +204,15 @@ void main() {
 
   testWidgets('desktop crop can zoom using the existing mouse wheel gesture',
       (tester) async {
+    expect(defaultTargetPlatform, TargetPlatform.windows);
     // A spatial gradient lets the test compare the exported image with
     // the exact region shown in the crop frame, not just its aspect ratio.
     final source = img.Image(width: 400, height: 300);
+    const window = Size(900, 480);
+    tester.view.physicalSize = window;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     for (var y = 0; y < source.height; y++) {
       for (var x = 0; x < source.width; x++) {
         source.setPixelRgb(x, y, x * 255 ~/ 399, y * 255 ~/ 299, 0);
@@ -183,10 +231,12 @@ void main() {
           body: Center(
             child: TextButton(
               onPressed: () async {
+                final size = await imageThemeWindowSize(context);
+                if (!context.mounted) return;
                 saved = await showScreenAspectImageCropper(
                   context: context,
                   image: image,
-                  targetAspectRatio: 16 / 9,
+                  targetAspectRatio: AppBackgroundTarget.desktop.cropRatio(size),
                 );
               },
               child: const Text('打开裁剪'),
@@ -256,7 +306,14 @@ void main() {
     });
     expect(saved, isNotNull);
     final result = img.decodeImage(saved!)!;
-    expect(result.width / result.height, closeTo(16 / 9, 0.04));
+    expect(selection.size.aspectRatio, closeTo(window.aspectRatio, 0.000001));
+    // The library exports integer pixel coordinates. Only its unavoidable
+    // subpixel rounding may change the fitted region, not a second crop.
+    final exportedSize = Size(result.width.toDouble(), result.height.toDouble());
+    final fitted = applyBoxFit(BoxFit.cover, exportedSize, window);
+    expect(fitted.destination, window);
+    expect(exportedSize.width - fitted.source.width, lessThanOrEqualTo(3));
+    expect(exportedSize.height - fitted.source.height, lessThanOrEqualTo(3));
     expect(result.width,
         closeTo(selection.width / displayed.width * source.width, 3));
     expect(result.height,
@@ -275,5 +332,5 @@ void main() {
     }
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }
