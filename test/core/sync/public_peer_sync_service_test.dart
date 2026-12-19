@@ -707,7 +707,7 @@ void main() {
     expect(webRecords, records);
     expect(web.lastError, isNull);
   });
-  test('browser requests canonical background even before its UI lists the asset', () async {
+  test('browser recovers a dropped background chunk even before its UI lists the asset', () async {
     final hub = _RelayHub();
     final phone = AccountDevice(id: 'theme-phone', name: '手机', platform: 'android',
       firstSeenAt: DateTime.utc(2026), lastSeenAt: DateTime.utc(2026));
@@ -721,17 +721,19 @@ void main() {
         'appearanceMode': 'image', 'imageBackgroundMode': 'glass',
         'imageFontColorValue': 0xFFABCDEF, 'asset': null,
       }, 'imageThemeMobileAsset': {'asset': {
-        'path': path, 'name': 'mobile.png', 'sizeBytes': 3,
+        'path': path, 'name': 'mobile.png', 'sizeBytes': 40000,
       }}}, deviceId: phone.id).copyWith(accountId: state.accountId);
     SyncRecord? browserRecord;
     final images = <String, Uint8List>{};
     final received = Completer<void>();
+    final imageBytes = Uint8List(40000)..fillRange(0, 40000, 7);
+    hub.dropNextMultiFrameChunk = true;
     final nativeService = PublicPeerSyncService(
       accountId: state.accountId, deviceId: phone.id,
       captureAccountState: () => state, mergeAccountState: (_) async {},
       exportRecords: () async => [record.toJson()], mergeRecords: (_) async {},
       captureAssetPaths: () => [path], assetExists: (p) async => p == path,
-      readAsset: (p) async => p == path ? Uint8List.fromList([4, 5, 6]) : null,
+      readAsset: (p) async => p == path ? imageBytes : null,
       relayFactory: hub.createClient,
       heartbeatInterval: const Duration(milliseconds: 20),
     );
@@ -745,6 +747,7 @@ void main() {
           browserRecord = browserRecord == null ? next : engine.merge(browserRecord!, next);
         }
       },
+      assetRetryDelay: const Duration(milliseconds: 150),
       captureAssetPaths: () => const <String>[],
       assetExists: (p) async => images.containsKey(p),
       writeAsset: (p, bytes) async {
@@ -759,7 +762,8 @@ void main() {
     await nativeService.start();
     await browserService.start();
     await received.future.timeout(const Duration(seconds: 3));
-    expect(images[path], [4, 5, 6]);
+    expect(hub.droppedMultiFrameChunks, 1);
+    expect(images[path], imageBytes);
     expect(engine.materialize(browserRecord!)?['imageThemeMobileAsset'],
       engine.materialize(record)?['imageThemeMobileAsset']);
   });
@@ -862,6 +866,8 @@ AccountSyncState _state({
 class _RelayHub {
   int publishCount = 0;
   bool dropMessages = false;
+  bool dropNextMultiFrameChunk = false;
+  int droppedMultiFrameChunks = 0;
 
   final Map<String, Set<_FakeRelayClient>> _listeners =
       <String, Set<_FakeRelayClient>>{};
@@ -890,6 +896,15 @@ class _RelayHub {
   ) {
     publishCount += 1;
     if (dropMessages) return;
+    if (dropNextMultiFrameChunk) {
+      final frame = jsonDecode(payload);
+      if (frame is Map && frame['total'] is int &&
+          (frame['total'] as int) > 1 && frame['index'] == 1) {
+        dropNextMultiFrameChunk = false;
+        droppedMultiFrameChunks++;
+        return;
+      }
+    }
     final targets = List<_FakeRelayClient>.from(
       _listeners[topic] ?? const <_FakeRelayClient>{},
     );
