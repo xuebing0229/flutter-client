@@ -178,6 +178,7 @@ class _ImageThemePageState extends State<ImageThemePage> {
                 future: _backgroundWindow,
                 builder: (context, snapshot) => _ImageThemePreview(
                   image: image,
+                  awaitingImage: name != null && image == null,
                   mode: mode,
                   fontColor: font,
                   opacity: opacity,
@@ -314,6 +315,7 @@ class _ImageThemePageState extends State<ImageThemePage> {
 class _ImageThemePreview extends StatelessWidget {
   const _ImageThemePreview({
     required this.image,
+    required this.awaitingImage,
     required this.mode,
     required this.fontColor,
     required this.opacity,
@@ -322,6 +324,7 @@ class _ImageThemePreview extends StatelessWidget {
   });
 
   final MemoryImage? image;
+  final bool awaitingImage;
   final AppImageBackgroundMode mode;
   final Color fontColor;
   final double opacity;
@@ -341,12 +344,12 @@ class _ImageThemePreview extends StatelessWidget {
             color: Theme.of(context).colorScheme.outlineVariant,
           ),
         ),
-        child: const Column(
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.add_photo_alternate_outlined, size: 40),
-            SizedBox(height: 10),
-            Text('先选择一张背景图'),
+            Icon(awaitingImage ? Icons.sync : Icons.add_photo_alternate_outlined, size: 40),
+            const SizedBox(height: 10),
+            Text(awaitingImage ? '等待背景图片同步' : '先选择一张背景图'),
           ],
         ),
       );

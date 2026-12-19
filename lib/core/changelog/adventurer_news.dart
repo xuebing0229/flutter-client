@@ -783,6 +783,12 @@ const internalAdventurerNewsCatalog = <AdventurerNewsEntry>[
     title: '收入统计显示修复',
     description: '修复没有收入时收入分类和收入分布被隐藏的问题，始终保留两个板块，有收入时正常展示数据。',
   ),
+  AdventurerNewsEntry(
+    introducedBuild: 23,
+    versionLabel: '0.2.10',
+    title: '自定义背景同步修复',
+    description: '修复网页端收到图片主题设置却未显示背景图的问题，缺失素材自动尝试补传，图片尚未收到时显示等待同步提示。',
+  ),
 ];
 
 String internalAdventurerNewsVersion(int build) {

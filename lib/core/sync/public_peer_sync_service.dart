@@ -52,9 +52,11 @@ class PublicPeerSyncService extends ChangeNotifier {
     this.shouldTargetDevice,
     PeerRelayFactory? relayFactory,
     Duration heartbeatInterval = _defaultHeartbeat,
+    Duration assetRetryDelay = const Duration(seconds: 15),
   })  : _relayFactory =
             relayFactory ?? ((clientId) => PublicRelayClient(clientId: clientId)),
-        _heartbeatInterval = heartbeatInterval;
+        _heartbeatInterval = heartbeatInterval,
+        _assetRetryDelay = assetRetryDelay;
 
   static const String _topicRoot = 'adventurers-guild-peer/v1';
   static const String _syncChannel = String.fromEnvironment(
@@ -81,6 +83,7 @@ class PublicPeerSyncService extends ChangeNotifier {
   final PeerTargetFilter? shouldTargetDevice;
   final PeerRelayFactory _relayFactory;
   final Duration _heartbeatInterval;
+  final Duration _assetRetryDelay;
 
   final AesGcm _cipher = AesGcm.with256bits();
   final Random _random = Random.secure();
@@ -104,6 +107,8 @@ class PublicPeerSyncService extends ChangeNotifier {
   Timer? _syncDebounce;
   Timer? _assetAvailabilityDebounce;
   final _pendingAssetRequests = <String, Set<String>>{};
+  final _assetRetryPaths = <String, Set<String>>{};
+  final _assetRetryTimers = <String, Timer>{};
   bool _sendingPendingAssets = false;
   SecretKey? _secretKey;
   String? _roomHash;
@@ -1080,12 +1085,21 @@ class PublicPeerSyncService extends ChangeNotifier {
     final missing = <String>[];
     for (final path in {
       ...await paths(),
+      for (final image in syncCurrentWorkspaceSettingImages(records)) image.relativePath,
       for (final image in syncConflictWorkspaceImages(records)) image.relativePath,
     }) {
       if (path.isEmpty) continue;
       if (!await exists(path)) missing.add(path);
     }
 
+    if (missing.isNotEmpty) {
+      await _sendAssetRequests(sender, missing);
+      _scheduleAssetRetry(sender, missing);
+    }
+    return missing.isEmpty;
+  }
+
+  Future<void> _sendAssetRequests(String sender, List<String> missing) async {
     for (var start = 0; start < missing.length; start += 200) {
       final end = min(missing.length, start + 200);
       await _sendEncrypted(sender, <String, dynamic>{
@@ -1095,7 +1109,38 @@ class PublicPeerSyncService extends ChangeNotifier {
         'paths': missing.sublist(start, end),
       });
     }
-    return missing.isEmpty;
+  }
+
+  // A live relay is not a delivery guarantee. Retry outstanding assets once
+  // per reconciliation batch, without a periodic network polling loop.
+  void _scheduleAssetRetry(String sender, Iterable<String> paths) {
+    if (_disposed) return;
+    _assetRetryPaths.putIfAbsent(sender, () => <String>{}).addAll(paths);
+    _assetRetryTimers.putIfAbsent(sender, () => Timer(_assetRetryDelay, () {
+      _assetRetryTimers.remove(sender);
+      final pending = _assetRetryPaths.remove(sender);
+      if (pending != null) unawaited(_retryMissingAssets(sender, pending));
+    }));
+  }
+
+  Future<void> _retryMissingAssets(String sender, Set<String> pending) async {
+    final exists = assetExists;
+    if (_disposed || exists == null || _relay?.connected != true ||
+        captureAccountState().isRevoked(sender)) {
+      return;
+    }
+    try {
+      final missing = <String>[];
+      for (final path in pending) {
+        if (_disposed) return;
+        if (!await exists(path)) missing.add(path);
+      }
+      if (!_disposed && _relay?.connected == true && missing.isNotEmpty) {
+        await _sendAssetRequests(sender, missing);
+      }
+    } catch (error) {
+      debugPrint('背景及素材补传失败：$error');
+    }
   }
 
   Future<void> _ackSnapshot(String sender, String snapshotId) async {
@@ -1271,6 +1316,11 @@ class PublicPeerSyncService extends ChangeNotifier {
     _syncDebounce?.cancel();
     _heartbeatTimer?.cancel();
     _assetAvailabilityDebounce?.cancel();
+    for (final timer in _assetRetryTimers.values) {
+      timer.cancel();
+    }
+    _assetRetryTimers.clear();
+    _assetRetryPaths.clear();
     _pendingAssetRequests.clear();
     _pendingManifestReplies.clear();
     _pendingSnapshotByTarget.clear();

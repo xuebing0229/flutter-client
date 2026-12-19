@@ -38,7 +38,7 @@ class WorkspaceSettingsCodec {
       for (final entry in retainedSettings.entries)
         if (!const {
           'syncBaselineRecords', 'screenshotImportHistory',
-          'screenshotPriceMemory', 'desktopPetBackup',
+          'screenshotPriceMemory', 'desktopPetBackup', 'imageTheme',
         }.contains(entry.key) &&
             !AppBackgroundTarget.values.any((target) => target.syncKey == entry.key))
           entry.key: entry.value,

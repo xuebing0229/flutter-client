@@ -1,8 +1,8 @@
 name: flutter_app
 description: Private local-first application.
 publish_to: "none"
-version: 0.2.9+22
-# Internal 0.2.9 promoted from verified Beta 288.
+version: 0.2.10+23
+# Internal 0.2.10 promoted from verified Beta 290.
 
 environment:
   sdk: ">=3.10.0 <4.0.0"

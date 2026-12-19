@@ -2,6 +2,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_app/core/changelog/adventurer_news.dart';
 
 void main() {
+  test('0.2.9 升级 0.2.10 仅显示本次内测见闻', () {
+    final entries = newsBetweenBuilds(
+      22, 23, catalog: internalAdventurerNewsCatalog,
+    );
+    expect(entries.single.title, '自定义背景同步修复');
+    expect(entries.single.displayVersion, '0.2.10');
+    expect(internalAdventurerNewsVersion(23), '0.2.10');
+  });
+
   test('0.2.8 升级 0.2.9 仅显示本次内测见闻', () {
     final entries = newsBetweenBuilds(
       21, 22, catalog: internalAdventurerNewsCatalog,
