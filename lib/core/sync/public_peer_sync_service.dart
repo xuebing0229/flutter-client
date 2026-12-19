@@ -1126,7 +1126,9 @@ class PublicPeerSyncService extends ChangeNotifier {
   Future<void> _retryMissingAssets(String sender, Set<String> pending) async {
     final exists = assetExists;
     if (_disposed || exists == null || _relay?.connected != true ||
-        captureAccountState().isRevoked(sender)) return;
+        captureAccountState().isRevoked(sender)) {
+      return;
+    }
     try {
       final missing = <String>[];
       for (final path in pending) {
