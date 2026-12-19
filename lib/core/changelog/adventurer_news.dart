@@ -777,6 +777,12 @@ const internalAdventurerNewsCatalog = <AdventurerNewsEntry>[
     title: '背景透明度实时预览修复',
     description: '修复调整背景透明度时示例图未及时刷新的问题，滑动时实时显示效果，无需重新进入页面。',
   ),
+  AdventurerNewsEntry(
+    introducedBuild: 22,
+    versionLabel: '0.2.9',
+    title: '收入统计显示修复',
+    description: '修复没有收入时收入分类和收入分布被隐藏的问题，始终保留两个板块，有收入时正常展示数据。',
+  ),
 ];
 
 String internalAdventurerNewsVersion(int build) {

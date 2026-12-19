@@ -179,22 +179,18 @@ class _StatisticsPageState extends State<StatisticsPage> {
               pendingCount: summary.pendingCount,
               pendingTotal: summary.pendingTotal,
             ),
-            if (platformTotals.isNotEmpty) ...[
             const SizedBox(height: 12),
             _PlatformCategoryCard(
               totals: platformTotals,
               total: positiveTotal,
               colors: platformColors,
             ),
-            ],
-            if (positiveTotal > 0) ...[
             const SizedBox(height: 12),
             _DistributionCard(
               totals: platformTotals,
               total: positiveTotal,
               colors: platformColors,
             ),
-            ],
             const SizedBox(height: 12),
             _MonthlyChangeCard(
               selectedMonth: _selectedMonth,

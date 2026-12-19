@@ -2,6 +2,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_app/core/changelog/adventurer_news.dart';
 
 void main() {
+  test('0.2.8 升级 0.2.9 仅显示本次内测见闻', () {
+    final entries = newsBetweenBuilds(
+      21, 22, catalog: internalAdventurerNewsCatalog,
+    );
+    expect(entries.single.title, '收入统计显示修复');
+    expect(entries.single.displayVersion, '0.2.9');
+    expect(internalAdventurerNewsVersion(22), '0.2.9');
+  });
+
   test('0.2.7 升级 0.2.8 仅显示本次内测见闻', () {
     final entries = newsBetweenBuilds(
       20, 21, catalog: internalAdventurerNewsCatalog,
