@@ -134,6 +134,20 @@ Iterable<WorkspaceImageReference> workspaceSettingImages(Map settings) sync* {
   }
 }
 
+/// Read live settings assets from the canonical merged records, even when a
+/// browser has not yet materialized the corresponding settings in its UI.
+Iterable<WorkspaceImageReference> syncCurrentWorkspaceSettingImages(
+  Iterable<Map<String, dynamic>> records,
+) sync* {
+  final engine = SyncMergeEngine();
+  for (final raw in records) {
+    if (raw['kind'] != 'settings' || raw['fields'] is! Map) continue;
+    final record = SyncRecord.decode(jsonEncode(raw));
+    final settings = engine.materialize(record);
+    if (settings != null) yield* workspaceSettingImages(settings);
+  }
+}
+
 /// Conflict candidates are still live data until the user resolves them.
 /// The same traversal is used by portable backups and the relay.
 Iterable<WorkspaceImageReference> syncConflictWorkspaceImages(

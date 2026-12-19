@@ -1,8 +1,8 @@
 name: flutter_app
 description: Private local-first application.
 publish_to: "none"
-version: 0.0.1+288
-# beta-288: keep income category and distribution sections visible when empty.
+version: 0.0.1+289
+# beta-289: reconcile browser background settings and missing assets from canonical records.
 
 environment:
   sdk: ">=3.10.0 <4.0.0"

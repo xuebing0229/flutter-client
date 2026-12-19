@@ -165,6 +165,28 @@ void main() {
     expect(target.workspaceImageTheme!['asset'], isNull);
   });
 
+  test('retained settings cannot masquerade as an applied image theme', () async {
+    final theme = _MemoryTheme(_MemoryAssets());
+    final features = _MemoryFeatures();
+    final pricing = PricingPresetStore();
+    final receipt = ReceiptStyleStore();
+    for (final store in [theme, features, pricing, receipt]) {
+      addTearDown(store.dispose);
+    }
+    await theme.bindWorkspaceImageTheme(account, migrateLegacy: false);
+    final cached = {'appearanceMode': 'image', 'imageBackgroundMode': 'glass',
+      'imageFontColorValue': 0xFFABCDEF, 'asset': null};
+    Map<String, dynamic> capture() => WorkspaceSettingsCodec.capture(
+      themeStore: theme, featureStore: features, pricingPresetStore: pricing,
+      receiptStyleStore: receipt, collectionViews: const CollectionViewPreferences(),
+      desktopNavigationOpen: true, retainedSettings: {'imageTheme': cached},
+    );
+    expect(capture().containsKey('imageTheme'), isFalse);
+    await theme.applyWorkspaceImageTheme(cached);
+    expect(capture()['imageTheme'], theme.workspaceImageTheme);
+    expect(theme.appearanceMode, AppAppearanceMode.image);
+  });
+
   test('legacy synced fit settings cannot override fixed background fill', () async {
     final store = _MemoryTheme(_MemoryAssets());
     addTearDown(store.dispose);

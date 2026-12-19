@@ -707,6 +707,63 @@ void main() {
     expect(webRecords, records);
     expect(web.lastError, isNull);
   });
+  test('browser requests canonical background even before its UI lists the asset', () async {
+    final hub = _RelayHub();
+    final phone = AccountDevice(id: 'theme-phone', name: '手机', platform: 'android',
+      firstSeenAt: DateTime.utc(2026), lastSeenAt: DateTime.utc(2026));
+    final browser = AccountDevice(id: 'theme-web', name: '网页', platform: 'web',
+      firstSeenAt: DateTime.utc(2026), lastSeenAt: DateTime.utc(2026));
+    final state = _state(devices: {phone.id: phone, browser.id: browser});
+    final engine = SyncMergeEngine();
+    const path = 'assets/theme-backgrounds/mobile.img';
+    final record = SyncRecord.bootstrap(kind: SyncEntityKind.settings, id: 'app',
+      values: {'id': 'app', 'imageTheme': {
+        'appearanceMode': 'image', 'imageBackgroundMode': 'glass',
+        'imageFontColorValue': 0xFFABCDEF, 'asset': null,
+      }, 'imageThemeMobileAsset': {'asset': {
+        'path': path, 'name': 'mobile.png', 'sizeBytes': 3,
+      }}}, deviceId: phone.id).copyWith(accountId: state.accountId);
+    SyncRecord? browserRecord;
+    final images = <String, Uint8List>{};
+    final received = Completer<void>();
+    final nativeService = PublicPeerSyncService(
+      accountId: state.accountId, deviceId: phone.id,
+      captureAccountState: () => state, mergeAccountState: (_) async {},
+      exportRecords: () async => [record.toJson()], mergeRecords: (_) async {},
+      captureAssetPaths: () => [path], assetExists: (p) async => p == path,
+      readAsset: (p) async => p == path ? Uint8List.fromList([4, 5, 6]) : null,
+      relayFactory: hub.createClient,
+      heartbeatInterval: const Duration(milliseconds: 20),
+    );
+    final browserService = PublicPeerSyncService(
+      accountId: state.accountId, deviceId: browser.id,
+      captureAccountState: () => state, mergeAccountState: (_) async {},
+      exportRecords: () async => [if (browserRecord != null) browserRecord!.toJson()],
+      mergeRecords: (incoming) async {
+        for (final raw in incoming) {
+          final next = SyncRecord.decode(jsonEncode(raw));
+          browserRecord = browserRecord == null ? next : engine.merge(browserRecord!, next);
+        }
+      },
+      captureAssetPaths: () => const <String>[],
+      assetExists: (p) async => images.containsKey(p),
+      writeAsset: (p, bytes) async {
+        images[p] = bytes;
+        if (p == path && !received.isCompleted) received.complete();
+      },
+      relayFactory: hub.createClient,
+      heartbeatInterval: const Duration(milliseconds: 20),
+    );
+    addTearDown(nativeService.dispose);
+    addTearDown(browserService.dispose);
+    await nativeService.start();
+    await browserService.start();
+    await received.future.timeout(const Duration(seconds: 3));
+    expect(images[path], [4, 5, 6]);
+    expect(engine.materialize(browserRecord!)?['imageThemeMobileAsset'],
+      engine.materialize(record)?['imageThemeMobileAsset']);
+  });
+
   test('native fallback exchanges the real background record and image once when direct transport fails', () async {
     final hub = _RelayHub();
     final phone = AccountDevice(id: 'fallback-phone', name: '手机', platform: 'android',

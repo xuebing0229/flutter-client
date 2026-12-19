@@ -1080,6 +1080,7 @@ class PublicPeerSyncService extends ChangeNotifier {
     final missing = <String>[];
     for (final path in {
       ...await paths(),
+      for (final image in syncCurrentWorkspaceSettingImages(records)) image.relativePath,
       for (final image in syncConflictWorkspaceImages(records)) image.relativePath,
     }) {
       if (path.isEmpty) continue;
